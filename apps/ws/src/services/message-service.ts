@@ -141,7 +141,7 @@ export class MessageService {
     const chronologicalMessages = page.reverse();
     const nextCursor =
       chronologicalMessages.length > 0
-        ? chronologicalMessages[0].id
+        ? chronologicalMessages[0]!.id
         : null;
     return {
       roomId: input.roomId,
