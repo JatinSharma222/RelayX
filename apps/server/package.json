@@ -2,9 +2,20 @@
   "name": "@app/server",
   "version": "1.0.0",
   "dependencies": {
-    "@repo/shared": "workspace:*"
+    "@repo/shared": "workspace:*",
+    "argon2": "^0.45.2",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^18.0.10",
+    "express": "^5",
+    "jsonwebtoken": "^9.0.3"
   },
   "scripts": {
     "dev": "bun --watch src/index.ts"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^26.6.11"
   }
 }
