@@ -9,18 +9,20 @@ async function main() {
 
   console.log("Redis connected successfully");
 
-  const gateway = new WebSocketGateway(PORT);
+  const gateway = await WebSocketGateway.create(PORT);
 
   let shuttingDown = false;
 
   async function shutdown() {
+    console.log("CUSTOM SHUTDOWN HANDLER CALLED");
     console.log("SIGINT received — starting shutdown");
     if (shuttingDown) return;
 
     shuttingDown = true;
     console.log("Shutting down application...");
 
-    gateway.shutdown();
+    await gateway.shutdown();
+    console.log("WebSocket Gateway shutdown complete");
 
     try {
       await disconnectRedis();

@@ -11,6 +11,8 @@ import {
   type ClientWsEvent,
   type PublicUser,
   type RoomType,
+  type RedisRoomEvent,
+  RedisRoomEventSchema,
 } from "@repo/shared";
 
 import { ConnectionManager } from "../managers/connection-manager";
@@ -21,9 +23,10 @@ import { RoomAuthorizationService } from "../services/room-authorization-service
 import { PresenceManager } from "../managers/presence-manager";
 import { RateLimiter } from "../managers/rate-limit-manager";
 import { TypingManager } from "../managers/typing-manager";
+import { publisher, subscriber } from "../lib/redis";
 
 export class WebSocketGateway {
-  private wss: WebSocketServer;
+  private wss!: WebSocketServer;
 
   private connectionManager: ConnectionManager;
   private roomManager: RoomManager;
@@ -38,6 +41,7 @@ export class WebSocketGateway {
   private presenceManager: PresenceManager;
   private aliveSockets = new Map<WebSocket, boolean>();
   private heartbeatInterval!: ReturnType<typeof setInterval>;
+  private shutdownPromise: Promise<void> | null = null;
   private isShuttingDown: boolean = false;
   private rateLimiter: RateLimiter;
 
@@ -53,8 +57,7 @@ export class WebSocketGateway {
 
   private typingCleanupInterval!: ReturnType<typeof setInterval>;
 
-  constructor(port: number) {
-    this.wss = new WebSocketServer({ port });
+  constructor() {
 
     this.connectionManager = new ConnectionManager();
     this.roomManager = new RoomManager();
@@ -65,10 +68,14 @@ export class WebSocketGateway {
     this.rateLimiter = new RateLimiter();
     this.typingManager = new TypingManager();
 
-    this.initialize();
   }
 
-  private initialize(): void {
+  private async initialize(port: number): Promise<void> {
+
+    await this.initializeRedisSubscriber();
+
+    this.wss = new WebSocketServer({ port });
+
     this.wss.on("connection", (ws: WebSocket) => {
       console.log("New WebSocket connection");
 
@@ -99,7 +106,16 @@ export class WebSocketGateway {
       this.handleExpiredTypingSessions();
     }, 1000);
 
+
     console.log("WebSocket Gateway running");
+  }
+
+  public static async create(port: number): Promise<WebSocketGateway> {
+    const gateway = new WebSocketGateway();
+
+    await gateway.initialize(port);
+
+    return gateway;
   }
 
   private send(ws: WebSocket, event: ServerWsEvent): void {
@@ -112,6 +128,18 @@ export class WebSocketGateway {
     ws: WebSocket,
     data: RawData
   ): Promise<void> {
+
+    if (this.isShuttingDown) {
+      this.send(ws, {
+        type: "ERROR",
+        payload: {
+          code: "INTERNAL_ERROR",
+          message: "Server is shutting down",
+        },
+      });
+      return;
+    }
+
     try {
       const parsed: unknown = JSON.parse(data.toString());
 
@@ -451,6 +479,7 @@ export class WebSocketGateway {
     event: Extract<ClientWsEvent, { type: "MESSAGE_SEND" }>
   ): Promise<void> {
 
+
     const user = this.authenticatedSockets.get(ws);
 
     if (!user) {
@@ -533,27 +562,20 @@ export class WebSocketGateway {
       return;
     }
 
-    const roomKey: RoomKey =
-      event.payload.roomType === "CHANNEL"
-        ? `channel:${event.payload.roomId}`
-        : `conversation:${event.payload.roomId}`;
+    const redisEvent: RedisRoomEvent = {
+      type: "MESSAGE_NEW",
+      roomId: event.payload.roomId,
+      roomType: event.payload.roomType,
+      payload: {
+        message: result.message,
+        clientTempId: event.payload.clientTempId,
+      },
+    };
 
-    const members = this.roomManager.getRoomMembers(roomKey);
-
-    for (const memberSocket of members) {
-      if (memberSocket === ws) {
-        continue;
-      }
-
-      this.send(memberSocket, {
-        type: "MESSAGE_NEW",
-        payload: {
-          message: result.message,
-          roomId: event.payload.roomId,
-          roomType: event.payload.roomType,
-          clientTempId: event.payload.clientTempId,
-        },
-      });
+    try {
+      await this.publishRedisEvent(redisEvent);
+    } catch (error) {
+      console.error("Failed to publish Redis room event:", error);
     }
   }
 
@@ -845,10 +867,13 @@ export class WebSocketGateway {
     }
   }
 
-  public shutdown(): void {
 
-    if (this.isShuttingDown) {
-      return;
+
+
+  public shutdown(): Promise<void> {
+    // If shutdown is already running, reuse the same Promise.
+    if (this.shutdownPromise) {
+      return this.shutdownPromise;
     }
 
     this.isShuttingDown = true;
@@ -858,15 +883,25 @@ export class WebSocketGateway {
 
     this.rateLimiter.shutdown();
 
-    // Stop accepting new connections
-    this.wss.close(() => {
-      console.log("WebSocket server closed");
+    this.shutdownPromise = new Promise<void>((resolve, reject) => {
+      // Stop accepting new connections and wait for the server to close.
+      this.wss.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        console.log("WebSocket server closed");
+        resolve();
+      });
+
+      // Gracefully close existing connections.
+      for (const client of this.wss.clients) {
+        client.close(1001, "Server shutting down");
+      }
     });
 
-    // Gracefully close existing connections
-    for (const client of this.wss.clients) {
-      client.close(1001, "Server shutting down");
-    }
+    return this.shutdownPromise;
   }
 
   private checkRateLimit(
@@ -909,6 +944,66 @@ export class WebSocketGateway {
         this.send(memberSocket, typingEvent);
       }
     }
+  }
+
+
+  private async initializeRedisSubscriber(): Promise<void> {
+    await subscriber.subscribe("relayx:room-events", (rawMessage) => {
+      let parsed: unknown;
+
+      try {
+        parsed = JSON.parse(rawMessage);
+      } catch {
+        console.error("Invalid JSON received from Redis");
+        return;
+      }
+
+      const result = RedisRoomEventSchema.safeParse(parsed);
+
+      if (!result.success) {
+        console.error(
+          "Invalid Redis room event:",
+          result.error.issues
+        );
+        return;
+      }
+
+      const event = result.data;
+
+      this.broadcastRedisEvent(event);
+    });
+
+    console.log("Subscribed to relayx:room-events");
+  }
+
+  private broadcastRedisEvent(event: RedisRoomEvent): void {
+    const roomKey: RoomKey =
+      event.roomType === "CHANNEL"
+        ? `channel:${event.roomId}`
+        : `conversation:${event.roomId}`;
+
+    const members = this.roomManager.getRoomMembers(roomKey);
+
+    const serverEvent: ServerWsEvent = {
+      type: "MESSAGE_NEW",
+      payload: {
+        message: event.payload.message,
+        roomId: event.roomId,
+        roomType: event.roomType,
+        clientTempId: event.payload.clientTempId,
+      },
+    };
+
+    for (const memberSocket of members) {
+      this.send(memberSocket, serverEvent);
+    }
+  }
+
+  private async publishRedisEvent(event: RedisRoomEvent): Promise<void> {
+    await publisher.publish(
+      "relayx:room-events",
+      JSON.stringify(event)
+    );
   }
 
 }
