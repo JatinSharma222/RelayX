@@ -2,12 +2,16 @@
   "name": "@app/server",
   "version": "1.0.0",
   "dependencies": {
+    "@paralleldrive/cuid2": "^3.3.0",
+    "@repo/database": "workspace:*",
     "@repo/shared": "workspace:*",
     "argon2": "^0.45.2",
     "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.10",
+    "drizzle-orm": "^0.36.4",
     "express": "^5",
-    "jsonwebtoken": "^9.0.3"
+    "jsonwebtoken": "^9.0.3",
+    "zod": "^4.6.7"
   },
   "scripts": {
     "dev": "bun --watch src/index.ts"
