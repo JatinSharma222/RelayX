@@ -70,13 +70,23 @@ export class MessageService {
     if (!existingMessage) {
       throw new Error('Unable to create or retrieve message');
     }
+    const isSameMessage =
+      existingMessage.content === input.content &&
+      existingMessage.channelId === channelId &&
+      existingMessage.conversationId === conversationId;
+
+    if (!isSameMessage) {
+      throw new Error(
+        'Idempotency key reused with different message data'
+      );
+    }
 
     return {
       message: existingMessage,
       isDuplicate: true,
     };
-  }
 
+  }
   public async getMessageHistory(input: GetMessageHistoryInput) {
     const limit = Math.min(Math.max(input.limit || 50, 1), 100);
     let roomCondition;
