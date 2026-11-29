@@ -90,3 +90,21 @@ export async function loginUser(input: unknown) {
     createdAt: user.createdAt,
   };
 }
+
+export async function getUserById(userId: string) {
+  const [user] = await db
+    .select({
+      id: users.id,
+      username: users.username,
+      email: users.email,
+      displayName: users.displayName,
+      avatarUrl: users.avatarUrl,
+      bio: users.bio,
+      createdAt: users.createdAt,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  return user ?? null;
+}
