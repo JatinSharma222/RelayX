@@ -45,3 +45,18 @@ export interface AuthSession {
   token: string;
   expiresAt: string;
 }
+
+export const UpdateProfileSchema = z.object({
+  displayName: z.string().trim().min(1).max(50).optional(),
+
+  avatarUrl: z.string().url().nullable().optional(),
+
+  bio: z.string().max(160).nullable().optional(),
+}).refine(
+  (data) => Object.keys(data).length > 0,
+  {
+    message: "At least one field must be provided",
+  }
+);
+
+export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>;
