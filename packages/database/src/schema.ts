@@ -65,12 +65,26 @@ export const channels = pgTable('channels', {
 // --------------------------------------------------------------------------
 export const conversations = pgTable('conversations', {
   id: text('id').primaryKey(),
-  userOneId: text('user_one_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  userTwoId: text('user_two_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  userOneId: text('user_one_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  userTwoId: text('user_two_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
 }, (table) => [
-  uniqueIndex('conversations_user_pair_idx').on(table.userOneId, table.userTwoId),
+  uniqueIndex('conversations_user_pair_idx')
+    .on(table.userOneId, table.userTwoId),
+
+  check(
+    'conversation_different_users_check',
+    sql`${table.userOneId} <> ${table.userTwoId}`
+  ),
 ]);
 
 // --------------------------------------------------------------------------

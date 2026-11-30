@@ -1,0 +1,1 @@
+ALTER TABLE "conversations" ADD CONSTRAINT "conversation_different_users_check" CHECK ("conversations"."user_one_id" <> "conversations"."user_two_id");
