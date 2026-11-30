@@ -1,6 +1,7 @@
-import { db, users, conversations } from "@repo/database";
-import { eq, and } from "drizzle-orm";
+import { db, users, conversations, messages } from "@repo/database";
+import { eq, and, or, sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
+import { alias } from "drizzle-orm/pg-core";
 
 export async function createDirectConversation(
   currentUserId: string,
@@ -85,4 +86,61 @@ export async function createDirectConversation(
     conversation: retrievedConversation,
     created: false,
   };
+}
+
+export async function getUserConversations(userId: string) {
+  const participant = alias(users, "participant");
+
+  const userConversations = await db
+    .select({
+      id: conversations.id,
+      createdAt: conversations.createdAt,
+      updatedAt: conversations.updatedAt,
+
+      participant: {
+        id: participant.id,
+        username: participant.username,
+        displayName: participant.displayName,
+        avatarUrl: participant.avatarUrl,
+        bio: participant.bio,
+      },
+
+      lastMessage: sql<{
+        content: string;
+        senderId: string;
+        createdAt: string;
+      } | null>`
+        (
+          SELECT json_build_object(
+            'content', ${messages.content},
+            'senderId', ${messages.senderId},
+            'createdAt', ${messages.createdAt}
+          )
+          FROM ${messages}
+          WHERE ${messages.conversationId} = ${conversations.id}
+          ORDER BY ${messages.createdAt} DESC, ${messages.id} DESC
+          LIMIT 1
+        )
+      `,
+    })
+    .from(conversations)
+    .innerJoin(
+      participant,
+      sql`
+        ${participant.id} = CASE
+          WHEN ${conversations.userOneId} = ${userId}
+          THEN ${conversations.userTwoId}
+          ELSE ${conversations.userOneId}
+        END
+      `
+    )
+    .where(
+      or(
+        eq(conversations.userOneId, userId),
+        eq(conversations.userTwoId, userId)
+      )
+    )
+    .orderBy(sql`${conversations.updatedAt} DESC`);
+
+  return userConversations;
 }

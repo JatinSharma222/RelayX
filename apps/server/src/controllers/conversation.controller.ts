@@ -1,6 +1,6 @@
 import type { Response, NextFunction } from "express";
 import type { AuthenticatedRequest } from "../middleware/auth.middleware";
-import { createDirectConversation } from "../services/conversation.service";
+import { createDirectConversation, getUserConversations } from "../services/conversation.service";
 
 export async function createConversation(
   req: AuthenticatedRequest,
@@ -40,6 +40,31 @@ export async function createConversation(
         ? "Conversation created successfully"
         : "Conversation already exists",
       conversation: result.conversation,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getMyConversations(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.userId) {
+      res.status(401).json({
+        success: false,
+        message: "Unauthorized",
+      });
+      return;
+    }
+
+    const conversations = await getUserConversations(req.userId);
+
+    res.status(200).json({
+      success: true,
+      data: conversations,
     });
   } catch (error) {
     next(error);
