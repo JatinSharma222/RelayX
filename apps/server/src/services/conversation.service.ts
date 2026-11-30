@@ -144,3 +144,26 @@ export async function getUserConversations(userId: string) {
 
   return userConversations;
 }
+
+export async function isConversationParticipant(
+  conversationId: string,
+  userId: string
+): Promise<boolean> {
+  const [conversation] = await db
+    .select({
+      id: conversations.id,
+    })
+    .from(conversations)
+    .where(
+      and(
+        eq(conversations.id, conversationId),
+        or(
+          eq(conversations.userOneId, userId),
+          eq(conversations.userTwoId, userId)
+        )
+      )
+    )
+    .limit(1);
+
+  return !!conversation;
+}
