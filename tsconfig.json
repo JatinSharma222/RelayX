@@ -25,5 +25,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
-  }
+  },
+  // apps/web has its own tsconfig (path aliases, Vite types)
+  "exclude": ["node_modules", "**/node_modules", "**/dist", "apps/web"]
 }

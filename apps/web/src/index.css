@@ -1,0 +1,203 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * RelayX "Mineral" theme, mapped onto shadcn's semantic variables.
+ * Warm stone neutrals, one deep accent (Merlot / Mulberry), earth tones for status.
+ * Text pairs checked against WCAG AA (≥4.5:1) on their intended surfaces.
+ */
+
+@theme inline {
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* RelayX-specific */
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-own-message: var(--own-message);
+  --color-status-online: var(--status-online);
+  --color-status-idle: var(--status-idle);
+  --color-status-dnd: var(--status-dnd);
+  --color-status-offline: var(--status-offline);
+  --color-island: var(--island);
+  --color-island-foreground: var(--island-foreground);
+  --color-island-muted: var(--island-muted);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root {
+  --radius: 0.625rem;
+
+  --background: #EEE9E1;          /* canvas — thread */
+  --foreground: #1E1D1B;
+  --card: #F5F1EA;
+  --card-foreground: #1E1D1B;
+  --popover: #F5F1EA;
+  --popover-foreground: #1E1D1B;
+  --primary: #4B1E23;             /* Merlot */
+  --primary-foreground: #F4F0EA;
+  --secondary: #E0D9CD;
+  --secondary-foreground: #1E1D1B;
+  --muted: #E0D9CD;
+  --muted-foreground: #5E5A52;
+  --subtle-foreground: #6F6A5F;   /* timestamps, meta */
+  --accent: #D6D2C8;              /* Limestone — hover / selected */
+  --accent-foreground: #1E1D1B;
+  --destructive: #9A4E3A;         /* Copper Clay */
+  --border: rgb(30 29 27 / 0.1);
+  --input: rgb(30 29 27 / 0.14);
+  --ring: #4B1E23;
+
+  --chart-1: #4B1E23;
+  --chart-2: #6B6F4E;
+  --chart-3: #8A5A2B;
+  --chart-4: #2B3440;
+  --chart-5: #9A4E3A;
+
+  --sidebar: #E6E0D6;             /* Bone */
+  --sidebar-foreground: #1E1D1B;
+  --sidebar-primary: #4B1E23;
+  --sidebar-primary-foreground: #F4F0EA;
+  --sidebar-accent: #DCD5C9;
+  --sidebar-accent-foreground: #1E1D1B;
+  --sidebar-border: rgb(30 29 27 / 0.08);
+  --sidebar-ring: #4B1E23;
+
+  --own-message: #E0D9CD;
+  --status-online: #6B6F4E;       /* Olive */
+  --status-idle: #8A5A2B;         /* Tobacco */
+  --status-dnd: #9A4E3A;          /* Copper Clay */
+  --status-offline: #8E887C;
+  --island: #1E1D1B;
+  --island-foreground: #EEE9E1;
+  --island-muted: #AEA989;
+}
+
+.dark {
+  --background: #161A20;
+  --foreground: #E6E0D6;
+  --card: #222A35;
+  --card-foreground: #E6E0D6;
+  --popover: #222A35;
+  --popover-foreground: #E6E0D6;
+  --primary: #C48A93;             /* Mulberry, lifted */
+  --primary-foreground: #161A20;
+  --secondary: #2B3440;
+  --secondary-foreground: #E6E0D6;
+  --muted: #2B3440;
+  --muted-foreground: #AEA989;    /* Dry Sage */
+  --subtle-foreground: #857F75;
+  --accent: #2B3440;              /* Night Tide */
+  --accent-foreground: #E6E0D6;
+  --destructive: #D08A70;
+  --border: rgb(230 224 214 / 0.08);
+  --input: rgb(230 224 214 / 0.14);
+  --ring: #C48A93;
+
+  --chart-1: #C48A93;
+  --chart-2: #AEA989;
+  --chart-3: #C79A62;
+  --chart-4: #6B7A8F;
+  --chart-5: #D08A70;
+
+  --sidebar: #1C2430;             /* Midnight Blue */
+  --sidebar-foreground: #E6E0D6;
+  --sidebar-primary: #C48A93;
+  --sidebar-primary-foreground: #161A20;
+  --sidebar-accent: #2B3440;
+  --sidebar-accent-foreground: #E6E0D6;
+  --sidebar-border: rgb(230 224 214 / 0.06);
+  --sidebar-ring: #C48A93;
+
+  --own-message: #2B3440;
+  --status-online: #AEA989;
+  --status-idle: #C79A62;
+  --status-dnd: #D08A70;
+  --status-offline: #6C6A66;
+  --island: #0E1014;
+  --island-foreground: #E6E0D6;
+  --island-muted: #AEA989;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground overflow-hidden;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+}

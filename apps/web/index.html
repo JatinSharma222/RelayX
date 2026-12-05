@@ -9,13 +9,18 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>RelayX</title>
     <script>
-      // Apply the saved theme before first paint to avoid a flash.
-      try {
-        const theme = localStorage.getItem("relayx:theme");
-        if (theme === "light" || theme === "dark") {
-          document.documentElement.dataset.theme = theme;
-        }
-      } catch {}
+      // Apply the theme before first paint to avoid a flash.
+      // "light" | "dark" are explicit choices; anything else follows the system.
+      (function () {
+        let theme = null;
+        try {
+          theme = localStorage.getItem("relayx:theme");
+        } catch {}
+        const dark =
+          theme === "dark" ||
+          (theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", dark);
+      })();
     </script>
   </head>
   <body>

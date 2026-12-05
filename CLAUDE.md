@@ -10,12 +10,12 @@ RelayX is a distributed real-time messaging backend (Discord-style servers/chann
 - HTTP API: `bun run dev:server` (port `SERVER_PORT`, default 3000)
 - WebSocket gateway: `bun run dev:ws` (port `WS_PORT`, default 8080)
 - DB (Drizzle): `bun run db:generate` after editing `packages/database/src/schema.ts`, then `bun run db:migrate`. `db:push` / `db:studio` also available.
-- Type-check: `bunx tsc --noEmit -p .` (no lint config exists)
+- Type-check: `bunx tsc --noEmit -p .` (backend + packages) and `bunx tsc --noEmit -p apps/web` (web has its own tsconfig with the `@/` alias). No lint config exists.
 - Tests: none yet; use `bun test` (`bun test path/to/file.test.ts` for one file).
 - Web: `bun run dev:web` (Vite on :5173). Its dev proxy maps `/api` → server and `/ws` → gateway so the auth cookie is same-origin; production needs the same reverse-proxy layout. `bun run --filter @app/web build` for a production build.
 
 ## Layout
-- `apps/web` — React 19 + Vite frontend. `src/realtime/` holds the framework-free WS client, `src/state/` zustand stores for live state, React Query for HTTP data, CSS Modules + design tokens in `src/styles/tokens.css` (no Tailwind/UI kit).
+- `apps/web` — React 19 + Vite + Tailwind v4 + shadcn/ui (radix base, `components.json`). Add components with `bunx --bun shadcn@latest add <name>` from `apps/web`; generated files live in `src/components/ui/` — prefer composing them over hand-rolling primitives. The "Mineral" theme (warm stone palette, Merlot accent, status/Island colours) is defined as shadcn CSS variables in `src/index.css`; dark mode is the `.dark` class on `<html>` (set pre-paint in `index.html`). `src/realtime/` holds the framework-free WS client, `src/state/` zustand stores for live state, React Query for HTTP data.
 - `apps/server` — Express 5 REST API (`/api/auth`, `/api/users`, `/api/conversations`, `/health`). Layering: `routes/` → `controllers/` (request parsing, HTTP responses) → `services/` (Drizzle queries). Auth is a JWT (HS256, 15m) in the httpOnly cookie `relayx_access_token`; the `authenticate` middleware sets `req.userId` on `AuthenticatedRequest`. Zod errors are mapped to 400 by `middleware/error.middleware.ts`. JSON responses use `{ success, message, ... }`.
 - `apps/ws` — WebSocket gateway built on `ws`. `gateway/websocket-gateway.ts` is the single orchestrator: parses every client frame with `ClientWsEventSchema`, requires an `AUTH` event first, then dispatches by `type` (ROOM_JOIN/LEAVE, MESSAGE_SEND, HISTORY_REQUEST, TYPING_UPDATE, PRESENCE_SET). State lives in in-memory managers (`managers/`: connections, rooms, presence, typing, rate limits); DB access is in `services/`.
 - `packages/database` (`@repo/database`) — Drizzle schema (`src/schema.ts`), `db` client (postgres.js), migrations in `drizzle/`.
