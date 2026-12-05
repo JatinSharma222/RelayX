@@ -12,7 +12,10 @@
     "db:generate": "bun --filter @repo/database db:generate",
     "db:migrate": "bun --filter @repo/database db:migrate",
     "db:push": "bun --filter @repo/database db:push",
-    "db:studio": "bun --filter @repo/database db:studio"
+    "db:studio": "bun --filter @repo/database db:studio",
+    "obs:up": "docker compose --profile observability up -d",
+    "obs:down": "docker compose --profile observability down",
+    "obs:logs": "docker compose --profile observability logs -f --tail=50"
   },
   "dependencies": {
     "@paralleldrive/cuid2": "paralleldrive/cuid2",

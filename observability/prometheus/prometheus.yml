@@ -1,0 +1,29 @@
+# Prometheus for local load testing.
+# The apps run on the host (`bun run dev:*`); containers reach them via host.docker.internal.
+global:
+  scrape_interval: 5s # fine-grained enough to watch a load test unfold
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: relayx-server
+    static_configs:
+      - targets: ["host.docker.internal:3000"]
+
+  - job_name: relayx-ws
+    static_configs:
+      - targets:
+          - "host.docker.internal:9091"
+          # A second gateway instance (WS_PORT=8081 WS_METRICS_PORT=9092 bun run dev:ws):
+          # - "host.docker.internal:9092"
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+
+  - job_name: redis
+    static_configs:
+      - targets: ["redis-exporter:9121"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

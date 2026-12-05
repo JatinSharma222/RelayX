@@ -1,0 +1,43 @@
+// Ship the apps' JSON log files (repo `logs/*.log`, mounted read-only) to Loki.
+// Only `service` and `level` become labels; everything else stays in the line.
+
+local.file_match "relayx" {
+  path_targets = [{"__path__" = "/var/log/relayx/*.log"}]
+  sync_period  = "5s"
+}
+
+loki.source.file "relayx" {
+  targets       = local.file_match.relayx.targets
+  forward_to    = [loki.process.relayx.receiver]
+  tail_from_end = true
+}
+
+loki.process "relayx" {
+  stage.json {
+    expressions = {
+      level   = "level",
+      service = "service",
+      time    = "time",
+    }
+  }
+
+  stage.labels {
+    values = {
+      level   = "",
+      service = "",
+    }
+  }
+
+  stage.timestamp {
+    source = "time"
+    format = "RFC3339"
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
