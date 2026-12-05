@@ -1,8 +1,9 @@
 import "dotenv/config";
 import app from "./app";
+import { logger } from "./observability";
 
 const PORT = Number(process.env.SERVER_PORT ?? 3000);
 
 const server = app.listen(PORT, () => {
-  console.log(`RelayX HTTP Server running on port ${PORT}`);
+  logger.info({ port: PORT }, "HTTP server listening");
 });

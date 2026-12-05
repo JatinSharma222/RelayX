@@ -6,9 +6,14 @@ import userRoutes from "./routes/user.routes";
 import conversationRoutes from "./routes/conversation.routes";
 import { channelRoutes, serverRoutes } from "./routes/server.routes";
 import { errorHandler } from "./middleware/error.middleware";
+import { requestObservability } from "./middleware/observability.middleware";
+import { metricsHandler } from "@repo/observability";
+import { registry } from "./observability";
 
 const app = express();
 
+app.use(requestObservability);
+app.get("/metrics", metricsHandler(registry));
 app.use(express.json());
 app.use(cookieParser());
 app.use("/api/auth", authRoutes);

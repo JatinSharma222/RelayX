@@ -15,6 +15,7 @@
       "dependencies": {
         "@paralleldrive/cuid2": "^3.3.0",
         "@repo/database": "workspace:*",
+        "@repo/observability": "workspace:*",
         "@repo/shared": "workspace:*",
         "argon2": "^0.45.2",
         "cookie-parser": "^1.4.7",
@@ -66,6 +67,7 @@
       "version": "1.0.0",
       "dependencies": {
         "@repo/database": "workspace:*",
+        "@repo/observability": "workspace:*",
         "@repo/shared": "workspace:*",
         "drizzle-orm": "^0.36.4",
         "jsonwebtoken": "^9.0.3",

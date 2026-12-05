@@ -37,6 +37,8 @@ export function createLogger(service: string): Logger {
         translateTime: "SYS:HH:MM:ss.l",
         ignore: "pid,hostname,service",
         messageFormat: `[${service}] {msg}`,
+        // Synchronous so lines show up immediately (and in order) under `bun --filter`.
+        sync: true,
       }),
     },
   ];

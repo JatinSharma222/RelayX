@@ -4,7 +4,7 @@ import { HttpError } from "../utils/http-error";
 
 export function errorHandler(
   error: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ): void {
@@ -21,6 +21,7 @@ export function errorHandler(
   }
 
   if (error instanceof HttpError) {
+    req.log.debug({ status: error.status, message: error.message }, "request rejected");
     res.status(error.status).json({
       success: false,
       message: error.message,
@@ -28,7 +29,7 @@ export function errorHandler(
     return;
   }
 
-  console.error(error);
+  req.log.error({ err: error, method: req.method, path: req.path }, "unhandled error");
 
   res.status(500).json({
     success: false,

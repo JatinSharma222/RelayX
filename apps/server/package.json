@@ -4,6 +4,7 @@
   "dependencies": {
     "@paralleldrive/cuid2": "^3.3.0",
     "@repo/database": "workspace:*",
+    "@repo/observability": "workspace:*",
     "@repo/shared": "workspace:*",
     "argon2": "^0.45.2",
     "cookie-parser": "^1.4.7",
