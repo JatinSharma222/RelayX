@@ -1,5 +1,5 @@
 import { db, channels, serverMembers, conversations } from "@repo/database";
-import { and, eq, exists, or, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, ne, or, sql } from "drizzle-orm";
 
 import type { UserId } from "@repo/shared";
 
@@ -68,6 +68,35 @@ export class RoomAuthorizationService {
       conversationId: row.conversationId,
       peerId: row.userOneId === userId ? row.userTwoId : row.userOneId,
     }));
+  }
+
+  // Every channel in every server the user belongs to.
+  public async getUserChannelIds(userId: UserId): Promise<string[]> {
+    const rows = await db
+      .select({ id: channels.id })
+      .from(channels)
+      .innerJoin(
+        serverMembers,
+        and(eq(serverMembers.serverId, channels.serverId), eq(serverMembers.userId, userId))
+      );
+
+    return rows.map((row) => row.id);
+  }
+
+  // People who share at least one server with the user (capped).
+  public async getServerPeerIds(userId: UserId, limit = 500): Promise<UserId[]> {
+    const myServers = db
+      .select({ serverId: serverMembers.serverId })
+      .from(serverMembers)
+      .where(eq(serverMembers.userId, userId));
+
+    const rows = await db
+      .selectDistinct({ userId: serverMembers.userId })
+      .from(serverMembers)
+      .where(and(inArray(serverMembers.serverId, myServers), ne(serverMembers.userId, userId)))
+      .limit(limit);
+
+    return rows.map((row) => row.userId);
   }
 
   public async canAccessConversation(

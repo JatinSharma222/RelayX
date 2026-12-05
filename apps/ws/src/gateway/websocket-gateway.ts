@@ -333,22 +333,29 @@ export class WebSocketGateway {
     }
   }
 
-  // Join the socket to every DM the user belongs to, then send the
-  // current presence of those DM partners.
+  // Join the socket to every DM and channel the user belongs to, then send
+  // the current presence of their DM partners and server co-members.
   private async subscribeToConversations(
     ws: WebSocket,
     userId: UserId
   ): Promise<void> {
-    const userConversations =
-      await this.roomAuthorizationService.getUserConversations(userId);
+    const [userConversations, channelIds, serverPeerIds] = await Promise.all([
+      this.roomAuthorizationService.getUserConversations(userId),
+      this.roomAuthorizationService.getUserChannelIds(userId),
+      this.roomAuthorizationService.getServerPeerIds(userId),
+    ]);
 
     if (ws.readyState !== WebSocket.OPEN) return;
 
-    const peerIds = new Set<UserId>();
+    const peerIds = new Set<UserId>(serverPeerIds);
 
     for (const { conversationId, peerId } of userConversations) {
       this.roomManager.joinRoom(`conversation:${conversationId}`, ws);
       peerIds.add(peerId);
+    }
+
+    for (const channelId of channelIds) {
+      this.roomManager.joinRoom(`channel:${channelId}`, ws);
     }
 
     this.send(ws, {
