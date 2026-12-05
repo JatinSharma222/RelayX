@@ -1,6 +1,7 @@
 import jwt, { type JwtPayload } from "jsonwebtoken";
 
-const ACCESS_TOKEN_EXPIRY = "15m" as const;
+// Interim: long-lived session until a refresh-token flow exists.
+const ACCESS_TOKEN_EXPIRY = "7d" as const;
 
 export interface AccessTokenPayload extends JwtPayload {
   userId: string;
