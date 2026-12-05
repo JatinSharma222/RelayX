@@ -16,7 +16,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { UserAvatar } from "@/components/user-avatar";
 import { api, ApiError } from "@/lib/api";
 import { conversationsKey, useConversations } from "@/lib/queries";
-import { joinConversation } from "@/realtime/sync";
+import { joinRoom } from "@/realtime/sync";
 import { usePresenceStore } from "@/state/live";
 
 function useDebounced<T>(value: T, delay: number): T {
@@ -53,7 +53,7 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
     mutationFn: (userId: string) => api.createConversation(userId),
     onSuccess: async (conversation) => {
       await queryClient.invalidateQueries({ queryKey: conversationsKey });
-      joinConversation(conversation.id);
+      joinRoom({ type: "CONVERSATION", id: conversation.id });
       onOpenChange(false);
       navigate(`/c/${conversation.id}`);
     },

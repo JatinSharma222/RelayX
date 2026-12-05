@@ -5,21 +5,21 @@ import { cn } from "@/lib/utils";
 
 import { PresenceDot } from "./presence";
 
-// Mineral tones for initials; bone text on each.
-const TONES = [
-  "bg-[#4B1E23]", // Merlot
-  "bg-[#6B6F4E]", // Olive
-  "bg-[#8A5A2B]", // Tobacco
-  "bg-[#6E3B46]", // Mulberry
-  "bg-[#9A4E3A]", // Copper Clay
-  "bg-[#3F4436]", // Deep Moss
-  "bg-[#2B3440]", // Night Tide
+/** Matte jewel gradients for initials / server icons. White text passes AA on each. */
+export const JEWEL_TONES = [
+  "from-[#CC3B55] to-[#A63A8E]", // ruby → plum
+  "from-[#7C4DDB] to-[#4B3BB0]", // amethyst
+  "from-[#15806B] to-[#14716A]", // emerald
+  "from-[#B65222] to-[#A8401F]", // amber → garnet
+  "from-[#3B6FD8] to-[#2C4FA8]", // sapphire
+  "from-[#C2408A] to-[#7D2E86]", // orchid
+  "from-[#22798A] to-[#245E87]", // teal → lapis
 ];
 
-function toneFor(id: string): string {
+export function toneFor(id: string): string {
   let hash = 0;
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
-  return TONES[Math.abs(hash) % TONES.length]!;
+  return JEWEL_TONES[Math.abs(hash) % JEWEL_TONES.length]!;
 }
 
 export function initials(name: string): string {
@@ -30,10 +30,11 @@ export function initials(name: string): string {
 }
 
 const SIZES = {
+  xs: "size-6 text-[10px]",
   sm: "size-7 text-[11px]",
   md: "size-9 text-[13px]",
   lg: "size-11 text-[15px]",
-  xl: "size-16 text-xl",
+  xl: "size-20 text-2xl",
 };
 
 export function UserAvatar({
@@ -54,7 +55,7 @@ export function UserAvatar({
       <Avatar className={cn(SIZES[size], "after:border-transparent")}>
         {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
         <AvatarFallback
-          className={cn(toneFor(user.id), "font-medium tracking-wide text-[#EEE9E1]")}
+          className={cn("bg-linear-to-br font-semibold tracking-wide text-white", toneFor(user.id))}
           aria-hidden="true"
         >
           {initials(user.displayName)}

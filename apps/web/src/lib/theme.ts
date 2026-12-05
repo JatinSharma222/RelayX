@@ -8,11 +8,11 @@ const listeners = new Set<() => void>();
 function readPreference(): ThemePreference {
   try {
     const value = localStorage.getItem(STORAGE_KEY);
-    if (value === "light" || value === "dark") return value;
+    if (value === "light" || value === "system") return value;
   } catch {
     /* storage unavailable */
   }
-  return "system";
+  return "dark";
 }
 
 let preference: ThemePreference = readPreference();
@@ -28,7 +28,7 @@ media.addEventListener("change", apply);
 function setPreference(next: ThemePreference): void {
   preference = next;
   try {
-    if (next === "system") localStorage.removeItem(STORAGE_KEY);
+    if (next === "dark") localStorage.removeItem(STORAGE_KEY);
     else localStorage.setItem(STORAGE_KEY, next);
   } catch {
     /* storage unavailable */

@@ -1,7 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { ConversationSummary, WireMessage } from "@/lib/api";
-import { conversationsKey, insertMessage, messagesKey } from "@/lib/queries";
+import {
+  conversationsKey,
+  insertMessage,
+  messagesKey,
+  roomKey,
+  roomOfMessage,
+  type Room,
+} from "@/lib/queries";
 import { useIslandStore } from "@/state/island";
 import {
   useOutboxStore,
@@ -32,8 +39,8 @@ function transmit(item: OutboxItem): void {
     type: "MESSAGE_SEND",
     payload: {
       clientTempId: item.clientTempId,
-      roomId: item.conversationId,
-      roomType: "CONVERSATION",
+      roomId: item.room.id,
+      roomType: item.room.type,
       content: item.content,
     },
   });
@@ -58,10 +65,10 @@ function transmit(item: OutboxItem): void {
 // Actions used by the UI
 // ---------------------------------------------------------------------------
 
-export function sendMessage(conversationId: string, senderId: string, content: string): void {
+export function sendMessage(room: Room, senderId: string, content: string): void {
   const item: OutboxItem = {
     clientTempId: crypto.randomUUID(),
-    conversationId,
+    room,
     senderId,
     content,
     createdAt: new Date().toISOString(),
@@ -69,7 +76,7 @@ export function sendMessage(conversationId: string, senderId: string, content: s
   };
 
   useOutboxStore.getState().put(item);
-  stopTyping(conversationId);
+  stopTyping(room);
   transmit(item);
 }
 
@@ -90,34 +97,35 @@ export function discardMessage(clientTempId: string): void {
   useOutboxStore.getState().remove(clientTempId);
 }
 
-let typingRoom: string | null = null;
+let typingRoom: Room | null = null;
 let lastTypingSentAt = 0;
 
 /** Call on every keystroke; throttled to one event per few seconds. */
-export function notifyTyping(conversationId: string): void {
+export function notifyTyping(room: Room): void {
   const now = Date.now();
-  if (typingRoom === conversationId && now - lastTypingSentAt < TYPING_REFRESH_MS) return;
+  const same = typingRoom && roomKey(typingRoom) === roomKey(room);
+  if (same && now - lastTypingSentAt < TYPING_REFRESH_MS) return;
 
-  if (typingRoom && typingRoom !== conversationId) stopTyping(typingRoom);
+  if (typingRoom && !same) stopTyping(typingRoom);
 
   const sent = relay.send({
     type: "TYPING_UPDATE",
-    payload: { roomId: conversationId, roomType: "CONVERSATION", isTyping: true },
+    payload: { roomId: room.id, roomType: room.type, isTyping: true },
   });
 
   if (sent) {
-    typingRoom = conversationId;
+    typingRoom = room;
     lastTypingSentAt = now;
   }
 }
 
-export function stopTyping(conversationId: string): void {
-  if (typingRoom !== conversationId) return;
+export function stopTyping(room: Room): void {
+  if (!typingRoom || roomKey(typingRoom) !== roomKey(room)) return;
   typingRoom = null;
   lastTypingSentAt = 0;
   relay.send({
     type: "TYPING_UPDATE",
-    payload: { roomId: conversationId, roomType: "CONVERSATION", isTyping: false },
+    payload: { roomId: room.id, roomType: room.type, isTyping: false },
   });
 }
 
@@ -126,9 +134,13 @@ export function setSelfStatus(status: SelfStatus): void {
   relay.send({ type: "PRESENCE_SET", payload: { status } });
 }
 
-/** Make sure the socket is subscribed to a conversation (e.g. a brand-new DM). */
-export function joinConversation(conversationId: string): void {
-  relay.send({ type: "ROOM_JOIN", payload: { roomId: conversationId, roomType: "CONVERSATION" } });
+/** Make sure the socket is subscribed to a room (e.g. a brand-new DM or channel). */
+export function joinRoom(room: Room): void {
+  relay.send({ type: "ROOM_JOIN", payload: { roomId: room.id, roomType: room.type } });
+}
+
+export function leaveRoom(room: Room): void {
+  relay.send({ type: "ROOM_LEAVE", payload: { roomId: room.id, roomType: room.type } });
 }
 
 // ---------------------------------------------------------------------------
@@ -149,9 +161,8 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
 
   on("TYPING_UPDATE", (event) => {
     if (event.payload.userId === currentUserId) return;
-    useTypingStore
-      .getState()
-      .set(event.payload.roomId, event.payload.userId, event.payload.username, event.payload.isTyping);
+    const key = roomKey({ type: event.payload.roomType, id: event.payload.roomId });
+    useTypingStore.getState().set(key, event.payload.userId, event.payload.username, event.payload.isTyping);
   });
 
   on("MESSAGE_ACK", (event) => {
@@ -161,8 +172,10 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
   });
 
   on("MESSAGE_NEW", (event) => {
-    if (event.payload.roomType !== "CONVERSATION") return;
     const message = event.payload.message as unknown as WireMessage;
+    const room = roomOfMessage(message);
+    if (!room) return;
+    const key = roomKey(room);
 
     insertMessage(queryClient, message);
 
@@ -176,19 +189,33 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
     }
 
     // A message arriving ends that person's typing indicator.
-    useTypingStore.getState().set(event.payload.roomId, message.senderId, "", false);
+    useTypingStore.getState().set(key, message.senderId, "", false);
 
     const island = useIslandStore.getState();
     const visible = document.visibilityState === "visible";
-    if (island.activeConversationId === event.payload.roomId && visible) return;
+    if (island.activeRoom === key && visible) return;
+
+    island.markUnread(key);
+
+    if (room.type === "CHANNEL") {
+      // Someone new in a channel (joined after we loaded the member list).
+      for (const query of queryClient.getQueryCache().findAll({ queryKey: ["members"] })) {
+        const members = query.state.data as { id: string }[] | undefined;
+        if (members && !members.some((m) => m.id === message.senderId)) {
+          void queryClient.invalidateQueries({ queryKey: query.queryKey });
+        }
+      }
+      return; // The Island only announces direct messages.
+    }
+
     if (usePresenceStore.getState().self === "DND") return;
 
     const conversation = queryClient
       .getQueryData<ConversationSummary[]>(conversationsKey)
-      ?.find((c) => c.id === event.payload.roomId);
+      ?.find((c) => c.id === room.id);
 
     island.pushIncoming({
-      conversationId: event.payload.roomId,
+      conversationId: room.id,
       senderId: message.senderId,
       senderName: conversation?.participant.displayName ?? "New message",
       senderAvatarUrl: conversation?.participant.avatarUrl ?? null,
@@ -217,8 +244,10 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
       const self = usePresenceStore.getState().self;
       if (self !== "ONLINE") relay.send({ type: "PRESENCE_SET", payload: { status: self } });
 
-      const active = useIslandStore.getState().activeConversationId;
-      if (active) joinConversation(active);
+      const active = useIslandStore.getState().activeRoom;
+      const [activeType, activeId] = active ? (active.split(":") as [Room["type"], string]) : [];
+      const activeRoom = activeType && activeId ? { type: activeType, id: activeId } : null;
+      if (activeRoom) joinRoom(activeRoom);
 
       // Flush anything written while disconnected (same clientTempId ⇒ no duplicates).
       const pending = Object.values(useOutboxStore.getState().items).filter(
@@ -229,7 +258,8 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
       if (reconnected) {
         // Catch up on anything we missed while away.
         void queryClient.invalidateQueries({ queryKey: conversationsKey });
-        if (active) void queryClient.invalidateQueries({ queryKey: messagesKey(active) });
+        void queryClient.invalidateQueries({ queryKey: ["members"] });
+        if (activeRoom) void queryClient.invalidateQueries({ queryKey: messagesKey(activeRoom) });
         useIslandStore.getState().showFlash({ kind: "restored", sent: pending.length });
       }
     })
@@ -249,6 +279,6 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
     usePresenceStore.getState().reset();
     useTypingStore.getState().reset();
     useOutboxStore.getState().reset();
-    useIslandStore.setState({ incoming: null, flash: null });
+    useIslandStore.getState().reset();
   };
 }

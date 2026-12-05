@@ -1,13 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertCircle, ArrowDown, Clock } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/features/auth/session";
-import type { ConversationSummary } from "@/lib/api";
-import { useMessages } from "@/lib/queries";
+import { roomKey, useMessages, type Room } from "@/lib/queries";
 import { dayLabel, fullTimestamp, sameDay, timeOfDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { discardMessage, retryMessage } from "@/realtime/sync";
@@ -17,6 +17,8 @@ import { useOutboxStore, useTypists, type OutboxItem } from "@/state/live";
 const GROUP_WINDOW_MS = 5 * 60_000;
 /** How close to the bottom counts as "following" the conversation. */
 const STICKY_THRESHOLD_PX = 120;
+
+export type Sender = { id: string; displayName: string; avatarUrl?: string | null };
 
 type DisplayMessage = {
   key: string;
@@ -67,11 +69,27 @@ function buildBlocks(messages: DisplayMessage[], myId: string): Block[] {
   return blocks;
 }
 
-export function MessageList({ conversation }: { conversation: ConversationSummary }) {
+export function MessageList({
+  room,
+  label,
+  intro,
+  resolveSender,
+  typingLabel,
+}: {
+  room: Room;
+  /** Accessible name of the message log. */
+  label: string;
+  /** Shown at the very beginning of the history. */
+  intro: (isEmpty: boolean) => ReactNode;
+  resolveSender: (userId: string) => Sender;
+  /** e.g. "Maya is typing…" for the given usernames. */
+  typingLabel: (names: string[]) => string;
+}) {
   const me = useCurrentUser();
-  const history = useMessages(conversation.id);
+  const history = useMessages(room);
+  const key = roomKey(room);
   const outboxItems = useOutboxStore((state) => state.items);
-  const typists = useTypists(conversation.id);
+  const typists = useTypists(key);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
@@ -94,7 +112,7 @@ export function MessageList({ conversation }: { conversation: ConversationSummar
       }));
 
     const pending: DisplayMessage[] = Object.values(outboxItems)
-      .filter((item) => item.conversationId === conversation.id)
+      .filter((item) => roomKey(item.room) === key)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .map((item) => ({
         key: item.clientTempId,
@@ -106,14 +124,13 @@ export function MessageList({ conversation }: { conversation: ConversationSummar
       }));
 
     return [...delivered, ...pending];
-  }, [history.data, outboxItems, conversation.id]);
+  }, [history.data, outboxItems, key]);
 
   const blocks = useMemo(() => buildBlocks(messages, me.id), [messages, me.id]);
   const firstKey = messages[0]?.key;
   const lastKey = messages[messages.length - 1]?.key;
   const lastIsMine = messages[messages.length - 1]?.senderId === me.id;
 
-  // Track whether the reader is following the bottom of the conversation.
   function onScroll() {
     const el = scrollRef.current;
     if (!el) return;
@@ -150,13 +167,6 @@ export function MessageList({ conversation }: { conversation: ConversationSummar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstKey, lastKey, typists.length > 0]);
 
-  // Start at the bottom when switching conversations.
-  useLayoutEffect(() => {
-    stickToBottom.current = true;
-    setShowJump(false);
-    scrollToBottom();
-  }, [conversation.id]);
-
   // Load older messages when the top comes into view.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = history;
   useEffect(() => {
@@ -179,20 +189,17 @@ export function MessageList({ conversation }: { conversation: ConversationSummar
 
   if (history.isPending) {
     return (
-      <div className="flex flex-1 flex-col justify-end gap-6 px-4 pb-6 sm:px-8" aria-busy="true">
+      <div className="flex flex-1 flex-col justify-end px-4 pb-6 sm:px-8" aria-busy="true">
         <div className="mx-auto w-full max-w-3xl space-y-6">
-          <div className="space-y-2">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-4 w-3/5" />
-            <Skeleton className="h-4 w-2/5" />
-          </div>
-          <div className="ml-auto w-1/2 space-y-2">
-            <Skeleton className="ml-auto h-10 w-full rounded-xl" />
-          </div>
-          <div className="space-y-2">
-            <Skeleton className="h-3 w-20" />
-            <Skeleton className="h-4 w-1/2" />
-          </div>
+          {[60, 40, 50].map((width, i) => (
+            <div key={i} className={cn("flex gap-3", i === 1 && "justify-end")}>
+              {i !== 1 && <Skeleton className="size-9 shrink-0 rounded-full" />}
+              <div className="space-y-2" style={{ width: `${width}%` }}>
+                {i !== 1 && <Skeleton className="h-3 w-24" />}
+                <Skeleton className="h-10 w-full rounded-2xl" />
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     );
@@ -202,7 +209,7 @@ export function MessageList({ conversation }: { conversation: ConversationSummar
     return (
       <div className="grid flex-1 place-items-center p-6 text-center">
         <div>
-          <p className="text-muted-foreground">Couldn't load this conversation.</p>
+          <p className="text-muted-foreground">Couldn't load these messages.</p>
           <Button
             variant="secondary"
             className="mt-3"
@@ -216,6 +223,8 @@ export function MessageList({ conversation }: { conversation: ConversationSummar
     );
   }
 
+  const typingNames = typists.filter(Boolean);
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
@@ -223,7 +232,7 @@ export function MessageList({ conversation }: { conversation: ConversationSummar
         onScroll={onScroll}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         role="log"
-        aria-label={`Messages with ${conversation.participant.displayName}`}
+        aria-label={label}
         aria-live="polite"
         aria-relevant="additions"
       >
@@ -236,16 +245,7 @@ export function MessageList({ conversation }: { conversation: ConversationSummar
             </div>
           )}
 
-          {!hasNextPage && (
-            <div className="pt-10 pb-6 text-center">
-              <p className="font-serif text-3xl">{conversation.participant.displayName}</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {messages.length === 0
-                  ? "This is the start of your conversation. Say hello."
-                  : `The beginning of your conversation with @${conversation.participant.username}.`}
-              </p>
-            </div>
-          )}
+          {!hasNextPage && <div className="pt-10 pb-4">{intro(messages.length === 0)}</div>}
 
           {blocks.map((block) =>
             block.kind === "day" ? (
@@ -254,22 +254,21 @@ export function MessageList({ conversation }: { conversation: ConversationSummar
               <MessageGroup
                 key={block.key}
                 mine={block.mine}
-                senderName={block.mine ? "You" : conversation.participant.displayName}
+                sender={resolveSender(block.senderId)}
                 messages={block.messages}
               />
             )
           )}
 
-          {typists.length > 0 && <TypingIndicator name={conversation.participant.displayName} />}
+          {typingNames.length > 0 && <TypingIndicator label={typingLabel(typingNames)} />}
         </div>
       </div>
 
       {showJump && (
         <Button
           size="sm"
-          variant="secondary"
           onClick={() => scrollToBottom(true)}
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md animate-in fade-in slide-in-from-bottom-1"
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-brand text-brand-foreground shadow-lg animate-in fade-in slide-in-from-bottom-1 hover:opacity-90"
         >
           <ArrowDown />
           New messages
@@ -281,9 +280,11 @@ export function MessageList({ conversation }: { conversation: ConversationSummar
 
 function DaySeparator({ label }: { label: string }) {
   return (
-    <div className="my-5 flex items-center gap-3" role="separator" aria-label={label}>
+    <div className="my-6 flex items-center gap-3" role="separator" aria-label={label}>
       <span className="h-px flex-1 bg-border" />
-      <span className="text-xs font-medium text-subtle-foreground">{label}</span>
+      <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+        {label}
+      </span>
       <span className="h-px flex-1 bg-border" />
     </div>
   );
@@ -291,51 +292,102 @@ function DaySeparator({ label }: { label: string }) {
 
 function MessageGroup({
   mine,
-  senderName,
+  sender,
   messages,
 }: {
   mine: boolean;
-  senderName: string;
+  sender: Sender;
   messages: DisplayMessage[];
 }) {
   const first = messages[0]!;
 
-  return (
-    <div className={cn("mt-4 flex flex-col", mine ? "items-end" : "items-start")}>
-      <div className={cn("mb-1 flex items-baseline gap-2 px-1 text-xs", mine && "flex-row-reverse")}>
-        {!mine && <span className="font-medium text-foreground">{senderName}</span>}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <time dateTime={first.createdAt} className="text-subtle-foreground tabular-nums">
-              {timeOfDay(first.createdAt)}
-            </time>
-          </TooltipTrigger>
-          <TooltipContent>{fullTimestamp(first.createdAt)}</TooltipContent>
-        </Tooltip>
-      </div>
+  const stamp = (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <time dateTime={first.createdAt} className="text-[11px] text-subtle-foreground tabular-nums">
+          {timeOfDay(first.createdAt)}
+        </time>
+      </TooltipTrigger>
+      <TooltipContent>{fullTimestamp(first.createdAt)}</TooltipContent>
+    </Tooltip>
+  );
 
-      <div className={cn("flex max-w-[min(36rem,85%)] flex-col gap-0.5", mine && "items-end")}>
-        {messages.map((message) => (
-          <MessageBody key={message.key} message={message} mine={mine} />
-        ))}
+  if (mine) {
+    return (
+      <div className="mt-4 flex flex-col items-end">
+        <div className="mb-1 px-1">{stamp}</div>
+        <div className="flex max-w-[min(36rem,85%)] flex-col items-end gap-0.5">
+          {messages.map((message, i) => (
+            <MessageBubble key={message.key} message={message} mine position={position(i, messages.length)} />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-4 flex gap-3">
+      <UserAvatar user={sender} size="md" className="mt-5" />
+      <div className="flex min-w-0 max-w-[min(36rem,85%)] flex-col items-start">
+        <div className="mb-1 flex items-baseline gap-2 px-1">
+          <span className="text-[13px] font-semibold">{sender.displayName}</span>
+          {stamp}
+        </div>
+        <div className="flex flex-col items-start gap-0.5">
+          {messages.map((message, i) => (
+            <MessageBubble key={message.key} message={message} mine={false} position={position(i, messages.length)} />
+          ))}
+        </div>
       </div>
     </div>
   );
 }
 
-function MessageBody({ message, mine }: { message: DisplayMessage; mine: boolean }) {
+type Position = "single" | "first" | "middle" | "last";
+
+function position(index: number, count: number): Position {
+  if (count === 1) return "single";
+  if (index === 0) return "first";
+  if (index === count - 1) return "last";
+  return "middle";
+}
+
+// Tighter corners where bubbles in a group meet.
+const MINE_CORNERS: Record<Position, string> = {
+  single: "rounded-[20px] rounded-br-md",
+  first: "rounded-[20px] rounded-br-md",
+  middle: "rounded-[20px] rounded-r-md",
+  last: "rounded-[20px] rounded-tr-md",
+};
+const THEIR_CORNERS: Record<Position, string> = {
+  single: "rounded-[20px] rounded-tl-md",
+  first: "rounded-[20px] rounded-tl-md",
+  middle: "rounded-[20px] rounded-l-md",
+  last: "rounded-[20px] rounded-bl-md",
+};
+
+function MessageBubble({
+  message,
+  mine,
+  position,
+}: {
+  message: DisplayMessage;
+  mine: boolean;
+  position: Position;
+}) {
   const failed = message.delivery === "failed";
+  const pending = message.delivery === "queued" || message.delivery === "sending";
 
   return (
-    <div className={cn("group/message flex flex-col", mine && "items-end")}>
+    <div className={cn("flex flex-col", mine && "items-end")}>
       <div
         className={cn(
-          "text-[15px] leading-relaxed break-words whitespace-pre-wrap",
+          "px-3.5 py-2 text-[15px] leading-[1.45] break-words whitespace-pre-wrap",
           mine
-            ? "rounded-2xl rounded-br-md bg-own-message px-3.5 py-2"
-            : "px-1 py-0.5",
-          mine && message.delivery !== "delivered" && !failed && "opacity-70",
-          failed && "ring-1 ring-destructive/50"
+            ? cn(MINE_CORNERS[position], "bg-own-message text-own-message-foreground")
+            : cn(THEIR_CORNERS[position], "bg-card text-card-foreground"),
+          pending && "opacity-60",
+          failed && "ring-1 ring-destructive/60"
         )}
       >
         {message.content}
@@ -347,9 +399,7 @@ function MessageBody({ message, mine }: { message: DisplayMessage; mine: boolean
 }
 
 function DeliveryStatus({ message }: { message: DisplayMessage }) {
-  if (message.delivery === "delivered") {
-    return <span className="sr-only">Delivered</span>;
-  }
+  if (message.delivery === "delivered") return <span className="sr-only">Delivered</span>;
 
   if (message.delivery === "failed" && message.clientTempId) {
     const id = message.clientTempId;
@@ -362,10 +412,7 @@ function DeliveryStatus({ message }: { message: DisplayMessage }) {
           Retry
         </button>
         <span aria-hidden="true">·</span>
-        <button
-          className="text-muted-foreground underline-offset-2 hover:underline"
-          onClick={() => discardMessage(id)}
-        >
+        <button className="text-muted-foreground underline-offset-2 hover:underline" onClick={() => discardMessage(id)}>
           Discard
         </button>
       </span>
@@ -380,19 +427,19 @@ function DeliveryStatus({ message }: { message: DisplayMessage }) {
   );
 }
 
-function TypingIndicator({ name }: { name: string }) {
+function TypingIndicator({ label }: { label: string }) {
   return (
-    <div className="mt-4 flex items-center gap-2 px-1 text-xs text-muted-foreground" aria-live="polite">
-      <span className="flex gap-0.5" aria-hidden="true">
+    <div className="mt-4 flex items-center gap-2.5 pl-1 text-xs text-muted-foreground" aria-live="polite">
+      <span className="flex items-center gap-1 rounded-full bg-card px-2.5 py-2" aria-hidden="true">
         {[0, 1, 2].map((i) => (
           <span
             key={i}
-            className="size-1.5 animate-bounce rounded-full bg-subtle-foreground motion-reduce:animate-none"
+            className="size-1.5 animate-bounce rounded-full bg-muted-foreground motion-reduce:animate-none"
             style={{ animationDelay: `${i * 140}ms`, animationDuration: "1s" }}
           />
         ))}
       </span>
-      {name} is typing…
+      {label}
     </div>
   );
 }

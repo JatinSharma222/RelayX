@@ -7,18 +7,18 @@ import { useMe, useSessionExpiryHandler } from "./session";
 
 function Splash() {
   return (
-    <div className="grid h-full place-items-center" aria-busy="true" aria-label="Loading RelayX">
-      <BrandMark className="size-9 animate-pulse motion-reduce:animate-none" />
+    <div className="grain grid h-full place-items-center bg-chrome" aria-busy="true" aria-label="Loading RelayX">
+      <BrandMark className="size-10 animate-pulse motion-reduce:animate-none" />
     </div>
   );
 }
 
 function Unreachable({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
   return (
-    <div className="grid h-full place-items-center p-6">
+    <div className="grain grid h-full place-items-center bg-chrome p-6">
       <div className="max-w-sm text-center">
         <BrandMark className="mx-auto size-9" />
-        <h1 className="mt-6 font-serif text-3xl font-normal">Can't reach RelayX</h1>
+        <h1 className="mt-6 text-2xl font-semibold tracking-tight">Can't reach RelayX</h1>
         <p className="mt-2 text-muted-foreground">
           We couldn't check your session. Make sure you're online, then try again.
         </p>

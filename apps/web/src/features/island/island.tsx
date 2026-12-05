@@ -157,12 +157,12 @@ export function Island() {
       <div
         className={cn(
           "pointer-events-none fixed top-[max(0.625rem,env(safe-area-inset-top))] z-40 flex -translate-x-1/2 justify-center",
-          "left-1/2 md:left-[calc(50%+9.5rem)] lg:left-[calc(50%+10rem)]"
+          "left-1/2 md:left-[calc(50%+164px)] lg:left-[calc(50%+180px)]"
         )}
       >
         <Morph
           className={cn(
-            "pointer-events-auto rounded-full bg-island text-island-foreground",
+            "pointer-events-auto rounded-full border border-white/[0.06] bg-island text-island-foreground",
             resting ? "opacity-90 shadow-sm" : "shadow-[0_10px_30px_rgb(0_0_0/0.22),0_1px_3px_rgb(0_0_0/0.18)]"
           )}
           onMouseEnter={() => {
@@ -214,7 +214,7 @@ export function Island() {
           )}
 
           {activity.kind === "failed" && (
-            <Row icon={<AlertCircle className="size-4 text-[#D08A70]" />}>
+            <Row icon={<AlertCircle className="size-4 text-status-dnd" />}>
               <span>{activity.count === 1 ? "1 message didn't send" : `${activity.count} messages didn't send`}</span>
               <IslandAction onClick={retryAllFailed}>
                 <RefreshCw className="size-3.5" />
@@ -240,7 +240,7 @@ export function Island() {
                 <span
                   className={cn(
                     "size-2 rounded-full",
-                    activity.flash.kind === "restored" ? "bg-[#AEA989]" : "bg-[#C79A62]"
+                    activity.flash.kind === "restored" ? "bg-status-online" : "bg-status-idle"
                   )}
                 />
               }
@@ -323,7 +323,7 @@ function Rest({ connected, expanded }: { connected: boolean; expanded: boolean }
       <span
         className={cn(
           "size-1.5 rounded-full transition-colors",
-          connected ? "bg-[#AEA989]" : "bg-[#6C6A66]"
+          connected ? "bg-status-online" : "bg-status-offline"
         )}
       />
       {expanded ? (

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import type { PresenceStatus, UserPresence } from "@repo/shared";
 
+import type { Room } from "@/lib/queries";
 import { relay, type ConnectionState } from "@/realtime/relay-client";
 
 // ---------------------------------------------------------------------------
@@ -113,7 +114,7 @@ export const useTypingStore = create<TypingStore>((set, get) => ({
 
 const NO_TYPISTS: string[] = [];
 
-/** Usernames currently typing in a conversation. */
+/** Usernames currently typing in a room (keyed by `roomKey`). */
 export function useTypists(roomId: string | undefined): string[] {
   const room = useTypingStore((state) => (roomId ? state.byRoom[roomId] : undefined));
   if (!room) return NO_TYPISTS;
@@ -127,7 +128,7 @@ export function useTypists(roomId: string | undefined): string[] {
 
 export type OutboxItem = {
   clientTempId: string;
-  conversationId: string;
+  room: Room;
   senderId: string;
   content: string;
   createdAt: string;

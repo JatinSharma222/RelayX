@@ -36,6 +36,43 @@ export type MessagePage = {
   nextCursor: string | null;
 };
 
+export type ServerRole = "OWNER" | "ADMIN" | "MEMBER";
+
+export type ServerSummary = {
+  id: string;
+  name: string;
+  description: string | null;
+  iconUrl: string | null;
+  ownerId: string;
+  role: ServerRole;
+  joinedAt: string;
+};
+
+export type Channel = {
+  id: string;
+  serverId: string;
+  name: string;
+  topic: string | null;
+  type: "TEXT" | "VOICE";
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ServerDetail = Omit<ServerSummary, "joinedAt"> & {
+  /** Only visible to owners and admins. */
+  inviteCode: string | null;
+  memberCount: number;
+  createdAt: string;
+  channels: Channel[];
+};
+
+export type ServerMember = PublicUser & {
+  role: ServerRole;
+  nickname: string | null;
+  joinedAt: string;
+};
+
 // ---------------------------------------------------------------------------
 // Errors & session events
 // ---------------------------------------------------------------------------
@@ -141,6 +178,42 @@ export const api = {
       method: "POST",
       body: { targetUserId },
     }).then((r) => r.conversation),
+
+  servers: () => request<{ data: ServerSummary[] }>("/api/servers").then((r) => r.data),
+
+  server: (serverId: string) =>
+    request<{ data: ServerDetail }>(`/api/servers/${encodeURIComponent(serverId)}`).then((r) => r.data),
+
+  createServer: (body: { name: string; description?: string }) =>
+    request<{ data: ServerDetail }>("/api/servers", { method: "POST", body }).then((r) => r.data),
+
+  joinServer: (inviteCode: string) =>
+    request<{ data: { server: { id: string; name: string }; joined: boolean } }>("/api/servers/join", {
+      method: "POST",
+      body: { inviteCode },
+    }).then((r) => r.data),
+
+  leaveServer: (serverId: string) =>
+    request<unknown>(`/api/servers/${encodeURIComponent(serverId)}/leave`, { method: "POST" }),
+
+  members: (serverId: string) =>
+    request<{ data: ServerMember[] }>(`/api/servers/${encodeURIComponent(serverId)}/members`).then(
+      (r) => r.data
+    ),
+
+  createChannel: (serverId: string, body: { name: string; topic?: string }) =>
+    request<{ data: Channel }>(`/api/servers/${encodeURIComponent(serverId)}/channels`, {
+      method: "POST",
+      body,
+    }).then((r) => r.data),
+
+  channelMessages: (channelId: string, before?: string) => {
+    const params = new URLSearchParams({ limit: "50" });
+    if (before) params.set("before", before);
+    return request<{ data: MessagePage }>(
+      `/api/channels/${encodeURIComponent(channelId)}/messages?${params}`
+    ).then((r) => r.data);
+  },
 
   messages: (conversationId: string, before?: string) => {
     const params = new URLSearchParams({ limit: "50" });

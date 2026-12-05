@@ -57,7 +57,7 @@ export function SignInPage() {
       footer={
         <>
           New to RelayX?{" "}
-          <Link to="/signup" className="font-medium text-foreground underline-offset-4 hover:underline">
+          <Link to="/signup" className="font-medium text-brand-text underline-offset-4 hover:underline">
             Create an account
           </Link>
         </>
@@ -96,7 +96,7 @@ export function SignInPage() {
           error={fieldErrors.password && "Enter your password."}
         />
 
-        <Button type="submit" size="lg" className="mt-1 h-10" disabled={login.isPending}>
+        <Button type="submit" size="lg" className="mt-1 h-11 bg-brand text-brand-foreground hover:opacity-90" disabled={login.isPending}>
           {login.isPending && <Spinner />}
           {login.isPending ? "Signing in…" : "Sign in"}
         </Button>

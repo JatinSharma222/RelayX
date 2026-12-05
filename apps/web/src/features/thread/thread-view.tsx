@@ -1,47 +1,56 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
-import { ChevronLeft, Info } from "lucide-react";
+import { Info } from "lucide-react";
 
 import { presenceDescription, PresenceDot } from "@/components/presence";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { UserAvatar } from "@/components/user-avatar";
-import type { ConversationSummary } from "@/lib/api";
-import { useConversation } from "@/lib/queries";
-import { joinConversation } from "@/realtime/sync";
+import { useCurrentUser } from "@/features/auth/session";
+import { roomKey, useConversation, type Room } from "@/lib/queries";
+import { joinRoom } from "@/realtime/sync";
 import { useIslandStore } from "@/state/island";
 import { usePresence, useTypists } from "@/state/live";
 
 import { Composer } from "./composer";
-import { MessageList } from "./message-list";
+import { MessageList, type Sender } from "./message-list";
+import { RoomHeader } from "./room-header";
 
 export function ThreadView({ conversationId }: { conversationId: string }) {
+  const me = useCurrentUser();
   const { conversation, isPending, isError } = useConversation(conversationId);
-  const setActive = useIslandStore((state) => state.setActiveConversation);
+  const setActiveRoom = useIslandStore((state) => state.setActiveRoom);
+  const [infoOpen, setInfoOpen] = useState(false);
+
+  const room: Room = { type: "CONVERSATION", id: conversationId };
+  const key = roomKey(room);
+  const person = conversation?.participant;
+  const presence = usePresence(person?.id);
+  const typing = useTypists(key).length > 0;
 
   useEffect(() => {
-    setActive(conversationId);
-    joinConversation(conversationId);
-    return () => setActive(null);
-  }, [conversationId, setActive]);
+    setActiveRoom(key);
+    joinRoom({ type: "CONVERSATION", id: conversationId });
+    return () => setActiveRoom(null);
+  }, [key, conversationId, setActiveRoom]);
+
+  const resolveSender = useCallback(
+    (userId: string): Sender =>
+      userId === me.id ? me : (person ?? { id: userId, displayName: "Unknown" }),
+    [me, person]
+  );
 
   if (isPending) return <div className="flex-1" aria-busy="true" />;
 
-  if (isError || !conversation) {
+  if (isError || !conversation || !person) {
     return (
       <div className="grid flex-1 place-items-center p-6 text-center">
         <div>
-          <p className="font-serif text-3xl">Conversation not found</p>
+          <p className="text-2xl font-semibold tracking-tight">Conversation not found</p>
           <p className="mt-2 text-muted-foreground">It may have been removed, or the link is wrong.</p>
           <Button asChild variant="secondary" className="mt-5">
-            <Link to="/">Back to conversations</Link>
+            <Link to="/">Back to messages</Link>
           </Button>
         </div>
       </div>
@@ -50,80 +59,72 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ThreadHeader conversation={conversation} />
-      <MessageList conversation={conversation} />
-      <Composer conversationId={conversation.id} recipientName={conversation.participant.displayName} />
-    </div>
-  );
-}
+      <RoomHeader
+        backTo="/"
+        onTitleClick={() => setInfoOpen(true)}
+        leading={<UserAvatar user={person} presence={presence?.status} presenceRingClassName="ring-background" />}
+        title={person.displayName}
+        subtitle={typing ? "typing…" : (presenceDescription(presence) ?? `@${person.username}`)}
+        subtitleAccent={typing}
+        actions={
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon" onClick={() => setInfoOpen(true)} aria-label="Conversation details">
+                <Info className="size-[18px]" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Details</TooltipContent>
+          </Tooltip>
+        }
+      />
 
-function ThreadHeader({ conversation }: { conversation: ConversationSummary }) {
-  const person = conversation.participant;
-  const presence = usePresence(person.id);
-  const typing = useTypists(conversation.id).length > 0;
-  const [infoOpen, setInfoOpen] = useState(false);
+      <MessageList
+        room={room}
+        label={`Messages with ${person.displayName}`}
+        resolveSender={resolveSender}
+        typingLabel={() => `${person.displayName} is typing…`}
+        intro={(isEmpty) => (
+          <div className="flex flex-col items-center text-center">
+            <UserAvatar user={person} size="xl" />
+            <p className="mt-4 text-2xl font-semibold tracking-tight">{person.displayName}</p>
+            <p className="text-sm text-muted-foreground">@{person.username}</p>
+            <p className="mt-3 max-w-sm text-sm text-muted-foreground">
+              {isEmpty
+                ? "This is the start of your conversation. Say hello 👋"
+                : "This is the beginning of your direct messages."}
+            </p>
+          </div>
+        )}
+      />
 
-  const subtitle = typing ? "typing…" : (presenceDescription(presence) ?? `@${person.username}`);
-
-  return (
-    <header className="flex h-16 shrink-0 items-center gap-2 px-3 sm:px-6">
-      <Button asChild variant="ghost" size="icon" className="md:hidden" aria-label="Back to conversations">
-        <Link to="/">
-          <ChevronLeft className="size-5" />
-        </Link>
-      </Button>
-
-      <button
-        className="flex min-w-0 items-center gap-3 rounded-lg p-1 pr-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50"
-        onClick={() => setInfoOpen(true)}
-      >
-        <UserAvatar user={person} presence={presence?.status} presenceRingClassName="ring-background" />
-        <span className="min-w-0">
-          <span className="block truncate font-medium">{person.displayName}</span>
-          <span
-            className={typing ? "block truncate text-xs text-primary" : "block truncate text-xs text-muted-foreground"}
-            aria-live="polite"
-          >
-            {subtitle}
-          </span>
-        </span>
-      </button>
-
-      <div className="ml-auto">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon" onClick={() => setInfoOpen(true)} aria-label="Conversation details">
-              <Info className="size-[18px]" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Details</TooltipContent>
-        </Tooltip>
-      </div>
+      <Composer room={room} placeholder={`Message ${person.displayName}`} />
 
       <Sheet open={infoOpen} onOpenChange={setInfoOpen}>
-        <SheetContent className="w-full bg-sidebar sm:max-w-sm">
+        <SheetContent className="w-full sm:max-w-sm">
           <SheetHeader className="items-center pt-12 text-center">
             <UserAvatar user={person} size="xl" />
-            <SheetTitle className="mt-3 font-serif text-3xl font-normal">{person.displayName}</SheetTitle>
+            <SheetTitle className="mt-3 text-2xl font-semibold tracking-tight">{person.displayName}</SheetTitle>
             <SheetDescription>@{person.username}</SheetDescription>
           </SheetHeader>
-          <dl className="mx-4 space-y-5 rounded-xl bg-background/60 p-4 text-sm">
+          <dl className="mx-4 space-y-5 rounded-2xl bg-muted/60 p-4 text-sm">
             <div>
-              <dt className="text-xs text-subtle-foreground">Status</dt>
-              <dd className="mt-1 flex items-center gap-2">
+              <dt className="text-xs font-medium tracking-wide text-subtle-foreground uppercase">Status</dt>
+              <dd className="mt-1.5 flex items-center gap-2">
                 <PresenceDot status={presence?.status ?? "OFFLINE"} ringClassName="ring-transparent" />
                 {presenceDescription(presence) ?? "Unknown"}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-subtle-foreground">Bio</dt>
-              <dd className="mt-1 whitespace-pre-wrap">
+              <dt className="text-xs font-medium tracking-wide text-subtle-foreground uppercase">Bio</dt>
+              <dd className="mt-1.5 whitespace-pre-wrap">
                 {person.bio || <span className="text-muted-foreground">No bio yet.</span>}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-subtle-foreground">Conversation started</dt>
-              <dd className="mt-1">
+              <dt className="text-xs font-medium tracking-wide text-subtle-foreground uppercase">
+                Conversation started
+              </dt>
+              <dd className="mt-1.5">
                 {new Date(conversation.createdAt).toLocaleDateString(undefined, {
                   day: "numeric",
                   month: "long",
@@ -134,6 +135,6 @@ function ThreadHeader({ conversation }: { conversation: ConversationSummary }) {
           </dl>
         </SheetContent>
       </Sheet>
-    </header>
+    </div>
   );
 }

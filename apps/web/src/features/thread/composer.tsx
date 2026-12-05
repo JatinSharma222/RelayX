@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { ArrowUp } from "lucide-react";
 import { Limits } from "@repo/shared";
 
-import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/features/auth/session";
+import { roomKey, type Room } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { notifyTyping, sendMessage, stopTyping } from "@/realtime/sync";
 import { useConnection } from "@/state/live";
@@ -13,33 +13,28 @@ const MAX = Limits.MESSAGE_MAX_LENGTH;
 const COUNTER_FROM = MAX - 500;
 const TYPING_IDLE_MS = 2_000;
 
-/** Drafts survive switching conversations within the session. */
+/** Drafts survive switching rooms within the session. */
 const drafts = new Map<string, string>();
 
-export function Composer({
-  conversationId,
-  recipientName,
-}: {
-  conversationId: string;
-  recipientName: string;
-}) {
+export function Composer({ room, placeholder }: { room: Room; placeholder: string }) {
   const me = useCurrentUser();
   const connection = useConnection();
-  const [value, setValue] = useState(() => drafts.get(conversationId) ?? "");
+  const key = roomKey(room);
+  const [value, setValue] = useState(() => drafts.get(key) ?? "");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Restore the draft and focus when switching conversations.
   useEffect(() => {
-    setValue(drafts.get(conversationId) ?? "");
+    setValue(drafts.get(key) ?? "");
     const isTouch = window.matchMedia("(pointer: coarse)").matches;
     if (!isTouch) textareaRef.current?.focus();
 
     return () => {
       if (idleTimer.current) clearTimeout(idleTimer.current);
-      stopTyping(conversationId);
+      stopTyping(room);
     };
-  }, [conversationId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
 
   const trimmed = value.trim();
   const tooLong = value.length > MAX;
@@ -47,14 +42,14 @@ export function Composer({
 
   function update(next: string) {
     setValue(next);
-    drafts.set(conversationId, next);
+    drafts.set(key, next);
 
     if (idleTimer.current) clearTimeout(idleTimer.current);
     if (next.trim()) {
-      notifyTyping(conversationId);
-      idleTimer.current = setTimeout(() => stopTyping(conversationId), TYPING_IDLE_MS);
+      notifyTyping(room);
+      idleTimer.current = setTimeout(() => stopTyping(room), TYPING_IDLE_MS);
     } else {
-      stopTyping(conversationId);
+      stopTyping(room);
     }
   }
 
@@ -63,9 +58,9 @@ export function Composer({
     if (!canSend) return;
 
     if (idleTimer.current) clearTimeout(idleTimer.current);
-    sendMessage(conversationId, me.id, trimmed);
+    sendMessage(room, me.id, trimmed);
     setValue("");
-    drafts.delete(conversationId);
+    drafts.delete(key);
     textareaRef.current?.focus();
   }
 
@@ -83,9 +78,9 @@ export function Composer({
       <div className="mx-auto max-w-3xl">
         <div
           className={cn(
-            "flex items-end gap-2 rounded-2xl bg-card p-1.5 pl-4 shadow-[0_0_0_1px_var(--border)] transition-shadow",
-            "focus-within:shadow-[0_0_0_1px_var(--ring),0_0_0_4px_color-mix(in_srgb,var(--ring)_18%,transparent)]",
-            tooLong && "shadow-[0_0_0_1px_var(--destructive)]"
+            "flex items-end gap-2 rounded-[22px] border border-border bg-card p-1.5 pl-4 transition-[border-color,box-shadow]",
+            "focus-within:border-ring/60 focus-within:shadow-[0_0_0_4px_color-mix(in_srgb,var(--ring)_14%,transparent)]",
+            tooLong && "border-destructive"
           )}
         >
           <Textarea
@@ -93,29 +88,38 @@ export function Composer({
             value={value}
             onChange={(e) => update(e.target.value)}
             onKeyDown={onKeyDown}
-            onBlur={() => stopTyping(conversationId)}
+            onBlur={() => stopTyping(room)}
             rows={1}
-            placeholder={`Message ${recipientName}`}
-            aria-label={`Message ${recipientName}`}
+            placeholder={placeholder}
+            aria-label={placeholder}
             aria-invalid={tooLong || undefined}
             className="max-h-48 min-h-0 flex-1 resize-none border-0 bg-transparent px-0 py-2 text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
-          <Button
+          <button
             type="submit"
-            size="icon"
-            className="size-9 shrink-0 rounded-xl"
             disabled={!canSend}
             aria-label="Send message"
+            className={cn(
+              "grid size-9 shrink-0 place-items-center rounded-full transition-all outline-none",
+              "focus-visible:ring-3 focus-visible:ring-ring/50",
+              canSend
+                ? "bg-brand text-brand-foreground hover:brightness-110 active:scale-95"
+                : "bg-muted text-subtle-foreground"
+            )}
           >
-            <ArrowUp className="size-4.5" />
-          </Button>
+            <ArrowUp className="size-[18px]" strokeWidth={2.25} />
+          </button>
         </div>
 
-        <div className="mt-1.5 flex min-h-4 items-center justify-between px-2 text-xs text-subtle-foreground">
+        <div className="mt-1.5 flex min-h-4 items-center justify-between px-3 text-[11px] text-subtle-foreground">
           <span>
-            {offline
-              ? "You're offline — messages will send when you reconnect."
-              : <span className="hidden sm:inline">Enter to send · Shift + Enter for a new line</span>}
+            {offline ? (
+              "You're offline — messages will send when you reconnect."
+            ) : (
+              <span className="hidden sm:inline">
+                <b className="font-medium">Enter</b> to send · <b className="font-medium">Shift + Enter</b> for a new line
+              </span>
+            )}
           </span>
           {value.length >= COUNTER_FROM && (
             <span className={cn("tabular-nums", tooLong && "text-destructive")} aria-live="polite">

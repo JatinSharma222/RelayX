@@ -65,7 +65,7 @@ export function SignUpPage() {
       footer={
         <>
           Already have an account?{" "}
-          <Link to="/signin" className="font-medium text-foreground underline-offset-4 hover:underline">
+          <Link to="/signin" className="font-medium text-brand-text underline-offset-4 hover:underline">
             Sign in
           </Link>
         </>
@@ -121,7 +121,7 @@ export function SignUpPage() {
           hint="At least 8 characters."
         />
 
-        <Button type="submit" size="lg" className="mt-1 h-10" disabled={signup.isPending}>
+        <Button type="submit" size="lg" className="mt-1 h-11 bg-brand text-brand-foreground hover:opacity-90" disabled={signup.isPending}>
           {signup.isPending && <Spinner />}
           {signup.isPending ? "Creating account…" : "Create account"}
         </Button>

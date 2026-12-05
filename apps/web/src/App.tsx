@@ -32,7 +32,12 @@ const router = createBrowserRouter([
         // (that would tear down the realtime connection).
         path: "/",
         element: <AppShell />,
-        children: [{ index: true }, { path: "c/:conversationId" }],
+        children: [
+          { index: true },
+          { path: "c/:conversationId" },
+          { path: "s/:serverId" },
+          { path: "s/:serverId/:channelId" },
+        ],
       },
     ],
   },

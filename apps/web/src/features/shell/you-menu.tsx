@@ -47,10 +47,10 @@ export function YouMenu({ onEditProfile }: { onEditProfile: () => void }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1.5 pr-2 text-left outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent">
-        <UserAvatar user={me} size="md" presence={shownStatus} />
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-medium">{me.displayName}</span>
+      <DropdownMenuTrigger className="flex w-full min-w-0 items-center gap-3 rounded-xl bg-sidebar-accent/60 p-2 text-left outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent">
+        <UserAvatar user={me} size="md" presence={shownStatus} presenceRingClassName="ring-sidebar-accent" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold">{me.displayName}</span>
           <span className="block truncate text-xs text-muted-foreground">
             {PRESENCE_LABEL[shownStatus]}
           </span>
@@ -58,7 +58,7 @@ export function YouMenu({ onEditProfile }: { onEditProfile: () => void }) {
         <span className="sr-only">Open account menu</span>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-64">
         <DropdownMenuLabel className="font-normal">
           <span className="block text-sm font-medium text-foreground">{me.displayName}</span>
           <span className="block text-xs text-muted-foreground">@{me.username}</span>

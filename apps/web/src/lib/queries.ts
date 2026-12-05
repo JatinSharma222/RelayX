@@ -7,13 +7,38 @@ import {
 
 import { api, type ConversationSummary, type MessagePage, type WireMessage } from "./api";
 
+// ---------------------------------------------------------------------------
+// Rooms: a DM conversation or a server channel
+// ---------------------------------------------------------------------------
+
+export type RoomType = "CONVERSATION" | "CHANNEL";
+export type Room = { type: RoomType; id: string };
+
+/** Stable string key for a room (ids are only unique per type). */
+export function roomKey(room: Room): string {
+  return `${room.type}:${room.id}`;
+}
+
+export function roomOfMessage(message: WireMessage): Room | null {
+  if (message.conversationId) return { type: "CONVERSATION", id: message.conversationId };
+  if (message.channelId) return { type: "CHANNEL", id: message.channelId };
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Keys
+// ---------------------------------------------------------------------------
+
 export const conversationsKey = ["conversations"] as const;
-export const messagesKey = (conversationId: string) => ["messages", conversationId] as const;
+export const serversKey = ["servers"] as const;
+export const serverKey = (serverId: string) => ["server", serverId] as const;
+export const membersKey = (serverId: string) => ["members", serverId] as const;
+export const messagesKey = (room: Room) => ["messages", room.type, room.id] as const;
 
 export type MessagesData = InfiniteData<MessagePage, string | undefined>;
 
 // ---------------------------------------------------------------------------
-// Hooks
+// Conversations (DMs)
 // ---------------------------------------------------------------------------
 
 /** Most recent activity first (the server doesn't bump updatedAt on new messages). */
@@ -39,30 +64,58 @@ export function useConversation(conversationId: string | undefined) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Servers & channels
+// ---------------------------------------------------------------------------
+
+export function useServers() {
+  return useQuery({ queryKey: serversKey, queryFn: api.servers });
+}
+
+export function useServer(serverId: string | undefined) {
+  return useQuery({
+    queryKey: serverKey(serverId ?? ""),
+    queryFn: () => api.server(serverId!),
+    enabled: Boolean(serverId),
+  });
+}
+
+export function useMembers(serverId: string | undefined) {
+  return useQuery({
+    queryKey: membersKey(serverId ?? ""),
+    queryFn: () => api.members(serverId!),
+    enabled: Boolean(serverId),
+    staleTime: 60_000,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Messages
+// ---------------------------------------------------------------------------
+
 /**
  * Message history, newest page first. `pages[0]` is the latest page and new
  * live messages are appended to it; older pages load via `fetchNextPage`.
  */
-export function useMessages(conversationId: string) {
+export function useMessages(room: Room) {
   return useInfiniteQuery({
-    queryKey: messagesKey(conversationId),
-    queryFn: ({ pageParam }) => api.messages(conversationId, pageParam),
+    queryKey: messagesKey(room),
+    queryFn: ({ pageParam }) =>
+      room.type === "CONVERSATION"
+        ? api.messages(room.id, pageParam)
+        : api.channelMessages(room.id, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => (lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined),
     staleTime: Infinity, // kept fresh by the realtime layer
   });
 }
 
-// ---------------------------------------------------------------------------
-// Cache writers (used by the realtime layer)
-// ---------------------------------------------------------------------------
-
-/** Adds a message to its conversation's cache and updates the list preview. */
+/** Adds a live message to its room's cache (and the DM list preview). */
 export function insertMessage(queryClient: QueryClient, message: WireMessage): void {
-  const conversationId = message.conversationId;
-  if (!conversationId) return;
+  const room = roomOfMessage(message);
+  if (!room) return;
 
-  queryClient.setQueryData<MessagesData>(messagesKey(conversationId), (data) => {
+  queryClient.setQueryData<MessagesData>(messagesKey(room), (data) => {
     if (!data || data.pages.length === 0) return data;
     const exists = data.pages.some((page) => page.messages.some((m) => m.id === message.id));
     if (exists) return data;
@@ -74,9 +127,11 @@ export function insertMessage(queryClient: QueryClient, message: WireMessage): v
     };
   });
 
+  if (room.type !== "CONVERSATION") return;
+
   const conversations = queryClient.getQueryData<ConversationSummary[]>(conversationsKey);
 
-  if (!conversations?.some((c) => c.id === conversationId)) {
+  if (!conversations?.some((c) => c.id === room.id)) {
     // A conversation we don't know about yet (someone just messaged us).
     void queryClient.invalidateQueries({ queryKey: conversationsKey });
     return;
@@ -84,7 +139,7 @@ export function insertMessage(queryClient: QueryClient, message: WireMessage): v
 
   queryClient.setQueryData<ConversationSummary[]>(conversationsKey, (list) =>
     list?.map((c) => {
-      if (c.id !== conversationId) return c;
+      if (c.id !== room.id) return c;
       const current = c.lastMessage?.createdAt;
       if (current && new Date(current) > new Date(message.createdAt)) return c;
       return {

@@ -69,12 +69,12 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
       <SheetContent className="w-full bg-sidebar sm:max-w-md">
         <form onSubmit={onSubmit} noValidate className="flex h-full flex-col">
           <SheetHeader>
-            <SheetTitle className="font-serif text-3xl font-normal">Your profile</SheetTitle>
+            <SheetTitle className="text-xl font-semibold tracking-tight">Your profile</SheetTitle>
             <SheetDescription>This is how people see you on RelayX.</SheetDescription>
           </SheetHeader>
 
           <div className="flex-1 space-y-5 overflow-y-auto px-4 pb-4">
-            <div className="flex items-center gap-4 rounded-xl bg-background/60 p-4">
+            <div className="flex items-center gap-4 rounded-2xl bg-muted/60 p-4">
               <UserAvatar user={preview} size="lg" />
               <div className="min-w-0">
                 <p className="truncate font-medium">{preview.displayName}</p>
@@ -129,7 +129,7 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={save.isPending}>
+            <Button type="submit" className="bg-brand text-brand-foreground hover:opacity-90" disabled={save.isPending}>
               {save.isPending && <Spinner />}
               Save changes
             </Button>
