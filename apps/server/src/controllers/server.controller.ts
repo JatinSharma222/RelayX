@@ -4,6 +4,8 @@ import type { AuthenticatedRequest } from "../middleware/auth.middleware";
 import {
   createChannel,
   createServer,
+  deleteChannel,
+  deleteServer,
   getAccessibleChannel,
   getServerDetail,
   getServerMembers,
@@ -56,6 +58,20 @@ export const joinServerHandler = handler(async (req, res) => {
 
 export const leaveServerHandler = handler(async (req, res) => {
   await leaveServer(param(req.params.serverId, "serverId"), req.userId);
+  res.json({ success: true });
+});
+
+export const deleteServerHandler = handler(async (req, res) => {
+  await deleteServer(param(req.params.serverId, "serverId"), req.userId);
+  res.json({ success: true });
+});
+
+export const deleteChannelHandler = handler(async (req, res) => {
+  await deleteChannel(
+    param(req.params.serverId, "serverId"),
+    param(req.params.channelId, "channelId"),
+    req.userId
+  );
   res.json({ success: true });
 });
 

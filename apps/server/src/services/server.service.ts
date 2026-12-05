@@ -213,9 +213,29 @@ export async function getServerMembers(serverId: string, userId: string) {
     .orderBy(asc(users.displayName));
 }
 
+/** Owner only. Members, channels and their messages are removed by FK cascades. */
+export async function deleteServer(serverId: string, userId: string) {
+  await requireMembership(serverId, userId, ["OWNER"]);
+  await db.delete(servers).where(eq(servers.id, serverId));
+}
+
 // ---------------------------------------------------------------------------
 // Channels
 // ---------------------------------------------------------------------------
+
+/** Owners and admins. The channel's messages are removed by FK cascade. */
+export async function deleteChannel(serverId: string, channelId: string, userId: string) {
+  await requireMembership(serverId, userId, ["OWNER", "ADMIN"]);
+
+  const [deleted] = await db
+    .delete(channels)
+    .where(and(eq(channels.id, channelId), eq(channels.serverId, serverId)))
+    .returning({ id: channels.id });
+
+  if (!deleted) {
+    throw new HttpError(404, "Channel not found");
+  }
+}
 
 export async function createChannel(serverId: string, userId: string, input: unknown) {
   await requireMembership(serverId, userId, ["OWNER", "ADMIN"]);
