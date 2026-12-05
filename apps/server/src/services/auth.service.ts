@@ -1,3 +1,4 @@
+import { HttpError } from "../utils/http-error";
 import { db, users } from "@repo/database";
 import { RegisterInputSchema, LoginInputSchema } from "@repo/shared";
 import { hashPassword, verifyPassword } from "../utils/password";
@@ -21,7 +22,7 @@ export async function registerUser(input: unknown) {
     .limit(1);
 
   if (existingUser.length > 0) {
-    throw new Error("Username or email already exists");
+    throw new HttpError(409, "Username or email already exists");
   }
 
   // 3. Hash the password
@@ -69,7 +70,7 @@ export async function loginUser(input: unknown) {
     .limit(1);
 
   if (!user) {
-    throw new Error("Invalid credentials");
+    throw new HttpError(401, "Invalid credentials");
   }
 
   const isPasswordValid = await verifyPassword(
@@ -78,7 +79,7 @@ export async function loginUser(input: unknown) {
   );
 
   if (!isPasswordValid) {
-    throw new Error("Invalid credentials");
+    throw new HttpError(401, "Invalid credentials");
   }
 
   return {

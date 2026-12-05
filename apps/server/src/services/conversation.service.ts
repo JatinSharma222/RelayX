@@ -1,3 +1,4 @@
+import { HttpError } from "../utils/http-error";
 import { db, users, conversations, messages } from "@repo/database";
 import { eq, and, or, sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
@@ -8,7 +9,7 @@ export async function createDirectConversation(
   targetUserId: string
 ) {
   if (currentUserId === targetUserId) {
-    throw new Error("Cannot create a conversation with yourself");
+    throw new HttpError(400, "Cannot create a conversation with yourself");
   }
 
   const [targetUser] = await db
@@ -18,7 +19,7 @@ export async function createDirectConversation(
     .limit(1);
 
   if (!targetUser) {
-    throw new Error("Target user not found");
+    throw new HttpError(404, "Target user not found");
   }
 
   const userOneId =

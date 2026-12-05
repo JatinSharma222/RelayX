@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
+import { HttpError } from "../utils/http-error";
 
 export function errorHandler(
   error: unknown,
@@ -7,8 +8,6 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ): void {
-  console.error(error);
-
   if (error instanceof ZodError) {
     res.status(400).json({
       success: false,
@@ -21,13 +20,15 @@ export function errorHandler(
     return;
   }
 
-  if (error instanceof Error && error.message === "Username or email already exists") {
-    res.status(409).json({
+  if (error instanceof HttpError) {
+    res.status(error.status).json({
       success: false,
       message: error.message,
     });
     return;
   }
+
+  console.error(error);
 
   res.status(500).json({
     success: false,
