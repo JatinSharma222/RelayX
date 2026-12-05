@@ -14,7 +14,7 @@
     "zod": "^4.6.7"
   },
   "scripts": {
-    "dev": "bun --watch src/index.ts"
+    "dev": "bun --env-file=../../.env --watch src/index.ts"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",

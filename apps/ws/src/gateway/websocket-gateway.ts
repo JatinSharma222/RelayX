@@ -3,6 +3,7 @@ import {
   WebSocket,
   type RawData,
 } from "ws";
+import type { IncomingMessage } from "node:http";
 
 import {
   ClientWsEventSchema,
@@ -17,7 +18,7 @@ import {
 
 import { ConnectionManager } from "../managers/connection-manager";
 import { RoomManager, type RoomKey } from "../managers/room-manager";
-import { AuthAdapter } from "../auth/auth-adapter";
+import { AuthAdapter, readTokenFromCookieHeader } from "../auth/auth-adapter";
 import { MessageService } from "../services/message-service";
 import { RoomAuthorizationService } from "../services/room-authorization-service";
 import { PresenceManager } from "../managers/presence-manager";
@@ -76,7 +77,7 @@ export class WebSocketGateway {
 
     this.wss = new WebSocketServer({ port });
 
-    this.wss.on("connection", (ws: WebSocket) => {
+    this.wss.on("connection", (ws: WebSocket, req: IncomingMessage) => {
       console.log("New WebSocket connection");
 
       this.aliveSockets.set(ws, true);
@@ -96,6 +97,23 @@ export class WebSocketGateway {
       ws.on("error", (error) => {
         console.error("WebSocket error:", error);
       });
+
+      // Browsers can't read the httpOnly auth cookie, so authenticate
+      // from the upgrade request. Token clients can still send AUTH.
+      const cookieToken = readTokenFromCookieHeader(req.headers.cookie);
+
+      if (cookieToken) {
+        this.handleAuth(ws, cookieToken).catch((error) => {
+          console.error("Cookie authentication error:", error);
+          this.send(ws, {
+            type: "ERROR",
+            payload: {
+              code: "INTERNAL_ERROR",
+              message: "Authentication failed",
+            },
+          });
+        });
+      }
     });
 
     this.heartbeatInterval = setInterval(() => {
@@ -272,6 +290,11 @@ export class WebSocketGateway {
     }
 
     const user = await this.authAdapter.authenticate(token);
+
+    // The socket may have closed, or authenticated via another path, while we awaited.
+    if (ws.readyState !== WebSocket.OPEN || this.authenticatedSockets.has(ws)) {
+      return;
+    }
 
     if (!user) {
       this.send(ws, {

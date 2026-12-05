@@ -42,10 +42,12 @@
         "@repo/database": "workspace:*",
         "@repo/shared": "workspace:*",
         "drizzle-orm": "^0.36.4",
+        "jsonwebtoken": "^9.0.3",
         "redis": "^6.4.0",
         "ws": "^8.23.0",
       },
       "devDependencies": {
+        "@types/jsonwebtoken": "^9.0.10",
         "@types/ws": "^8.18.2",
       },
     },
