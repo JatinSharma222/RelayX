@@ -1,4 +1,5 @@
 import { createClient } from 'redis';
+import { logger } from '../observability';
 
 const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
 
@@ -6,11 +7,11 @@ export const publisher = createClient({ url: redisUrl });
 export const subscriber = publisher.duplicate();
 
 publisher.on('error', (err) =>
-  console.error('Publisher Redis Error:', err)
+  logger.error({ err, client: 'publisher' }, 'Redis error')
 );
 
 subscriber.on('error', (err) =>
-  console.error('Subscriber Redis Error:', err)
+  logger.error({ err, client: 'subscriber' }, 'Redis error')
 );
 
 export async function connectRedis(): Promise<void> {

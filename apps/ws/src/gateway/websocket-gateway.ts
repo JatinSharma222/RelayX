@@ -25,6 +25,33 @@ import { PresenceManager } from "../managers/presence-manager";
 import { RateLimiter } from "../managers/rate-limit-manager";
 import { TypingManager } from "../managers/typing-manager";
 import { publisher, subscriber } from "../lib/redis";
+import {
+  authAttempts,
+  connectionsClosed,
+  connectionsOpened,
+  deliveryLag,
+  errorsSent,
+  eventDuration,
+  eventsReceived,
+  fanoutRecipients,
+  heartbeatTerminations,
+  logger,
+  messagePersistDuration,
+  messagesDelivered,
+  messagesPersisted,
+  rateLimited,
+  redisEventsInvalid,
+  redisEventsReceived,
+  redisPublishDuration,
+  redisPublishFailures,
+  registerGatewayGauges,
+} from "../observability";
+
+/**
+ * Load-test knob: scales every rate limit (e.g. 100 for stress tests).
+ * Defaults to 1 — the production limits.
+ */
+const RATE_LIMIT_MULTIPLIER = Math.max(1, Number(process.env.WS_RATE_LIMIT_MULTIPLIER ?? 1) || 1);
 
 export class WebSocketGateway {
   private wss!: WebSocketServer;
@@ -47,11 +74,11 @@ export class WebSocketGateway {
   private rateLimiter: RateLimiter;
 
   private rateLimits = {
-    MESSAGE_SEND: { limit: 10, windowMs: 10_000 },
-    HISTORY_REQUEST: { limit: 5, windowMs: 10_000 },
-    ROOM_JOIN: { limit: 10, windowMs: 10_000 },
-    TYPING_UPDATE: { limit: 20, windowMs: 10_000 },
-    PRESENCE_SET: { limit: 5, windowMs: 10_000 },
+    MESSAGE_SEND: { limit: 10 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
+    HISTORY_REQUEST: { limit: 5 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
+    ROOM_JOIN: { limit: 10 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
+    TYPING_UPDATE: { limit: 20 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
+    PRESENCE_SET: { limit: 5 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
   } as const;
 
   private typingManager: TypingManager;
@@ -77,8 +104,21 @@ export class WebSocketGateway {
 
     this.wss = new WebSocketServer({ port });
 
+    registerGatewayGauges(() => {
+      let outboundBufferedBytes = 0;
+      for (const client of this.wss.clients) outboundBufferedBytes += client.bufferedAmount;
+      return {
+        connections: this.wss.clients.size,
+        authenticatedConnections: this.authenticatedSockets.size,
+        onlineUsers: this.connectionManager.userCount,
+        activeRooms: this.roomManager.roomCount,
+        outboundBufferedBytes,
+      };
+    });
+
     this.wss.on("connection", (ws: WebSocket, req: IncomingMessage) => {
-      console.log("New WebSocket connection");
+      connectionsOpened.inc();
+      logger.debug("connection opened");
 
       this.aliveSockets.set(ws, true);
 
@@ -91,11 +131,12 @@ export class WebSocketGateway {
       });
 
       ws.on("close", () => {
+        connectionsClosed.inc();
         this.handleDisconnect(ws);
       });
 
       ws.on("error", (error) => {
-        console.error("WebSocket error:", error);
+        logger.warn({ err: error }, "socket error");
       });
 
       // Browsers can't read the httpOnly auth cookie, so authenticate
@@ -103,8 +144,8 @@ export class WebSocketGateway {
       const cookieToken = readTokenFromCookieHeader(req.headers.cookie);
 
       if (cookieToken) {
-        this.handleAuth(ws, cookieToken).catch((error) => {
-          console.error("Cookie authentication error:", error);
+        this.handleAuth(ws, cookieToken, "cookie").catch((error) => {
+          logger.error({ err: error }, "cookie authentication error");
           this.send(ws, {
             type: "ERROR",
             payload: {
@@ -125,7 +166,12 @@ export class WebSocketGateway {
     }, 1000);
 
 
-    console.log("WebSocket Gateway running");
+    logger.info(
+      { port, rateLimitMultiplier: RATE_LIMIT_MULTIPLIER },
+      RATE_LIMIT_MULTIPLIER === 1
+        ? "WebSocket gateway listening"
+        : `WebSocket gateway listening (rate limits ×${RATE_LIMIT_MULTIPLIER} — load-test mode)`
+    );
   }
 
   public static async create(port: number): Promise<WebSocketGateway> {
@@ -138,6 +184,8 @@ export class WebSocketGateway {
 
   private send(ws: WebSocket, event: ServerWsEvent): void {
     if (ws.readyState !== WebSocket.OPEN) return;
+
+    if (event.type === "ERROR") errorsSent.inc({ code: event.payload.code });
 
     ws.send(JSON.stringify(event));
   }
@@ -194,64 +242,15 @@ export class WebSocketGateway {
 
       const event = result.data;
 
-      // Authentication must happen first
-      if (event.type === "AUTH") {
-        await this.handleAuth(ws, event.payload.token);
-        return;
+      eventsReceived.inc({ type: event.type });
+      const stopTimer = eventDuration.startTimer({ type: event.type });
+      try {
+        await this.dispatch(ws, event);
+      } finally {
+        stopTimer();
       }
-
-      // Other events require authentication
-      if (!this.authenticatedSockets.has(ws)) {
-        this.send(ws, {
-          type: "ERROR",
-          payload: {
-            code: "UNAUTHORIZED",
-            message: "Authenticate before sending events",
-          },
-        });
-        return;
-      }
-
-      if (event.type === "ROOM_JOIN") {
-        await this.handleRoomJoin(
-          ws,
-          event.payload.roomId,
-          event.payload.roomType
-        );
-        return;
-      }
-
-      if (event.type === "ROOM_LEAVE") {
-        this.handleRoomLeave(
-          ws,
-          event.payload.roomId,
-          event.payload.roomType
-        );
-        return;
-      }
-
-      if (event.type === "MESSAGE_SEND") {
-        await this.handleMessageSend(ws, event);
-        return;
-      }
-
-      if (event.type === "HISTORY_REQUEST") {
-        await this.handleHistoryRequest(ws, event);
-        return;
-      }
-
-      if (event.type === "TYPING_UPDATE") {
-        await this.handleTypingUpdate(ws, event);
-        return;
-      }
-
-      if (event.type === "PRESENCE_SET") {
-        this.handlePresenceSet(ws, event);
-        return;
-      }
-
     } catch (error) {
-      console.error("WebSocket message handling error:", error);
+      logger.error({ err: error }, "failed to handle client event");
 
       this.send(ws, {
         type: "ERROR",
@@ -263,9 +262,68 @@ export class WebSocketGateway {
     }
   }
 
+  private async dispatch(ws: WebSocket, event: ClientWsEvent): Promise<void> {
+    // Authentication must happen first
+    if (event.type === "AUTH") {
+      await this.handleAuth(ws, event.payload.token, "event");
+      return;
+    }
+
+    // Other events require authentication
+    if (!this.authenticatedSockets.has(ws)) {
+      this.send(ws, {
+        type: "ERROR",
+        payload: {
+          code: "UNAUTHORIZED",
+          message: "Authenticate before sending events",
+        },
+      });
+      return;
+    }
+
+    if (event.type === "ROOM_JOIN") {
+      await this.handleRoomJoin(
+        ws,
+        event.payload.roomId,
+        event.payload.roomType
+      );
+      return;
+    }
+
+    if (event.type === "ROOM_LEAVE") {
+      this.handleRoomLeave(
+        ws,
+        event.payload.roomId,
+        event.payload.roomType
+      );
+      return;
+    }
+
+    if (event.type === "MESSAGE_SEND") {
+      await this.handleMessageSend(ws, event);
+      return;
+    }
+
+    if (event.type === "HISTORY_REQUEST") {
+      await this.handleHistoryRequest(ws, event);
+      return;
+    }
+
+    if (event.type === "TYPING_UPDATE") {
+      await this.handleTypingUpdate(ws, event);
+      return;
+    }
+
+    if (event.type === "PRESENCE_SET") {
+      this.handlePresenceSet(ws, event);
+      return;
+    }
+  }
+
   private async handleAuth(
     ws: WebSocket,
-    token: string
+    token: string,
+    method: "cookie" | "event"
   ): Promise<void> {
     if (this.authenticatedSockets.has(ws)) {
       this.send(ws, {
@@ -297,6 +355,7 @@ export class WebSocketGateway {
     }
 
     if (!user) {
+      authAttempts.inc({ method, result: "failure" });
       this.send(ws, {
         type: "ERROR",
         payload: {
@@ -307,6 +366,7 @@ export class WebSocketGateway {
       return;
     }
 
+    authAttempts.inc({ method, result: "success" });
     const userId: UserId = user.id;
 
     const wasOnline = this.connectionManager.isOnline(userId);
@@ -324,12 +384,12 @@ export class WebSocketGateway {
       payload: { user },
     });
 
-    console.log(`${user.username} authenticated`);
+    logger.debug({ userId, username: user.username, method }, "authenticated");
 
     try {
       await this.subscribeToConversations(ws, userId);
     } catch (error) {
-      console.error("Failed to subscribe socket to conversations:", error);
+      logger.error({ err: error, userId }, "failed to subscribe socket to rooms");
     }
   }
 
@@ -413,7 +473,7 @@ export class WebSocketGateway {
 
     this.authenticatedSockets.delete(ws);
 
-    console.log(`${user.username} disconnected`);
+    logger.debug({ userId: user.id, username: user.username }, "disconnected");
   }
 
 
@@ -609,12 +669,18 @@ export class WebSocketGateway {
     }
 
 
+    const stopPersistTimer = messagePersistDuration.startTimer();
     const result = await this.messageService.createMessage({
       senderId: user.id,
       roomId: event.payload.roomId,
       roomType: event.payload.roomType,
       clientTempId: event.payload.clientTempId,
       content: event.payload.content,
+    });
+    stopPersistTimer();
+    messagesPersisted.inc({
+      room_type: event.payload.roomType,
+      duplicate: String(result.isDuplicate),
     });
 
     this.send(ws, {
@@ -644,7 +710,8 @@ export class WebSocketGateway {
     try {
       await this.publishRedisEvent(redisEvent);
     } catch (error) {
-      console.error("Failed to publish Redis room event:", error);
+      redisPublishFailures.inc();
+      logger.error({ err: error, roomId: event.payload.roomId }, "failed to publish room event to Redis");
     }
   }
 
@@ -926,6 +993,7 @@ export class WebSocketGateway {
       }
 
       if (this.aliveSockets.get(client) === false) {
+        heartbeatTerminations.inc();
         client.terminate();
         this.aliveSockets.delete(client);
         continue;
@@ -963,7 +1031,7 @@ export class WebSocketGateway {
         settled = true;
         clearTimeout(forceTimer);
         clearTimeout(closeTimer);
-        console.log(`WebSocket server closed (${reason})`);
+        logger.info({ reason }, "WebSocket server closed");
         resolve();
       };
 
@@ -986,7 +1054,7 @@ export class WebSocketGateway {
       // Stop accepting new connections.
       this.wss.close((error) => {
         if (error) {
-          console.error("WebSocket server close error:", error);
+          logger.error({ err: error }, "WebSocket server close error");
         }
         finish("closed");
       });
@@ -1001,12 +1069,15 @@ export class WebSocketGateway {
   ): boolean {
     const config = this.rateLimits[eventType];
 
-    return this.rateLimiter.allow(
+    const allowed = this.rateLimiter.allow(
       userId,
       eventType,
       config.limit,
       config.windowMs
     );
+
+    if (!allowed) rateLimited.inc({ event: eventType });
+    return allowed;
   }
 
   private handleExpiredTypingSessions(): void {
@@ -1040,22 +1111,22 @@ export class WebSocketGateway {
 
   private async initializeRedisSubscriber(): Promise<void> {
     await subscriber.subscribe("relayx:room-events", (rawMessage) => {
+      redisEventsReceived.inc();
       let parsed: unknown;
 
       try {
         parsed = JSON.parse(rawMessage);
       } catch {
-        console.error("Invalid JSON received from Redis");
+        redisEventsInvalid.inc();
+        logger.error("invalid JSON received from Redis");
         return;
       }
 
       const result = RedisRoomEventSchema.safeParse(parsed);
 
       if (!result.success) {
-        console.error(
-          "Invalid Redis room event:",
-          result.error.issues
-        );
+        redisEventsInvalid.inc();
+        logger.error({ issues: result.error.issues }, "invalid Redis room event");
         return;
       }
 
@@ -1064,7 +1135,7 @@ export class WebSocketGateway {
       this.broadcastRedisEvent(event);
     });
 
-    console.log("Subscribed to relayx:room-events");
+    logger.info({ channel: "relayx:room-events" }, "subscribed to Redis");
   }
 
   private broadcastRedisEvent(event: RedisRoomEvent): void {
@@ -1093,16 +1164,32 @@ export class WebSocketGateway {
       },
     };
 
+    // Persisted → fanned out here (crosses Redis, so it includes cross-instance hops).
+    deliveryLag.observe(
+      Math.max(0, (Date.now() - event.payload.message.createdAt.getTime()) / 1000)
+    );
+
+    let delivered = 0;
     for (const memberSocket of members) {
+      if (memberSocket.readyState !== WebSocket.OPEN) continue;
       this.send(memberSocket, serverEvent);
+      delivered++;
     }
+
+    fanoutRecipients.observe(delivered);
+    messagesDelivered.inc(delivered);
   }
 
   private async publishRedisEvent(event: RedisRoomEvent): Promise<void> {
-    await publisher.publish(
-      "relayx:room-events",
-      JSON.stringify(event)
-    );
+    const stopTimer = redisPublishDuration.startTimer();
+    try {
+      await publisher.publish(
+        "relayx:room-events",
+        JSON.stringify(event)
+      );
+    } finally {
+      stopTimer();
+    }
   }
 
 }

@@ -9,6 +9,11 @@ export type RoomKey =
 export class RoomManager {
   private readonly rooms = new Map<RoomKey, Set<WebSocket>>();
 
+  /** Rooms with at least one local member. */
+  public get roomCount(): number {
+    return this.rooms.size;
+  }
+
   private readonly socketRooms = new Map<WebSocket, Set<RoomKey>>();
 
   public joinRoom(roomId: RoomKey, ws: WebSocket): boolean {
