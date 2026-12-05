@@ -137,6 +137,13 @@ export type ServerWsEvent =
     payload: UserPresence;
   }
   | {
+    // Sent once after authentication: presence of everyone the user has a DM with
+    type: 'PRESENCE_SNAPSHOT';
+    payload: {
+      presences: UserPresence[];
+    };
+  }
+  | {
     type: 'ERROR';
     payload: {
       code: string;

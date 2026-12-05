@@ -325,6 +325,40 @@ export class WebSocketGateway {
     });
 
     console.log(`${user.username} authenticated`);
+
+    try {
+      await this.subscribeToConversations(ws, userId);
+    } catch (error) {
+      console.error("Failed to subscribe socket to conversations:", error);
+    }
+  }
+
+  // Join the socket to every DM the user belongs to, then send the
+  // current presence of those DM partners.
+  private async subscribeToConversations(
+    ws: WebSocket,
+    userId: UserId
+  ): Promise<void> {
+    const userConversations =
+      await this.roomAuthorizationService.getUserConversations(userId);
+
+    if (ws.readyState !== WebSocket.OPEN) return;
+
+    const peerIds = new Set<UserId>();
+
+    for (const { conversationId, peerId } of userConversations) {
+      this.roomManager.joinRoom(`conversation:${conversationId}`, ws);
+      peerIds.add(peerId);
+    }
+
+    this.send(ws, {
+      type: "PRESENCE_SNAPSHOT",
+      payload: {
+        presences: [...peerIds].map((peerId) =>
+          this.presenceManager.getUserPresence(peerId, this.connectionManager)
+        ),
+      },
+    });
   }
 
   private handleDisconnect(ws: WebSocket): void {
@@ -528,6 +562,8 @@ export class WebSocketGateway {
       return;
     }
 
+    let participantIds: UserId[] | undefined;
+
     if (event.payload.roomType === "CHANNEL") {
       const hasAccess =
         await this.roomAuthorizationService.canAccessChannel(
@@ -546,12 +582,12 @@ export class WebSocketGateway {
         return;
       }
     } else {
-      const hasAccess = await this.roomAuthorizationService.canAccessConversation(
-        user.id,
-        event.payload.roomId
-      );
+      const participants =
+        await this.roomAuthorizationService.getConversationParticipants(
+          event.payload.roomId
+        );
 
-      if (!hasAccess) {
+      if (!participants || !participants.includes(user.id)) {
         this.send(ws, {
           type: "ERROR",
           payload: {
@@ -561,6 +597,8 @@ export class WebSocketGateway {
         });
         return;
       }
+
+      participantIds = participants;
     }
 
 
@@ -589,6 +627,7 @@ export class WebSocketGateway {
       type: "MESSAGE_NEW",
       roomId: event.payload.roomId,
       roomType: event.payload.roomType,
+      participantIds,
       payload: {
         message: result.message,
         clientTempId: event.payload.clientTempId,
@@ -1004,6 +1043,14 @@ export class WebSocketGateway {
       event.roomType === "CHANNEL"
         ? `channel:${event.roomId}`
         : `conversation:${event.roomId}`;
+
+    // Sockets of participants that aren't subscribed yet (e.g. the DM was
+    // created after they connected) join the room before the broadcast.
+    for (const participantId of event.participantIds ?? []) {
+      for (const socket of this.connectionManager.getConnections(participantId)) {
+        this.roomManager.joinRoom(roomKey, socket);
+      }
+    }
 
     const members = this.roomManager.getRoomMembers(roomKey);
 
