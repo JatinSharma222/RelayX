@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
-import { getPublicUserById, updateUserProfile } from "../services/user.service";
+import { getPublicUserById, searchUsers, updateUserProfile } from "../services/user.service";
 import type { AuthenticatedRequest } from "../middleware/auth.middleware";
 
 export async function getPublicUser(
@@ -67,6 +67,44 @@ export async function updateMyProfile(
       success: true,
       message: "Profile updated successfully",
       user: updatedUser,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function searchUsersHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const userId = req.userId;
+
+    if (!userId) {
+      res.status(401).json({
+        success: false,
+        message: "Unauthorized",
+      });
+      return;
+    }
+
+    const rawQuery = req.query.query;
+    const query = typeof rawQuery === "string" ? rawQuery.trim() : "";
+
+    if (!query || query.length > 64) {
+      res.status(400).json({
+        success: false,
+        message: "query must be between 1 and 64 characters",
+      });
+      return;
+    }
+
+    const results = await searchUsers(userId, query);
+
+    res.status(200).json({
+      success: true,
+      data: results,
     });
   } catch (error) {
     next(error);

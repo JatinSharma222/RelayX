@@ -1,5 +1,5 @@
 import { db, users } from "@repo/database";
-import { eq } from "drizzle-orm";
+import { and, eq, ilike, ne, or, asc } from "drizzle-orm";
 import { UpdateProfileSchema } from "@repo/shared";
 
 export async function getPublicUserById(userId: string) {
@@ -43,4 +43,32 @@ export async function updateUserProfile(
     });
 
   return updatedUser ?? null;
+}
+
+const SEARCH_LIMIT = 10;
+
+// Case-insensitive prefix match on username or display name, excluding the caller.
+export async function searchUsers(currentUserId: string, query: string) {
+  const escaped = query.replace(/[\\%_]/g, (char) => `\\${char}`);
+  const pattern = `${escaped}%`;
+
+  return db
+    .select({
+      id: users.id,
+      username: users.username,
+      displayName: users.displayName,
+      avatarUrl: users.avatarUrl,
+    })
+    .from(users)
+    .where(
+      and(
+        ne(users.id, currentUserId),
+        or(
+          ilike(users.username, pattern),
+          ilike(users.displayName, pattern)
+        )
+      )
+    )
+    .orderBy(asc(users.username))
+    .limit(SEARCH_LIMIT);
 }
