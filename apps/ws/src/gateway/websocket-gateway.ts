@@ -945,22 +945,44 @@ export class WebSocketGateway {
 
     this.rateLimiter.shutdown();
 
-    this.shutdownPromise = new Promise<void>((resolve, reject) => {
-      // Stop accepting new connections and wait for the server to close.
-      this.wss.close((error) => {
-        if (error) {
-          reject(error);
-          return;
-        }
+    const CLIENT_GRACE_MS = 1_000;
+    const CLOSE_TIMEOUT_MS = 1_500;
 
-        console.log("WebSocket server closed");
+    this.shutdownPromise = new Promise<void>((resolve) => {
+      let settled = false;
+
+      const finish = (reason: string) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(forceTimer);
+        clearTimeout(closeTimer);
+        console.log(`WebSocket server closed (${reason})`);
         resolve();
-      });
+      };
 
-      // Gracefully close existing connections.
+      // Ask clients to close gracefully...
       for (const client of this.wss.clients) {
         client.close(1001, "Server shutting down");
       }
+
+      // ...then force-terminate any that haven't finished the close handshake.
+      const forceTimer = setTimeout(() => {
+        for (const client of this.wss.clients) {
+          client.terminate();
+        }
+      }, CLIENT_GRACE_MS);
+
+      // Under Bun the close callback may never fire while sockets were open,
+      // so never let it block process exit.
+      const closeTimer = setTimeout(() => finish("timeout"), CLOSE_TIMEOUT_MS);
+
+      // Stop accepting new connections.
+      this.wss.close((error) => {
+        if (error) {
+          console.error("WebSocket server close error:", error);
+        }
+        finish("closed");
+      });
     });
 
     return this.shutdownPromise;
