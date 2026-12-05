@@ -78,6 +78,7 @@ export function MessageList({ conversation }: { conversation: ConversationSummar
   const stickToBottom = useRef(true);
   const prependAnchor = useRef<{ height: number; top: number } | null>(null);
   const [showJump, setShowJump] = useState(false);
+  const seenLastKey = useRef<string | undefined>(undefined);
 
   const messages = useMemo<DisplayMessage[]>(() => {
     const delivered: DisplayMessage[] = (history.data?.pages ?? [])
@@ -108,6 +109,7 @@ export function MessageList({ conversation }: { conversation: ConversationSummar
   }, [history.data, outboxItems, conversation.id]);
 
   const blocks = useMemo(() => buildBlocks(messages, me.id), [messages, me.id]);
+  const firstKey = messages[0]?.key;
   const lastKey = messages[messages.length - 1]?.key;
   const lastIsMine = messages[messages.length - 1]?.senderId === me.id;
 
@@ -142,10 +144,11 @@ export function MessageList({ conversation }: { conversation: ConversationSummar
     }
 
     if (stickToBottom.current || lastIsMine) scrollToBottom();
-    else setShowJump(true);
-    // Only react to the newest message changing (or typing appearing).
+    else if (lastKey !== seenLastKey.current) setShowJump(true);
+    seenLastKey.current = lastKey;
+    // React to older pages arriving (firstKey), new messages (lastKey) or typing appearing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lastKey, typists.length > 0]);
+  }, [firstKey, lastKey, typists.length > 0]);
 
   // Start at the bottom when switching conversations.
   useLayoutEffect(() => {

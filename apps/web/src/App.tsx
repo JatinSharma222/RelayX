@@ -27,8 +27,13 @@ const router = createBrowserRouter([
   {
     element: <RequireAuth />,
     children: [
-      { path: "/", element: <AppShell /> },
-      { path: "/c/:conversationId", element: <AppShell /> },
+      {
+        // One persistent shell: switching conversations must not remount it
+        // (that would tear down the realtime connection).
+        path: "/",
+        element: <AppShell />,
+        children: [{ index: true }, { path: "c/:conversationId" }],
+      },
     ],
   },
   { path: "*", element: <Navigate to="/" replace /> },
