@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
-import { MessagesSquare } from "lucide-react";
+import { Search } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth/session";
 import { CommandBar } from "@/features/command-bar/command-bar";
 import { Island } from "@/features/island/island";
@@ -13,7 +12,8 @@ import { ThreadView } from "@/features/thread/thread-view";
 import { cn } from "@/lib/utils";
 import { useRealtime } from "@/realtime/use-realtime";
 
-import { Sidebar } from "./sidebar";
+import { ListColumn } from "./list-column";
+import { Rail } from "./rail";
 
 export function AppShell() {
   const me = useCurrentUser();
@@ -36,38 +36,52 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // On mobile the sidebar and the open room are separate screens.
+  // On mobile the navigation and the open room are separate screens.
   const roomOpen = Boolean(conversationId || channelId);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-background">
+    <div className="flex h-dvh overflow-hidden bg-chrome">
+      <Rail
+        activeServerId={serverId}
+        onSearch={() => setCommandOpen(true)}
+        onAddServer={() => setAddServerOpen(true)}
+        onEditProfile={() => setProfileOpen(true)}
+        className={cn(roomOpen && "hidden md:flex")}
+      />
+
+      {/* The panel */}
       <div
         className={cn(
-          "w-full shrink-0 border-r border-sidebar-border md:w-72 lg:w-80",
-          roomOpen && "hidden md:block"
+          "flex min-w-0 flex-1 overflow-hidden bg-background",
+          roomOpen ? "md:my-2 md:mr-2 md:rounded-[28px]" : "my-2 mr-2 rounded-[28px]"
         )}
       >
-        <Sidebar
-          activeConversationId={conversationId}
-          activeServerId={serverId}
-          activeChannelId={channelId}
-          onSearch={() => setCommandOpen(true)}
-          onAddServer={() => setAddServerOpen(true)}
-          onEditProfile={() => setProfileOpen(true)}
-        />
-      </div>
+        <div
+          className={cn(
+            "w-full shrink-0 border-r border-sidebar-border md:w-72 lg:w-80",
+            roomOpen && "hidden md:block"
+          )}
+        >
+          <ListColumn
+            activeConversationId={conversationId}
+            activeServerId={serverId}
+            activeChannelId={channelId}
+            onSearch={() => setCommandOpen(true)}
+          />
+        </div>
 
-      <main className={cn("relative flex min-w-0 flex-1 flex-col", !roomOpen && "hidden md:flex")}>
-        {conversationId ? (
-          <ThreadView key={conversationId} conversationId={conversationId} />
-        ) : serverId && channelId ? (
-          <ChannelView key={channelId} serverId={serverId} channelId={channelId} />
-        ) : serverId ? (
-          <ServerIndex serverId={serverId} />
-        ) : (
-          <EmptyState onNewMessage={() => setCommandOpen(true)} />
-        )}
-      </main>
+        <main className={cn("relative flex min-w-0 flex-1 flex-col", !roomOpen && "hidden md:flex")}>
+          {conversationId ? (
+            <ThreadView key={conversationId} conversationId={conversationId} />
+          ) : serverId && channelId ? (
+            <ChannelView key={channelId} serverId={serverId} channelId={channelId} />
+          ) : serverId ? (
+            <ServerIndex serverId={serverId} />
+          ) : (
+            <Home onSearch={() => setCommandOpen(true)} />
+          )}
+        </main>
+      </div>
 
       <Island />
       <CommandBar open={commandOpen} onOpenChange={setCommandOpen} />
@@ -77,18 +91,59 @@ export function AppShell() {
   );
 }
 
-function EmptyState({ onNewMessage }: { onNewMessage: () => void }) {
+function useMinuteClock(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    // Tick on the minute boundary, then every minute.
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const timeout = setTimeout(() => {
+      setNow(new Date());
+      interval = setInterval(() => setNow(new Date()), 60_000);
+    }, 60_000 - (Date.now() % 60_000));
+    return () => {
+      clearTimeout(timeout);
+      if (interval) clearInterval(interval);
+    };
+  }, []);
+  return now;
+}
+
+/** Nothing open: a quiet clock and a way to find someone. */
+function Home({ onSearch }: { onSearch: () => void }) {
+  const now = useMinuteClock();
+  const time = now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
+  const day = now.getDate();
+  const weekday = now.toLocaleDateString(undefined, { weekday: "long" });
+  const month = now.toLocaleDateString(undefined, { month: "long" });
+
   return (
     <div className="grid flex-1 place-items-center p-8">
-      <div className="max-w-xs text-center">
-        <MessagesSquare className="mx-auto size-12 text-subtle-foreground/70" strokeWidth={1.25} />
-        <h2 className="mt-4 text-xl font-semibold">No Conversation Selected</h2>
-        <p className="mt-1 text-[14px] text-muted-foreground">
-          Choose a conversation or channel from the sidebar, or start a new one.
-        </p>
-        <Button className="mt-5" onClick={onNewMessage}>
-          New Message
-        </Button>
+      <div className="flex flex-col items-center">
+        <time
+          dateTime={now.toISOString()}
+          className="text-[112px] leading-none font-extralight tracking-[-0.04em] tabular-nums"
+        >
+          {time}
+        </time>
+
+        <div className="mt-8 flex items-center gap-3">
+          <span className="text-[56px] leading-none font-extralight tabular-nums">{day}</span>
+          <span className="text-left text-[11px] leading-tight font-medium tracking-[0.18em] text-muted-foreground uppercase">
+            {weekday}
+            <br />
+            {month}
+          </span>
+        </div>
+
+        <button
+          onClick={onSearch}
+          className="group mt-14 flex items-center gap-4 rounded-full px-5 py-3 outline-none transition-colors hover:bg-pill focus-visible:ring-3 focus-visible:ring-ring/20"
+        >
+          <span className="text-[17px] font-light tracking-[0.3em] text-muted-foreground transition-colors group-hover:text-foreground">
+            find someone
+          </span>
+          <Search className="size-5" strokeWidth={2} />
+        </button>
       </div>
     </div>
   );

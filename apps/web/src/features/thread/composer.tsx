@@ -78,9 +78,9 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
       <div className="mx-auto max-w-3xl">
         <div
           className={cn(
-            "flex items-end gap-2 rounded-[20px] border border-input bg-background py-1 pr-1 pl-3.5 transition-shadow",
-            "focus-within:ring-3 focus-within:ring-ring/25",
-            tooLong && "border-destructive"
+            "flex items-end gap-2 rounded-[24px] bg-pill py-1.5 pr-1.5 pl-5 transition-shadow",
+            "focus-within:ring-3 focus-within:ring-ring/15",
+            tooLong && "ring-2 ring-destructive/60"
           )}
         >
           <Textarea
@@ -100,11 +100,11 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
             disabled={!canSend}
             aria-label="Send message"
             className={cn(
-              "grid size-7 shrink-0 place-items-center rounded-full transition-colors outline-none",
+              "grid size-9 shrink-0 place-items-center rounded-full transition-colors outline-none",
               "focus-visible:ring-3 focus-visible:ring-ring/50",
               canSend
                 ? "bg-primary text-primary-foreground"
-                : "bg-muted text-subtle-foreground/60"
+                : "bg-black/[0.06] text-subtle-foreground/60 dark:bg-white/[0.08]"
             )}
           >
             <ArrowUp className="size-4" strokeWidth={2.5} />

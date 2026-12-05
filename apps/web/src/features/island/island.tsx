@@ -157,7 +157,7 @@ export function Island() {
       <div
         className={cn(
           "pointer-events-none fixed top-[max(0.625rem,env(safe-area-inset-top))] z-40 flex -translate-x-1/2 justify-center",
-          "left-1/2 md:left-[calc(50%+144px)] lg:left-[calc(50%+160px)]"
+          "left-1/2 md:left-[calc(50%+178px)] lg:left-[calc(50%+194px)]"
         )}
       >
         <Morph

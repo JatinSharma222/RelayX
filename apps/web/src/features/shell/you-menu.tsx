@@ -35,7 +35,14 @@ const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
   { value: "dark", label: "Dark", icon: Moon },
 ];
 
-export function YouMenu({ onEditProfile }: { onEditProfile: () => void }) {
+export function YouMenu({
+  onEditProfile,
+  compact = false,
+}: {
+  onEditProfile: () => void;
+  /** Avatar-only trigger (for the icon rail). */
+  compact?: boolean;
+}) {
   const me = useCurrentUser();
   const self = usePresenceStore((state) => state.self);
   const connection = useConnection();
@@ -47,18 +54,30 @@ export function YouMenu({ onEditProfile }: { onEditProfile: () => void }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex w-full min-w-0 items-center gap-2.5 rounded-lg p-1.5 text-left outline-none transition-colors hover:bg-black/[0.04] focus-visible:ring-2 focus-visible:ring-ring/40 data-[state=open]:bg-sidebar-accent dark:hover:bg-white/[0.05]">
-        <UserAvatar user={me} size="md" presence={shownStatus} presenceRingClassName="ring-sidebar" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-semibold">{me.displayName}</span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {PRESENCE_LABEL[shownStatus]}
+      {compact ? (
+        <DropdownMenuTrigger
+          aria-label={`Account: ${me.displayName}, ${PRESENCE_LABEL[shownStatus]}`}
+          className="grid size-11 place-items-center rounded-full outline-none transition-colors hover:bg-white/8 focus-visible:ring-2 focus-visible:ring-white/50 data-[state=open]:bg-white/12"
+        >
+          <UserAvatar user={me} size="md" presence={shownStatus} presenceRingClassName="ring-rail" />
+        </DropdownMenuTrigger>
+      ) : (
+        <DropdownMenuTrigger className="flex w-full min-w-0 items-center gap-2.5 rounded-xl p-1.5 text-left outline-none transition-colors hover:bg-black/[0.04] focus-visible:ring-2 focus-visible:ring-ring/40 data-[state=open]:bg-sidebar-accent dark:hover:bg-white/[0.05]">
+          <UserAvatar user={me} size="md" presence={shownStatus} presenceRingClassName="ring-sidebar" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-semibold">{me.displayName}</span>
+            <span className="block truncate text-xs text-muted-foreground">{PRESENCE_LABEL[shownStatus]}</span>
           </span>
-        </span>
-        <span className="sr-only">Open account menu</span>
-      </DropdownMenuTrigger>
+          <span className="sr-only">Open account menu</span>
+        </DropdownMenuTrigger>
+      )}
 
-      <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-64">
+      <DropdownMenuContent
+        side={compact ? "right" : "top"}
+        align={compact ? "end" : "start"}
+        sideOffset={compact ? 12 : 4}
+        className="w-64"
+      >
         <DropdownMenuLabel className="font-normal">
           <span className="block text-sm font-medium text-foreground">{me.displayName}</span>
           <span className="block text-xs text-muted-foreground">@{me.username}</span>

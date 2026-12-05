@@ -6,13 +6,12 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * RelayX theme — designed the way a first-party Apple app would be:
- * neutral system grays, one blue accent, hairline separators, no decoration.
- * Follows the system appearance by default.
- *
- * Accent blues are a touch deeper than Apple's #007AFF / #0A84FF so white text
- * on them meets WCAG AA (≥4.5:1). Font is the system stack (SF Pro on Apple
- * devices); SF Pro can't be self-hosted, so Inter is the fallback elsewhere.
+ * RelayX — monochrome.
+ * Black, white and graphite; colour only where it carries meaning (blue text
+ * links, presence dots, destructive actions). Pill controls, a slim icon rail,
+ * a large rounded content panel and frosted overlays. Follows the system
+ * appearance. Font: the system stack (SF Pro on Apple devices, Inter elsewhere —
+ * SF Pro can't be self-hosted).
  */
 
 @theme inline {
@@ -52,6 +51,12 @@
   --color-sidebar-ring: var(--sidebar-ring);
 
   /* RelayX-specific */
+  --color-chrome: var(--chrome);
+  --color-rail: var(--rail);
+  --color-rail-foreground: var(--rail-foreground);
+  --color-rail-active: var(--rail-active);
+  --color-list: var(--list);
+  --color-pill: var(--pill);
   --color-link: var(--link);
   --color-subtle-foreground: var(--subtle-foreground);
   --color-own-message: var(--own-message);
@@ -76,49 +81,56 @@
 
 /* ---- Light ---- */
 :root {
-  --radius: 0.5rem;
+  --radius: 0.75rem;
 
-  --background: #FFFFFF;
-  --foreground: #1D1D1F;
+  --chrome: #111113;              /* the frame around the panel = the rail */
+  --rail: #111113;
+  --rail-foreground: #9A9AA0;
+  --rail-active: #FFFFFF;
+  --list: #F7F7F8;                /* list column inside the panel */
+  --pill: #F0F0F2;                /* pill fields and chips */
+
+  --background: #FFFFFF;          /* the panel */
+  --foreground: #111113;
   --card: #FFFFFF;
-  --card-foreground: #1D1D1F;
-  --popover: #FFFFFF;
-  --popover-foreground: #1D1D1F;
+  --card-foreground: #111113;
+  --popover: rgb(255 255 255 / 0.86);
+  --popover-foreground: #111113;
 
-  --primary: #0071E3;             /* filled buttons, own bubbles, selection */
+  --primary: #111113;             /* black pill buttons, own bubbles */
   --primary-foreground: #FFFFFF;
-  --link: #0066CC;                /* blue used as text */
+  --link: #0066CC;
 
-  --secondary: #F2F2F7;
-  --secondary-foreground: #1D1D1F;
-  --muted: #F2F2F7;
-  --muted-foreground: #6E6E73;
-  --subtle-foreground: #6E6E73;
-  --accent: #EBEBF0;
-  --accent-foreground: #1D1D1F;
+  --secondary: #F0F0F2;
+  --secondary-foreground: #111113;
+  --muted: #F0F0F2;
+  --muted-foreground: #66666B;
+  --subtle-foreground: #66666B;
+  --accent: #EBEBEE;
+  --accent-foreground: #111113;
   --destructive: #D70015;
-  --border: rgb(0 0 0 / 0.1);
-  --input: rgb(0 0 0 / 0.12);
-  --ring: #0071E3;
+  --border: rgb(0 0 0 / 0.08);
+  --input: rgb(0 0 0 / 0.1);
+  --ring: #111113;
 
-  --chart-1: #0071E3;
-  --chart-2: #34C759;
-  --chart-3: #FF9F0A;
-  --chart-4: #AF52DE;
-  --chart-5: #FF3B30;
+  --chart-1: #111113;
+  --chart-2: #6E6E73;
+  --chart-3: #AEAEB2;
+  --chart-4: #3A3A3C;
+  --chart-5: #D1D1D6;
 
-  --sidebar: #F5F5F7;
-  --sidebar-foreground: #1D1D1F;
-  --sidebar-primary: #0071E3;
+  --sidebar: #F7F7F8;
+  --sidebar-foreground: #111113;
+  --sidebar-primary: #111113;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #E3E3E8;      /* selected row */
-  --sidebar-accent-foreground: #1D1D1F;
-  --sidebar-border: rgb(0 0 0 / 0.1);
-  --sidebar-ring: #0071E3;
+  --sidebar-accent: #EAEAED;      /* selected row */
+  --sidebar-accent-foreground: #111113;
+  --sidebar-border: rgb(0 0 0 / 0.07);
+  --sidebar-ring: #111113;
 
-  --own-message: #0071E3;
+  --own-message: #111113;
   --own-message-foreground: #FFFFFF;
-  --their-message: #E9E9EB;
+  --their-message: #F0F0F2;
   --status-online: #34C759;
   --status-idle: #FF9F0A;
   --status-dnd: #FF3B30;
@@ -130,47 +142,54 @@
 
 /* ---- Dark ---- */
 .dark {
-  --background: #1C1C1E;
+  --chrome: #0B0B0C;
+  --rail: #0B0B0C;
+  --rail-foreground: #8E8E93;
+  --rail-active: #FFFFFF;
+  --list: #1B1B1D;
+  --pill: #2A2A2D;
+
+  --background: #161618;
   --foreground: #F5F5F7;
-  --card: #2C2C2E;
+  --card: #1E1E20;
   --card-foreground: #F5F5F7;
-  --popover: #2C2C2E;
+  --popover: rgb(36 36 38 / 0.86);
   --popover-foreground: #F5F5F7;
 
-  --primary: #0A6FE0;
-  --primary-foreground: #FFFFFF;
+  --primary: #F5F5F7;             /* white pill buttons, own bubbles */
+  --primary-foreground: #111113;
   --link: #409CFF;
 
-  --secondary: #2C2C2E;
+  --secondary: #2A2A2D;
   --secondary-foreground: #F5F5F7;
-  --muted: #2C2C2E;
+  --muted: #2A2A2D;
   --muted-foreground: #98989D;
   --subtle-foreground: #8A8A8E;
-  --accent: #3A3A3C;
+  --accent: #2A2A2D;
   --accent-foreground: #F5F5F7;
   --destructive: #FF453A;
-  --border: rgb(255 255 255 / 0.1);
-  --input: rgb(255 255 255 / 0.14);
-  --ring: #409CFF;
+  --border: rgb(255 255 255 / 0.08);
+  --input: rgb(255 255 255 / 0.12);
+  --ring: #F5F5F7;
 
-  --chart-1: #0A84FF;
-  --chart-2: #30D158;
-  --chart-3: #FF9F0A;
-  --chart-4: #BF5AF2;
-  --chart-5: #FF453A;
+  --chart-1: #F5F5F7;
+  --chart-2: #98989D;
+  --chart-3: #636366;
+  --chart-4: #D1D1D6;
+  --chart-5: #48484A;
 
-  --sidebar: #252527;
+  --sidebar: #1B1B1D;
   --sidebar-foreground: #F5F5F7;
-  --sidebar-primary: #0A6FE0;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #3A3A3C;
+  --sidebar-primary: #F5F5F7;
+  --sidebar-primary-foreground: #111113;
+  --sidebar-accent: #2A2A2D;
   --sidebar-accent-foreground: #F5F5F7;
-  --sidebar-border: rgb(255 255 255 / 0.08);
-  --sidebar-ring: #409CFF;
+  --sidebar-border: rgb(255 255 255 / 0.06);
+  --sidebar-ring: #F5F5F7;
 
-  --own-message: #0A6FE0;
-  --own-message-foreground: #FFFFFF;
-  --their-message: #3A3A3C;
+  --own-message: #E8E8ED;
+  --own-message-foreground: #111113;
+  --their-message: #2A2A2D;
   --status-online: #30D158;
   --status-idle: #FF9F0A;
   --status-dnd: #FF453A;
@@ -198,7 +217,7 @@
   }
 
   body {
-    @apply bg-background text-foreground overflow-hidden;
+    @apply bg-chrome text-foreground overflow-hidden;
   }
 
   h1,
@@ -208,9 +227,9 @@
     letter-spacing: -0.015em;
   }
 
-  /* Lighter strokes, closer to SF Symbols. */
+  /* Thin line icons. */
   svg.lucide {
-    stroke-width: 1.75;
+    stroke-width: 1.5;
   }
 
   button:not(:disabled),
@@ -219,7 +238,7 @@
   }
 
   ::selection {
-    background: color-mix(in srgb, var(--primary) 28%, transparent);
+    background: color-mix(in srgb, var(--link) 26%, transparent);
   }
 
   * {
