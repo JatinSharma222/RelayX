@@ -1,15 +1,45 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
+
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Button } from "@/components/ui/button";
+import { RedirectIfAuthenticated, RequireAuth } from "@/features/auth/guards";
+import { SignInPage } from "@/features/auth/sign-in-page";
+import { SignUpPage } from "@/features/auth/sign-up-page";
+import { AppShell } from "@/features/shell/app-shell";
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
+
+const router = createBrowserRouter([
+  {
+    element: <RedirectIfAuthenticated />,
+    children: [
+      { path: "/signin", element: <SignInPage /> },
+      { path: "/signup", element: <SignUpPage /> },
+    ],
+  },
+  {
+    element: <RequireAuth />,
+    children: [
+      { path: "/", element: <AppShell /> },
+      { path: "/c/:conversationId", element: <AppShell /> },
+    ],
+  },
+  { path: "*", element: <Navigate to="/" replace /> },
+]);
 
 export function App() {
   return (
-    <TooltipProvider delayDuration={300}>
-      <main className="grid h-full place-items-center">
-        <div className="flex flex-col items-center gap-4">
-          <h1 className="font-serif text-5xl">RelayX</h1>
-          <Button>Get started</Button>
-        </div>
-      </main>
-    </TooltipProvider>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider delayDuration={300}>
+        <RouterProvider router={router} />
+      </TooltipProvider>
+    </QueryClientProvider>
   );
 }
