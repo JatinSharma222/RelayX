@@ -1,0 +1,114 @@
+import { Check, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
+
+import { PRESENCE_LABEL, PresenceDot } from "@/components/presence";
+import { UserAvatar } from "@/components/user-avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useCurrentUser, useLogout } from "@/features/auth/session";
+import { setSelfStatus } from "@/realtime/sync";
+import { useConnection, usePresenceStore, type SelfStatus } from "@/state/live";
+import { useTheme, type ThemePreference } from "@/lib/theme";
+
+const STATUSES: SelfStatus[] = ["ONLINE", "IDLE", "DND"];
+
+const STATUS_HINT: Record<SelfStatus, string> = {
+  ONLINE: "Visible and notified",
+  IDLE: "Shown as away",
+  DND: "Island stays quiet for new messages",
+};
+
+const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
+  { value: "system", label: "System", icon: Monitor },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+];
+
+export function YouMenu({ onEditProfile }: { onEditProfile: () => void }) {
+  const me = useCurrentUser();
+  const self = usePresenceStore((state) => state.self);
+  const connection = useConnection();
+  const logout = useLogout();
+  const { preference, setPreference } = useTheme();
+
+  // Before the gateway confirms us, show ourselves as offline rather than lie.
+  const shownStatus = connection.status === "open" ? self : "OFFLINE";
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1.5 pr-2 text-left outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent">
+        <UserAvatar user={me} size="md" presence={shownStatus} />
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium">{me.displayName}</span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {PRESENCE_LABEL[shownStatus]}
+          </span>
+        </span>
+        <span className="sr-only">Open account menu</span>
+      </DropdownMenuTrigger>
+
+      <DropdownMenuContent align="start" className="w-64">
+        <DropdownMenuLabel className="font-normal">
+          <span className="block text-sm font-medium text-foreground">{me.displayName}</span>
+          <span className="block text-xs text-muted-foreground">@{me.username}</span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+
+        <DropdownMenuRadioGroup
+          value={self}
+          onValueChange={(value) => setSelfStatus(value as SelfStatus)}
+        >
+          {STATUSES.map((status) => (
+            <DropdownMenuRadioItem key={status} value={status} className="items-start py-2">
+              <PresenceDot status={status} ringClassName="ring-popover" className="mt-1" />
+              <span>
+                <span className="block">{PRESENCE_LABEL[status]}</span>
+                <span className="block text-xs text-muted-foreground">{STATUS_HINT[status]}</span>
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+
+        <DropdownMenuGroup>
+          <DropdownMenuItem onSelect={onEditProfile}>
+            <UserRound />
+            Edit profile
+          </DropdownMenuItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              {preference === "dark" ? <Moon /> : preference === "light" ? <Sun /> : <Monitor />}
+              Appearance
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              {THEMES.map(({ value, label, icon: Icon }) => (
+                <DropdownMenuItem key={value} onSelect={() => setPreference(value)}>
+                  <Icon />
+                  {label}
+                  {preference === value && <Check className="ml-auto" />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+
+        <DropdownMenuItem onSelect={() => logout.mutate()} disabled={logout.isPending}>
+          <LogOut />
+          Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

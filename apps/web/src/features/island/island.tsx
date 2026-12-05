@@ -1,0 +1,397 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router";
+import { AlertCircle, CloudOff, LogIn, RefreshCw, X } from "lucide-react";
+
+import { Spinner } from "@/components/ui/spinner";
+import { UserAvatar } from "@/components/user-avatar";
+import { cn } from "@/lib/utils";
+import { relay } from "@/realtime/relay-client";
+import { retryAllFailed } from "@/realtime/sync";
+import { useIslandStore, type FlashActivity, type IncomingActivity } from "@/state/island";
+import { useConnection, useOutboxStore } from "@/state/live";
+
+/**
+ * The Island: one non-modal place for live state *outside* the thread you're
+ * reading — connection health, messages that didn't send, and activity in
+ * other conversations. Exactly one activity is shown, chosen by priority.
+ */
+
+const INCOMING_MS = 5_000;
+const RESTORED_MS = 2_500;
+const RATE_LIMITED_MS = 3_000;
+/** Don't flash "Reconnecting" for blips shorter than this. */
+const CONNECTION_GRACE_MS = 1_200;
+/** After this many failed attempts we call it "offline". */
+const OFFLINE_AFTER_ATTEMPTS = 3;
+
+type Activity =
+  | { kind: "rest"; connected: boolean }
+  | { kind: "session" }
+  | { kind: "offline"; queued: number }
+  | { kind: "reconnecting"; queued: number }
+  | { kind: "failed"; count: number }
+  | { kind: "incoming"; activity: IncomingActivity }
+  | { kind: "flash"; flash: FlashActivity };
+
+function useDelayedTrue(value: boolean, delay: number): boolean {
+  const [delayed, setDelayed] = useState(false);
+  useEffect(() => {
+    if (!value) {
+      setDelayed(false);
+      return;
+    }
+    const timer = setTimeout(() => setDelayed(true), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return delayed;
+}
+
+function useActivity(): Activity {
+  const connection = useConnection();
+  const incoming = useIslandStore((s) => s.incoming);
+  const flash = useIslandStore((s) => s.flash);
+  const outbox = useOutboxStore((s) => s.items);
+
+  const items = Object.values(outbox);
+  const failed = items.filter((i) => i.status === "failed").length;
+  const queued = items.filter((i) => i.status !== "failed").length;
+
+  const disconnected = connection.status === "reconnecting" || connection.status === "connecting";
+  const showDisconnected = useDelayedTrue(disconnected, CONNECTION_GRACE_MS);
+
+  if (connection.status === "unauthorized") return { kind: "session" };
+  if (connection.status === "offline" || (disconnected && connection.attempt > OFFLINE_AFTER_ATTEMPTS)) {
+    return { kind: "offline", queued };
+  }
+  if (disconnected && showDisconnected) return { kind: "reconnecting", queued };
+  if (failed > 0) return { kind: "failed", count: failed };
+  if (flash?.kind === "restored") return { kind: "flash", flash };
+  if (incoming) return { kind: "incoming", activity: incoming };
+  if (flash) return { kind: "flash", flash };
+  return { kind: "rest", connected: connection.status === "open" };
+}
+
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+/** Text mirrored into the live region (the Island is never the only source). */
+function describe(activity: Activity): string {
+  switch (activity.kind) {
+    case "rest":
+      return "";
+    case "session":
+      return "Your session has expired. Sign in again.";
+    case "offline":
+      return activity.queued
+        ? `You're offline. ${plural(activity.queued, "message")} will send when you reconnect.`
+        : "You're offline.";
+    case "reconnecting":
+      return "Connection lost. Reconnecting.";
+    case "failed":
+      return `${plural(activity.count, "message")} didn't send.`;
+    case "incoming":
+      return `New message from ${activity.activity.senderName}: ${activity.activity.preview}`;
+    case "flash":
+      return activity.flash.kind === "restored"
+        ? activity.flash.sent
+          ? `Back online. Sent ${plural(activity.flash.sent, "message")}.`
+          : "Back online."
+        : "You're sending messages too quickly. Wait a moment.";
+  }
+}
+
+export function Island() {
+  const activity = useActivity();
+  const navigate = useNavigate();
+  const clearIncoming = useIslandStore((s) => s.clearIncoming);
+  const clearFlash = useIslandStore((s) => s.clearFlash);
+
+  const [paused, setPaused] = useState(false);
+  const [hoverRest, setHoverRest] = useState(false);
+
+  // Auto-dismiss transient activities; hovering or focusing pauses the timer.
+  const transientKey =
+    activity.kind === "incoming"
+      ? `incoming-${activity.activity.version}`
+      : activity.kind === "flash"
+        ? `flash-${activity.flash.version}`
+        : null;
+
+  useEffect(() => {
+    if (!transientKey || paused) return;
+    const duration =
+      activity.kind === "incoming"
+        ? INCOMING_MS
+        : activity.kind === "flash" && activity.flash.kind === "restored"
+          ? RESTORED_MS
+          : RATE_LIMITED_MS;
+    const timer = setTimeout(() => {
+      if (activity.kind === "incoming") clearIncoming();
+      else clearFlash();
+    }, duration);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transientKey, paused]);
+
+  const dismissible = activity.kind === "incoming" || activity.kind === "flash";
+
+  function dismiss() {
+    if (activity.kind === "incoming") clearIncoming();
+    if (activity.kind === "flash") clearFlash();
+  }
+
+  const description = describe(activity);
+  const urgent = activity.kind === "offline" || activity.kind === "session";
+  const resting = activity.kind === "rest";
+
+  return (
+    <>
+      <div className="sr-only" role="status" aria-live="polite">
+        {!urgent ? description : ""}
+      </div>
+      <div className="sr-only" role="alert" aria-live="assertive">
+        {urgent ? description : ""}
+      </div>
+
+      <div
+        className={cn(
+          "pointer-events-none fixed top-[max(0.625rem,env(safe-area-inset-top))] z-40 flex -translate-x-1/2 justify-center",
+          "left-1/2 md:left-[calc(50%+9.5rem)] lg:left-[calc(50%+10rem)]"
+        )}
+      >
+        <Morph
+          className={cn(
+            "pointer-events-auto rounded-full bg-island text-island-foreground",
+            resting ? "opacity-90 shadow-sm" : "shadow-[0_10px_30px_rgb(0_0_0/0.22),0_1px_3px_rgb(0_0_0/0.18)]"
+          )}
+          onMouseEnter={() => {
+            setPaused(true);
+            setHoverRest(true);
+          }}
+          onMouseLeave={() => {
+            setPaused(false);
+            setHoverRest(false);
+          }}
+          onFocusCapture={() => setPaused(true)}
+          onBlurCapture={() => setPaused(false)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && dismissible) dismiss();
+          }}
+          contentKey={activity.kind === "rest" ? `rest-${hoverRest}` : (transientKey ?? activity.kind)}
+        >
+          {activity.kind === "rest" && <Rest connected={activity.connected} expanded={hoverRest} />}
+
+          {activity.kind === "session" && (
+            <Row icon={<LogIn className="size-4 text-island-muted" />}>
+              <span>Session expired</span>
+              <IslandAction onClick={() => navigate("/signin?expired=1")}>Sign in</IslandAction>
+            </Row>
+          )}
+
+          {activity.kind === "offline" && (
+            <Row icon={<CloudOff className="size-4 text-island-muted" />}>
+              <span>
+                Offline
+                {activity.queued > 0 && (
+                  <span className="text-island-muted"> · {activity.queued} queued</span>
+                )}
+              </span>
+              <IslandAction onClick={() => relay.retryNow()}>Retry</IslandAction>
+            </Row>
+          )}
+
+          {activity.kind === "reconnecting" && (
+            <Row icon={<Spinner className="size-4 text-island-muted" />}>
+              <span>
+                Reconnecting
+                {activity.queued > 0 && (
+                  <span className="text-island-muted"> · {activity.queued} queued</span>
+                )}
+              </span>
+              <IslandAction onClick={() => relay.retryNow()}>Retry now</IslandAction>
+            </Row>
+          )}
+
+          {activity.kind === "failed" && (
+            <Row icon={<AlertCircle className="size-4 text-[#D08A70]" />}>
+              <span>{activity.count === 1 ? "1 message didn't send" : `${activity.count} messages didn't send`}</span>
+              <IslandAction onClick={retryAllFailed}>
+                <RefreshCw className="size-3.5" />
+                Retry
+              </IslandAction>
+            </Row>
+          )}
+
+          {activity.kind === "incoming" && (
+            <IncomingCard
+              activity={activity.activity}
+              onOpen={() => {
+                clearIncoming();
+                navigate(`/c/${activity.activity.conversationId}`);
+              }}
+              onDismiss={clearIncoming}
+            />
+          )}
+
+          {activity.kind === "flash" && (
+            <Row
+              icon={
+                <span
+                  className={cn(
+                    "size-2 rounded-full",
+                    activity.flash.kind === "restored" ? "bg-[#AEA989]" : "bg-[#C79A62]"
+                  )}
+                />
+              }
+            >
+              <span>
+                {activity.flash.kind === "restored" ? (
+                  <>
+                    Back online
+                    {activity.flash.sent > 0 && (
+                      <span className="text-island-muted"> · sent {activity.flash.sent}</span>
+                    )}
+                  </>
+                ) : (
+                  "Slow down a moment"
+                )}
+              </span>
+            </Row>
+          )}
+        </Morph>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Pieces
+// ---------------------------------------------------------------------------
+
+/** Animates its own size to fit the current content; content cross-fades. */
+function Morph({
+  children,
+  className,
+  contentKey,
+  ...handlers
+}: {
+  children: ReactNode;
+  className?: string;
+  contentKey: string;
+} & Pick<
+  React.HTMLAttributes<HTMLDivElement>,
+  "onMouseEnter" | "onMouseLeave" | "onFocusCapture" | "onBlurCapture" | "onKeyDown"
+>) {
+  const innerRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const inner = innerRef.current;
+    if (!inner) return;
+    const measure = () => setSize({ width: inner.offsetWidth, height: inner.offsetHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(inner);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      className={cn(
+        "overflow-hidden transition-[width,height,box-shadow,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none",
+        className
+      )}
+      style={size ? { width: size.width, height: size.height } : undefined}
+      {...handlers}
+    >
+      <div ref={innerRef} className="w-max">
+        <div
+          key={contentKey}
+          className="animate-in fade-in duration-200 delay-75 fill-mode-backwards motion-reduce:delay-0"
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Rest({ connected, expanded }: { connected: boolean; expanded: boolean }) {
+  return (
+    <div className="flex h-7 items-center gap-2 px-3 text-xs" aria-hidden={!expanded}>
+      <span
+        className={cn(
+          "size-1.5 rounded-full transition-colors",
+          connected ? "bg-[#AEA989]" : "bg-[#6C6A66]"
+        )}
+      />
+      {expanded ? (
+        <span className="text-island-muted">{connected ? "Connected" : "Connecting…"}</span>
+      ) : (
+        <span className="h-1 w-6 rounded-full bg-island-foreground/15" />
+      )}
+    </div>
+  );
+}
+
+function Row({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex h-10 items-center gap-2.5 pr-1.5 pl-4 text-sm">
+      {icon}
+      <div className="flex items-center gap-3 whitespace-nowrap">{children}</div>
+    </div>
+  );
+}
+
+function IslandAction({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="flex h-7 items-center gap-1.5 rounded-full bg-island-foreground/12 px-3 text-xs font-medium outline-none transition-colors hover:bg-island-foreground/20 focus-visible:ring-2 focus-visible:ring-island-muted"
+    >
+      {children}
+    </button>
+  );
+}
+
+function IncomingCard({
+  activity,
+  onOpen,
+  onDismiss,
+}: {
+  activity: IncomingActivity;
+  onOpen: () => void;
+  onDismiss: () => void;
+}) {
+  const more = activity.count - 1;
+
+  return (
+    <div className="flex w-[min(24rem,calc(100vw-2rem))] items-center gap-1 p-1.5">
+      <button
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-full py-0.5 pr-2 pl-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-island-muted"
+        aria-label={`Open conversation with ${activity.senderName}`}
+      >
+        <UserAvatar
+          user={{ id: activity.senderId, displayName: activity.senderName, avatarUrl: activity.senderAvatarUrl }}
+          size="md"
+        />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-2 text-sm">
+            <span className="truncate font-medium">{activity.senderName}</span>
+            {more > 0 && <span className="shrink-0 text-xs text-island-muted">+{more} more</span>}
+          </span>
+          <span className="block truncate text-[13px] text-island-muted">{activity.preview}</span>
+        </span>
+      </button>
+      <button
+        onClick={onDismiss}
+        className="grid size-8 shrink-0 place-items-center rounded-full text-island-muted outline-none hover:bg-island-foreground/12 hover:text-island-foreground focus-visible:ring-2 focus-visible:ring-island-muted"
+        aria-label="Dismiss"
+      >
+        <X className="size-4" />
+      </button>
+    </div>
+  );
+}
