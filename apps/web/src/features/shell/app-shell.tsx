@@ -40,53 +40,56 @@ export function AppShell() {
   const roomOpen = Boolean(conversationId || channelId);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-chrome">
-      <Rail
-        activeServerId={serverId}
-        onSearch={() => setCommandOpen(true)}
-        onAddServer={() => setAddServerOpen(true)}
-        onEditProfile={() => setProfileOpen(true)}
-        className={cn(roomOpen && "hidden md:flex")}
-      />
+    // The app floats as a rounded black frame on the backdrop (full-bleed on mobile).
+    <div className="h-dvh bg-backdrop md:p-3">
+      <div className="flex h-full overflow-hidden bg-chrome md:rounded-[34px] md:shadow-[0_24px_60px_-12px_rgb(0_0_0/0.35)]">
+        <Rail
+          activeServerId={serverId}
+          onSearch={() => setCommandOpen(true)}
+          onAddServer={() => setAddServerOpen(true)}
+          onEditProfile={() => setProfileOpen(true)}
+          className={cn(roomOpen && "hidden md:flex")}
+        />
 
-      {/* The panel */}
-      <div
-        className={cn(
-          "flex min-w-0 flex-1 overflow-hidden bg-background",
-          roomOpen ? "md:my-2 md:mr-2 md:rounded-[28px]" : "my-2 mr-2 rounded-[28px]"
-        )}
-      >
+        {/* The panel */}
         <div
           className={cn(
-            "w-full shrink-0 border-r border-sidebar-border md:w-72 lg:w-80",
-            roomOpen && "hidden md:block"
+            "flex min-w-0 flex-1 overflow-hidden bg-background",
+            roomOpen ? "md:my-1.5 md:mr-1.5 md:rounded-[28px]" : "my-1.5 mr-1.5 rounded-[28px]"
           )}
         >
-          <ListColumn
-            activeConversationId={conversationId}
-            activeServerId={serverId}
-            activeChannelId={channelId}
-            onSearch={() => setCommandOpen(true)}
-          />
+          <div
+            className={cn(
+              "w-full shrink-0 border-r border-sidebar-border md:w-72 lg:w-80",
+              roomOpen && "hidden md:block"
+            )}
+          >
+            <ListColumn
+              activeConversationId={conversationId}
+              activeServerId={serverId}
+              activeChannelId={channelId}
+              onSearch={() => setCommandOpen(true)}
+            />
+          </div>
+
+          <main className={cn("relative flex min-w-0 flex-1 flex-col", !roomOpen && "hidden md:flex")}>
+            {conversationId ? (
+              <ThreadView key={conversationId} conversationId={conversationId} />
+            ) : serverId && channelId ? (
+              <ChannelView key={channelId} serverId={serverId} channelId={channelId} />
+            ) : serverId ? (
+              <ServerIndex serverId={serverId} />
+            ) : (
+              <Home onSearch={() => setCommandOpen(true)} />
+            )}
+          </main>
         </div>
 
-        <main className={cn("relative flex min-w-0 flex-1 flex-col", !roomOpen && "hidden md:flex")}>
-          {conversationId ? (
-            <ThreadView key={conversationId} conversationId={conversationId} />
-          ) : serverId && channelId ? (
-            <ChannelView key={channelId} serverId={serverId} channelId={channelId} />
-          ) : serverId ? (
-            <ServerIndex serverId={serverId} />
-          ) : (
-            <Home onSearch={() => setCommandOpen(true)} />
-          )}
-        </main>
+        <Island />
+        <CommandBar open={commandOpen} onOpenChange={setCommandOpen} />
+        <ProfileSheet open={profileOpen} onOpenChange={setProfileOpen} />
+        <AddServerDialog open={addServerOpen} onOpenChange={setAddServerOpen} />
       </div>
-
-      <Island />
-      <CommandBar open={commandOpen} onOpenChange={setCommandOpen} />
-      <ProfileSheet open={profileOpen} onOpenChange={setProfileOpen} />
-      <AddServerDialog open={addServerOpen} onOpenChange={setAddServerOpen} />
     </div>
   );
 }

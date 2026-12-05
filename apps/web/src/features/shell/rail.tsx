@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { MessageCircle, Plus, Search } from "lucide-react";
 
-import { BrandMark } from "@/components/brand";
+import { BrandGlyph } from "@/components/brand";
 import { initials } from "@/components/user-avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -34,36 +34,40 @@ export function Rail({
     <nav
       aria-label="Navigation"
       className={cn(
-        "flex w-[68px] shrink-0 flex-col items-center bg-rail pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] text-rail-foreground",
+        "flex w-16 shrink-0 flex-col items-center bg-rail pt-[max(1rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] text-rail-foreground",
         className
       )}
     >
-      <Link to="/" aria-label="RelayX home" className="mb-4 rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-white/50">
-        <BrandMark inverted className="size-8" />
+      <Link
+        to="/"
+        aria-label="RelayX home"
+        className="mb-5 grid size-10 place-items-center rounded-full text-white outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+      >
+        <BrandGlyph className="size-[26px]" />
       </Link>
 
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto [scrollbar-width:none]">
+      <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto [scrollbar-width:none]">
         <RailButton to="/" label="Messages" active={!activeServerId} unread={messagesUnread}>
-          <MessageCircle className="size-[22px]" />
+          <MessageCircle className="size-5" />
         </RailButton>
 
-        <span className="my-2 h-px w-6 shrink-0 bg-white/10" aria-hidden="true" />
+        <span className="my-1.5 h-px w-5 shrink-0 bg-white/10" aria-hidden="true" />
 
         {servers.isPending &&
-          Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="size-10 shrink-0 rounded-full bg-white/10" />)}
+          Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="size-9 shrink-0 rounded-full bg-white/10" />)}
 
         {servers.data?.map((server) => (
           <ServerButton key={server.id} server={server} active={server.id === activeServerId} />
         ))}
 
         <RailButton label="Add a Server" onClick={onAddServer}>
-          <Plus className="size-[22px]" />
+          <Plus className="size-5" />
         </RailButton>
       </div>
 
       <div className="mt-2 flex flex-col items-center gap-1.5">
         <RailButton label="Search" onClick={onSearch}>
-          <Search className="size-[21px]" />
+          <Search className="size-5" />
         </RailButton>
         <YouMenu compact onEditProfile={onEditProfile} />
       </div>
@@ -80,12 +84,12 @@ function ServerButton({ server, active }: { server: ServerSummary; active: boole
   return (
     <RailButton to={`/s/${server.id}`} label={server.name} active={active} unread={unread}>
       {server.iconUrl ? (
-        <img src={server.iconUrl} alt="" className="size-8 rounded-full object-cover" />
+        <img src={server.iconUrl} alt="" className="size-7 rounded-full object-cover" />
       ) : (
         <span
           aria-hidden="true"
           className={cn(
-            "grid size-8 place-items-center rounded-full text-[11px] font-semibold tracking-wide transition-colors",
+            "grid size-7 place-items-center rounded-full text-[10px] font-semibold tracking-wide transition-colors",
             active ? "bg-white text-black" : "bg-white/12 text-white/85"
           )}
         >
@@ -119,9 +123,9 @@ function RailButton({
   children: ReactNode;
 }) {
   const className = cn(
-    "relative grid size-11 shrink-0 place-items-center rounded-full outline-none transition-colors",
+    "relative grid size-10 shrink-0 place-items-center rounded-full outline-none transition-colors",
     "focus-visible:ring-2 focus-visible:ring-white/50",
-    active ? "bg-white/12 text-rail-active" : "hover:bg-white/8 hover:text-rail-active"
+    active ? "bg-white/[0.14] text-rail-active" : "hover:bg-white/[0.08] hover:text-rail-active"
   );
 
   const content = (
@@ -130,7 +134,7 @@ function RailButton({
       {unread && (
         <span
           aria-hidden="true"
-          className="absolute top-1.5 right-1.5 size-2 rounded-full bg-white ring-2 ring-rail"
+          className="absolute top-1 right-1 size-2 rounded-full bg-white ring-2 ring-rail"
         />
       )}
     </>

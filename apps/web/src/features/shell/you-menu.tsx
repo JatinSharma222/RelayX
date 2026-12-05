@@ -57,9 +57,9 @@ export function YouMenu({
       {compact ? (
         <DropdownMenuTrigger
           aria-label={`Account: ${me.displayName}, ${PRESENCE_LABEL[shownStatus]}`}
-          className="grid size-11 place-items-center rounded-full outline-none transition-colors hover:bg-white/8 focus-visible:ring-2 focus-visible:ring-white/50 data-[state=open]:bg-white/12"
+          className="grid size-10 place-items-center rounded-full outline-none transition-colors hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-white/50 data-[state=open]:bg-white/[0.14]"
         >
-          <UserAvatar user={me} size="md" presence={shownStatus} presenceRingClassName="ring-rail" />
+          <UserAvatar user={me} size="sm" presence={shownStatus} presenceRingClassName="ring-rail" />
         </DropdownMenuTrigger>
       ) : (
         <DropdownMenuTrigger className="flex w-full min-w-0 items-center gap-2.5 rounded-xl p-1.5 text-left outline-none transition-colors hover:bg-black/[0.04] focus-visible:ring-2 focus-visible:ring-ring/40 data-[state=open]:bg-sidebar-accent dark:hover:bg-white/[0.05]">

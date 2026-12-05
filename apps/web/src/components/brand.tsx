@@ -21,3 +21,15 @@ export function Wordmark({ className }: { className?: string }) {
     </span>
   );
 }
+
+/** The bare message glyph, in the current text colour (used on the dark rail). */
+export function BrandGlyph({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={cn("size-6", className)}>
+      <path
+        d="M4 7.2A4.2 4.2 0 0 1 8.2 3h7.6A4.2 4.2 0 0 1 20 7.2v5.6a4.2 4.2 0 0 1-4.2 4.2h-5.1l-4.9 3.8c-.7.5-1.8 0-1.8-.9V16.3A4.2 4.2 0 0 1 4 12.8V7.2Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
