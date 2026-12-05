@@ -4,6 +4,15 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Hash, Link2, Sparkles } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,8 +26,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FormField } from "@/features/auth/form-field";
 import { api, ApiError, type ServerDetail } from "@/lib/api";
-import { serverKey, serversKey } from "@/lib/queries";
-import { joinRoom } from "@/realtime/sync";
+import { membersKey, messagesKey, serverKey, serversKey } from "@/lib/queries";
+import { joinRoom, leaveRoom } from "@/realtime/sync";
 
 function errorMessage(error: unknown): string | null {
   if (!error) return null;
@@ -319,5 +328,143 @@ export function InviteDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Delete confirmations
+// ---------------------------------------------------------------------------
+
+function ConfirmDeleteDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmLabel,
+  pending,
+  error,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  pending: boolean;
+  error: unknown;
+  onConfirm: () => void;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent className="sm:max-w-sm">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {Boolean(error) && <p className="text-sm text-destructive">{errorMessage(error)}</p>}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+          <Button variant="destructive" onClick={onConfirm} disabled={pending}>
+            {pending && <Spinner />}
+            {confirmLabel}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+export function DeleteServerDialog({
+  server,
+  open,
+  onOpenChange,
+}: {
+  server: ServerDetail;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const remove = useMutation({
+    mutationFn: () => api.deleteServer(server.id),
+    onSuccess: async () => {
+      server.channels.forEach((c) => {
+        leaveRoom({ type: "CHANNEL", id: c.id });
+        queryClient.removeQueries({ queryKey: messagesKey({ type: "CHANNEL", id: c.id }) });
+      });
+      onOpenChange(false);
+      navigate("/", { replace: true });
+      queryClient.removeQueries({ queryKey: serverKey(server.id) });
+      queryClient.removeQueries({ queryKey: membersKey(server.id) });
+      await queryClient.invalidateQueries({ queryKey: serversKey });
+    },
+  });
+
+  useEffect(() => {
+    if (!open) remove.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  return (
+    <ConfirmDeleteDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Delete “${server.name}”?`}
+      description="All of its channels and messages will be permanently deleted for everyone. This can't be undone."
+      confirmLabel="Delete Server"
+      pending={remove.isPending}
+      error={remove.error}
+      onConfirm={() => remove.mutate()}
+    />
+  );
+}
+
+export function DeleteChannelDialog({
+  serverId,
+  channel,
+  active,
+  open,
+  onOpenChange,
+}: {
+  serverId: string;
+  channel: { id: string; name: string };
+  /** Whether this channel is the one currently open. */
+  active: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const remove = useMutation({
+    mutationFn: () => api.deleteChannel(serverId, channel.id),
+    onSuccess: () => {
+      leaveRoom({ type: "CHANNEL", id: channel.id });
+      onOpenChange(false);
+      if (active) navigate(`/s/${serverId}`, { replace: true });
+      queryClient.setQueryData<ServerDetail>(serverKey(serverId), (server) =>
+        server ? { ...server, channels: server.channels.filter((c) => c.id !== channel.id) } : server
+      );
+      queryClient.removeQueries({ queryKey: messagesKey({ type: "CHANNEL", id: channel.id }) });
+    },
+  });
+
+  useEffect(() => {
+    if (!open) remove.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  return (
+    <ConfirmDeleteDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Delete #${channel.name}?`}
+      description="All messages in this channel will be permanently deleted for everyone. This can't be undone."
+      confirmLabel="Delete Channel"
+      pending={remove.isPending}
+      error={remove.error}
+      onConfirm={() => remove.mutate()}
+    />
   );
 }

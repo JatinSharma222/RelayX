@@ -196,6 +196,15 @@ export const api = {
   leaveServer: (serverId: string) =>
     request<unknown>(`/api/servers/${encodeURIComponent(serverId)}/leave`, { method: "POST" }),
 
+  deleteServer: (serverId: string) =>
+    request<unknown>(`/api/servers/${encodeURIComponent(serverId)}`, { method: "DELETE" }),
+
+  deleteChannel: (serverId: string, channelId: string) =>
+    request<unknown>(
+      `/api/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`,
+      { method: "DELETE" }
+    ),
+
   members: (serverId: string) =>
     request<{ data: ServerMember[] }>(`/api/servers/${encodeURIComponent(serverId)}/members`).then(
       (r) => r.data

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Hash, LogOut, MoreHorizontal, Plus, Search, SquarePen, UserPlus } from "lucide-react";
+import { Hash, LogOut, MoreHorizontal, Plus, Search, SquarePen, Trash2, UserPlus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +15,12 @@ import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ConversationList } from "@/features/conversations/conversation-list";
-import { CreateChannelDialog, InviteDialog } from "@/features/servers/server-dialogs";
+import {
+  CreateChannelDialog,
+  DeleteChannelDialog,
+  DeleteServerDialog,
+  InviteDialog,
+} from "@/features/servers/server-dialogs";
 import { api, type ServerDetail } from "@/lib/api";
 import { roomKey, serverKey, serversKey, useServer } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -155,6 +160,7 @@ function ServerColumnContent({ server, activeChannelId }: { server: ServerDetail
   const queryClient = useQueryClient();
   const [inviteOpen, setInviteOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const canManage = server.role === "OWNER" || server.role === "ADMIN";
 
   const leave = useMutation({
@@ -200,7 +206,10 @@ function ServerColumnContent({ server, activeChannelId }: { server: ServerDetail
               {server.role === "OWNER" ? (
                 <>
                   <DropdownMenuSeparator />
-                  <p className="px-2 py-1.5 text-xs text-muted-foreground">You own this server.</p>
+                  <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
+                    <Trash2 />
+                    Delete Server…
+                  </DropdownMenuItem>
                 </>
               ) : (
                 <>
@@ -254,6 +263,7 @@ function ServerColumnContent({ server, activeChannelId }: { server: ServerDetail
                 channelId={channel.id}
                 name={channel.name}
                 active={channel.id === activeChannelId}
+                canManage={canManage}
               />
             </li>
           ))}
@@ -262,6 +272,7 @@ function ServerColumnContent({ server, activeChannelId }: { server: ServerDetail
 
       <InviteDialog server={server} open={inviteOpen} onOpenChange={setInviteOpen} />
       <CreateChannelDialog serverId={server.id} open={createOpen} onOpenChange={setCreateOpen} />
+      <DeleteServerDialog server={server} open={deleteOpen} onOpenChange={setDeleteOpen} />
     </>
   );
 }
@@ -271,42 +282,79 @@ function ChannelRow({
   channelId,
   name,
   active,
+  canManage,
 }: {
   serverId: string;
   channelId: string;
   name: string;
   active: boolean;
+  canManage: boolean;
 }) {
   const key = roomKey({ type: "CHANNEL", id: channelId });
   const unread = useUnread(key);
   const typing = useTypists(key).length > 0;
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   return (
-    <Link
-      to={`/s/${serverId}/${channelId}`}
-      aria-current={active ? "page" : undefined}
+    <div
       className={cn(
-        "flex h-10 items-center gap-2.5 rounded-xl px-3 text-[15px] outline-none transition-colors",
-        "focus-visible:ring-2 focus-visible:ring-ring/30",
-        active
-          ? "bg-sidebar-accent font-medium text-foreground"
-          : unread
-            ? "font-semibold text-foreground hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
-            : "text-muted-foreground hover:bg-black/[0.04] hover:text-foreground dark:hover:bg-white/[0.05]"
+        "group/channel relative flex h-10 items-center rounded-xl transition-colors",
+        active ? "bg-sidebar-accent" : "hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
       )}
     >
-      <Hash className="size-4 shrink-0 opacity-70" />
-      <span className="truncate">{name}</span>
-      {typing && !active ? (
-        <span className="ml-auto text-xs font-normal text-subtle-foreground italic">typing…</span>
-      ) : (
-        unread > 0 && (
-          <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground tabular-nums">
-            {unread > 99 ? "99+" : unread}
-            <span className="sr-only"> unread</span>
-          </span>
-        )
+      <Link
+        to={`/s/${serverId}/${channelId}`}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 text-[15px] outline-none",
+          "focus-visible:ring-2 focus-visible:ring-ring/30",
+          canManage && "group-hover/channel:pr-10 group-focus-within/channel:pr-10",
+          active
+            ? "font-medium text-foreground"
+            : unread
+              ? "font-semibold text-foreground"
+              : "text-muted-foreground hover:text-foreground"
+        )}
+      >
+        <Hash className="size-4 shrink-0 opacity-70" />
+        <span className="truncate">{name}</span>
+        {typing && !active ? (
+          <span className="ml-auto text-xs font-normal text-subtle-foreground italic">typing…</span>
+        ) : (
+          unread > 0 && (
+            <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground tabular-nums">
+              {unread > 99 ? "99+" : unread}
+              <span className="sr-only"> unread</span>
+            </span>
+          )
+        )}
+      </Link>
+
+      {canManage && (
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={`#${name} options`}
+              className="absolute right-1.5 grid size-7 place-items-center rounded-full text-subtle-foreground opacity-0 outline-none transition-opacity group-hover/channel:opacity-100 hover:bg-black/[0.06] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30 data-[state=open]:opacity-100 dark:hover:bg-white/[0.08]"
+            >
+              <MoreHorizontal className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
+                <Trash2 />
+                Delete Channel…
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DeleteChannelDialog
+            serverId={serverId}
+            channel={{ id: channelId, name }}
+            active={active}
+            open={deleteOpen}
+            onOpenChange={setDeleteOpen}
+          />
+        </>
       )}
-    </Link>
+    </div>
   );
 }
