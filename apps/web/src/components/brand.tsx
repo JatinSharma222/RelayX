@@ -1,29 +1,22 @@
-import { useId } from "react";
-
 import { cn } from "@/lib/utils";
 
-/** RelayX mark: the Island at rest, on the coral → orchid jewel. */
+/** RelayX app icon: a message glyph on a rounded square. */
 export function BrandMark({ className }: { className?: string }) {
-  const gradientId = useId();
-
   return (
     <svg viewBox="0 0 32 32" aria-hidden="true" className={cn("size-8", className)}>
-      <defs>
-        <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="var(--brand-from)" />
-          <stop offset="1" stopColor="var(--brand-to)" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="10" fill={`url(#${gradientId})`} />
-      <rect x="8" y="13" width="16" height="6" rx="3" fill="#14101F" />
+      <rect width="32" height="32" rx="7.5" className="fill-primary" />
+      <path
+        d="M9 11.5a3.5 3.5 0 0 1 3.5-3.5h7A3.5 3.5 0 0 1 23 11.5v5a3.5 3.5 0 0 1-3.5 3.5H15l-4.2 3.4c-.5.4-1.3 0-1.3-.6V20.4A3.5 3.5 0 0 1 9 17V11.5Z"
+        fill="#fff"
+      />
     </svg>
   );
 }
 
 export function Wordmark({ className }: { className?: string }) {
   return (
-    <span className={cn("flex items-center gap-2.5", className)}>
-      <BrandMark />
+    <span className={cn("flex items-center gap-2", className)}>
+      <BrandMark className="size-7" />
       <span className="text-[17px] font-semibold tracking-tight">RelayX</span>
     </span>
   );

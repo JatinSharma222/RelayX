@@ -60,12 +60,12 @@ export function SignUpPage() {
 
   return (
     <AuthLayout
-      title="Create your account"
-      subtitle="A quiet place for real-time conversations."
+      title="Create Your Account"
+      subtitle="One account for messages and servers."
       footer={
         <>
           Already have an account?{" "}
-          <Link to="/signin" className="font-medium text-brand-text underline-offset-4 hover:underline">
+          <Link to="/signin" className="text-link hover:underline">
             Sign in
           </Link>
         </>
@@ -121,7 +121,7 @@ export function SignUpPage() {
           hint="At least 8 characters."
         />
 
-        <Button type="submit" size="lg" className="mt-1 h-11 bg-brand text-brand-foreground hover:opacity-90" disabled={signup.isPending}>
+        <Button type="submit" size="lg" className="mt-1 h-9 w-full" disabled={signup.isPending}>
           {signup.isPending && <Spinner />}
           {signup.isPending ? "Creating account…" : "Create account"}
         </Button>

@@ -124,8 +124,8 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
         <RoomHeader
           backTo={`/s/${serverId}`}
           leading={
-            <span className="grid size-9 place-items-center rounded-xl bg-muted">
-              <Hash className="size-[18px] text-brand-text" />
+            <span className="grid size-8 place-items-center rounded-lg bg-muted">
+              <Hash className="size-4 text-muted-foreground" />
             </span>
           }
           title={channel.name}
@@ -157,10 +157,10 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
           typingLabel={typingLabel}
           intro={(isEmpty) => (
             <div>
-              <span className="grid size-16 place-items-center rounded-2xl bg-brand text-brand-foreground">
-                <Hash className="size-8" strokeWidth={2.25} />
+              <span className="grid size-14 place-items-center rounded-2xl bg-muted text-muted-foreground">
+                <Hash className="size-7" />
               </span>
-              <p className="mt-4 text-3xl font-semibold tracking-tight">Welcome to #{channel.name}</p>
+              <p className="mt-3 text-2xl font-semibold">Welcome to #{channel.name}</p>
               <p className="mt-1.5 text-muted-foreground">
                 {channel.topic ||
                   (isEmpty

@@ -129,7 +129,7 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" className="bg-brand text-brand-foreground hover:opacity-90" disabled={save.isPending}>
+            <Button type="submit" className="" disabled={save.isPending}>
               {save.isPending && <Spinner />}
               Save changes
             </Button>

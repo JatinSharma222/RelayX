@@ -78,8 +78,8 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
       <div className="mx-auto max-w-3xl">
         <div
           className={cn(
-            "flex items-end gap-2 rounded-[22px] border border-border bg-card p-1.5 pl-4 transition-[border-color,box-shadow]",
-            "focus-within:border-ring/60 focus-within:shadow-[0_0_0_4px_color-mix(in_srgb,var(--ring)_14%,transparent)]",
+            "flex items-end gap-2 rounded-[20px] border border-input bg-background py-1 pr-1 pl-3.5 transition-shadow",
+            "focus-within:ring-3 focus-within:ring-ring/25",
             tooLong && "border-destructive"
           )}
         >
@@ -93,21 +93,21 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
             placeholder={placeholder}
             aria-label={placeholder}
             aria-invalid={tooLong || undefined}
-            className="max-h-48 min-h-0 flex-1 resize-none border-0 bg-transparent px-0 py-2 text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
+            className="max-h-48 min-h-0 flex-1 resize-none border-0 bg-transparent px-0 py-1.5 text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
           <button
             type="submit"
             disabled={!canSend}
             aria-label="Send message"
             className={cn(
-              "grid size-9 shrink-0 place-items-center rounded-full transition-all outline-none",
+              "grid size-7 shrink-0 place-items-center rounded-full transition-colors outline-none",
               "focus-visible:ring-3 focus-visible:ring-ring/50",
               canSend
-                ? "bg-brand text-brand-foreground hover:brightness-110 active:scale-95"
-                : "bg-muted text-subtle-foreground"
+                ? "bg-primary text-primary-foreground"
+                : "bg-muted text-subtle-foreground/60"
             )}
           >
-            <ArrowUp className="size-[18px]" strokeWidth={2.25} />
+            <ArrowUp className="size-4" strokeWidth={2.5} />
           </button>
         </div>
 

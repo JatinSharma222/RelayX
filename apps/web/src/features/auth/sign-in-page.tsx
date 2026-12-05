@@ -52,13 +52,13 @@ export function SignInPage() {
 
   return (
     <AuthLayout
-      title="Welcome back"
-      subtitle="Sign in to pick up where you left off."
+      title="Sign in to RelayX"
+      subtitle="Use your username or email address."
       footer={
         <>
-          New to RelayX?{" "}
-          <Link to="/signup" className="font-medium text-brand-text underline-offset-4 hover:underline">
-            Create an account
+          Don't have an account?{" "}
+          <Link to="/signup" className="text-link hover:underline">
+            Create one now
           </Link>
         </>
       }
@@ -96,7 +96,7 @@ export function SignInPage() {
           error={fieldErrors.password && "Enter your password."}
         />
 
-        <Button type="submit" size="lg" className="mt-1 h-11 bg-brand text-brand-foreground hover:opacity-90" disabled={login.isPending}>
+        <Button type="submit" size="lg" className="mt-1 h-9 w-full" disabled={login.isPending}>
           {login.isPending && <Spinner />}
           {login.isPending ? "Signing in…" : "Sign in"}
         </Button>

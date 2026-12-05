@@ -268,7 +268,7 @@ export function MessageList({
         <Button
           size="sm"
           onClick={() => scrollToBottom(true)}
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-brand text-brand-foreground shadow-lg animate-in fade-in slide-in-from-bottom-1 hover:opacity-90"
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md animate-in fade-in"
         >
           <ArrowDown />
           New messages
@@ -280,12 +280,8 @@ export function MessageList({
 
 function DaySeparator({ label }: { label: string }) {
   return (
-    <div className="my-6 flex items-center gap-3" role="separator" aria-label={label}>
-      <span className="h-px flex-1 bg-border" />
-      <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-        {label}
-      </span>
-      <span className="h-px flex-1 bg-border" />
+    <div className="my-5 text-center text-[11px] font-medium text-subtle-foreground" role="separator" aria-label={label}>
+      {label}
     </div>
   );
 }
@@ -314,9 +310,9 @@ function MessageGroup({
 
   if (mine) {
     return (
-      <div className="mt-4 flex flex-col items-end">
-        <div className="mb-1 px-1">{stamp}</div>
-        <div className="flex max-w-[min(36rem,85%)] flex-col items-end gap-0.5">
+      <div className="mt-3 flex flex-col items-end">
+        <div className="mb-0.5 px-3">{stamp}</div>
+        <div className="flex max-w-[min(36rem,80%)] flex-col items-end gap-0.5">
           {messages.map((message, i) => (
             <MessageBubble key={message.key} message={message} mine position={position(i, messages.length)} />
           ))}
@@ -326,11 +322,12 @@ function MessageGroup({
   }
 
   return (
-    <div className="mt-4 flex gap-3">
-      <UserAvatar user={sender} size="md" className="mt-5" />
-      <div className="flex min-w-0 max-w-[min(36rem,85%)] flex-col items-start">
-        <div className="mb-1 flex items-baseline gap-2 px-1">
-          <span className="text-[13px] font-semibold">{sender.displayName}</span>
+    <div className="mt-3 flex items-end gap-2">
+      <UserAvatar user={sender} size="sm" className="mb-0.5" />
+      <div className="flex min-w-0 max-w-[min(36rem,80%)] flex-col items-start">
+        <div className="mb-0.5 flex items-baseline gap-1.5 px-3">
+          <span className="text-[11px] text-subtle-foreground">{sender.displayName}</span>
+          <span className="text-[11px] text-subtle-foreground" aria-hidden="true">·</span>
           {stamp}
         </div>
         <div className="flex flex-col items-start gap-0.5">
@@ -354,16 +351,16 @@ function position(index: number, count: number): Position {
 
 // Tighter corners where bubbles in a group meet.
 const MINE_CORNERS: Record<Position, string> = {
-  single: "rounded-[20px] rounded-br-md",
-  first: "rounded-[20px] rounded-br-md",
-  middle: "rounded-[20px] rounded-r-md",
-  last: "rounded-[20px] rounded-tr-md",
+  single: "rounded-[18px]",
+  first: "rounded-[18px] rounded-br-[6px]",
+  middle: "rounded-[18px] rounded-r-[6px]",
+  last: "rounded-[18px] rounded-tr-[6px]",
 };
 const THEIR_CORNERS: Record<Position, string> = {
-  single: "rounded-[20px] rounded-tl-md",
-  first: "rounded-[20px] rounded-tl-md",
-  middle: "rounded-[20px] rounded-l-md",
-  last: "rounded-[20px] rounded-bl-md",
+  single: "rounded-[18px]",
+  first: "rounded-[18px] rounded-bl-[6px]",
+  middle: "rounded-[18px] rounded-l-[6px]",
+  last: "rounded-[18px] rounded-tl-[6px]",
 };
 
 function MessageBubble({
@@ -382,10 +379,10 @@ function MessageBubble({
     <div className={cn("flex flex-col", mine && "items-end")}>
       <div
         className={cn(
-          "px-3.5 py-2 text-[15px] leading-[1.45] break-words whitespace-pre-wrap",
+          "px-3 py-[7px] text-[15px] leading-[1.35] break-words whitespace-pre-wrap",
           mine
             ? cn(MINE_CORNERS[position], "bg-own-message text-own-message-foreground")
-            : cn(THEIR_CORNERS[position], "bg-card text-card-foreground"),
+            : cn(THEIR_CORNERS[position], "bg-their-message text-foreground"),
           pending && "opacity-60",
           failed && "ring-1 ring-destructive/60"
         )}
@@ -430,12 +427,12 @@ function DeliveryStatus({ message }: { message: DisplayMessage }) {
 function TypingIndicator({ label }: { label: string }) {
   return (
     <div className="mt-4 flex items-center gap-2.5 pl-1 text-xs text-muted-foreground" aria-live="polite">
-      <span className="flex items-center gap-1 rounded-full bg-card px-2.5 py-2" aria-hidden="true">
+      <span className="flex items-center gap-1 rounded-full bg-their-message px-3 py-2.5" aria-hidden="true">
         {[0, 1, 2].map((i) => (
           <span
             key={i}
-            className="size-1.5 animate-bounce rounded-full bg-muted-foreground motion-reduce:animate-none"
-            style={{ animationDelay: `${i * 140}ms`, animationDuration: "1s" }}
+            className="size-1.5 animate-pulse rounded-full bg-muted-foreground motion-reduce:animate-none"
+            style={{ animationDelay: `${i * 200}ms`, animationDuration: "1.2s" }}
           />
         ))}
       </span>

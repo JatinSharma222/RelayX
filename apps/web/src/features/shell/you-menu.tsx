@@ -47,10 +47,10 @@ export function YouMenu({ onEditProfile }: { onEditProfile: () => void }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex w-full min-w-0 items-center gap-3 rounded-xl bg-sidebar-accent/60 p-2 text-left outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent">
-        <UserAvatar user={me} size="md" presence={shownStatus} presenceRingClassName="ring-sidebar-accent" />
+      <DropdownMenuTrigger className="flex w-full min-w-0 items-center gap-2.5 rounded-lg p-1.5 text-left outline-none transition-colors hover:bg-black/[0.04] focus-visible:ring-2 focus-visible:ring-ring/40 data-[state=open]:bg-sidebar-accent dark:hover:bg-white/[0.05]">
+        <UserAvatar user={me} size="md" presence={shownStatus} presenceRingClassName="ring-sidebar" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">{me.displayName}</span>
+          <span className="block truncate text-[13px] font-semibold">{me.displayName}</span>
           <span className="block truncate text-xs text-muted-foreground">
             {PRESENCE_LABEL[shownStatus]}
           </span>

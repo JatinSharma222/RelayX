@@ -1,6 +1,7 @@
-import { initials, toneFor } from "@/components/user-avatar";
+import { initials, MONOGRAM } from "@/components/user-avatar";
 import { cn } from "@/lib/utils";
 
+/** Rounded-square monogram for a server (rounded squares = groups, circles = people). */
 export function ServerIcon({
   server,
   className,
@@ -9,15 +10,17 @@ export function ServerIcon({
   className?: string;
 }) {
   if (server.iconUrl) {
-    return <img src={server.iconUrl} alt="" className={cn("size-full object-cover", className)} />;
+    return (
+      <img src={server.iconUrl} alt="" className={cn("size-6 shrink-0 rounded-md object-cover", className)} />
+    );
   }
 
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "grid size-full place-items-center bg-linear-to-br text-sm font-semibold tracking-wide text-white",
-        toneFor(server.id),
+        "grid size-6 shrink-0 place-items-center rounded-md text-[10px] font-semibold",
+        MONOGRAM,
         className
       )}
     >

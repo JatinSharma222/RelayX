@@ -6,14 +6,13 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * RelayX "Midnight Jewel" — dark-first, matte.
- * Deep ink-violet surfaces, a coral → orchid accent, mint for presence.
- * Matte finish: flat fills, no glossy highlights, a faint grain on the chrome.
- * Text pairs checked against WCAG AA (≥4.5:1) on their intended surfaces.
+ * RelayX theme — designed the way a first-party Apple app would be:
+ * neutral system grays, one blue accent, hairline separators, no decoration.
+ * Follows the system appearance by default.
  *
- * Font: Apple's system font (SF Pro) where available; Inter elsewhere.
- * SF Pro can't be self-hosted on the web under its licence, so we reference it
- * via the system stack rather than shipping it.
+ * Accent blues are a touch deeper than Apple's #007AFF / #0A84FF so white text
+ * on them meets WCAG AA (≥4.5:1). Font is the system stack (SF Pro on Apple
+ * devices); SF Pro can't be self-hosted, so Inter is the fallback elsewhere.
  */
 
 @theme inline {
@@ -53,14 +52,11 @@
   --color-sidebar-ring: var(--sidebar-ring);
 
   /* RelayX-specific */
-  --color-chrome: var(--chrome);
+  --color-link: var(--link);
   --color-subtle-foreground: var(--subtle-foreground);
   --color-own-message: var(--own-message);
   --color-own-message-foreground: var(--own-message-foreground);
-  --color-brand-from: var(--brand-from);
-  --color-brand-to: var(--brand-to);
-  --color-brand-text: var(--brand-text);
-  --color-brand-foreground: var(--brand-foreground);
+  --color-their-message: var(--their-message);
   --color-status-online: var(--status-online);
   --color-status-idle: var(--status-idle);
   --color-status-dnd: var(--status-dnd);
@@ -78,147 +74,110 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* ---- Light (secondary appearance) ---- */
+/* ---- Light ---- */
 :root {
-  --radius: 0.625rem;
+  --radius: 0.5rem;
 
-  --chrome: #ECE9F6;              /* rail + gutters */
-  --sidebar: #F4F1FB;
-  --background: #FFFFFF;          /* main panel */
-  --foreground: #17142B;
+  --background: #FFFFFF;
+  --foreground: #1D1D1F;
   --card: #FFFFFF;
-  --card-foreground: #17142B;
+  --card-foreground: #1D1D1F;
   --popover: #FFFFFF;
-  --popover-foreground: #17142B;
+  --popover-foreground: #1D1D1F;
 
-  --brand-from: #CC3D55;          /* coral (deepened for AA with white) */
-  --brand-to: #A23FA0;            /* orchid */
-  --brand-text: #B8316A;          /* accent used as text/links */
-  --brand-foreground: #FFFFFF;    /* text on the brand gradient */
-  --primary: #B8316A;
+  --primary: #0071E3;             /* filled buttons, own bubbles, selection */
   --primary-foreground: #FFFFFF;
+  --link: #0066CC;                /* blue used as text */
 
-  --secondary: #F1EEF9;
-  --secondary-foreground: #17142B;
-  --muted: #F1EEF9;
-  --muted-foreground: #5E5878;
-  --subtle-foreground: #6F698C;
-  --accent: #EAE6F5;
-  --accent-foreground: #17142B;
-  --destructive: #C8372D;
-  --border: rgb(23 20 43 / 0.09);
-  --input: rgb(23 20 43 / 0.14);
-  --ring: #B8316A;
+  --secondary: #F2F2F7;
+  --secondary-foreground: #1D1D1F;
+  --muted: #F2F2F7;
+  --muted-foreground: #6E6E73;
+  --subtle-foreground: #6E6E73;
+  --accent: #EBEBF0;
+  --accent-foreground: #1D1D1F;
+  --destructive: #D70015;
+  --border: rgb(0 0 0 / 0.1);
+  --input: rgb(0 0 0 / 0.12);
+  --ring: #0071E3;
 
-  --chart-1: #CC3D55;
-  --chart-2: #A23FA0;
-  --chart-3: #12A36B;
-  --chart-4: #D9881C;
-  --chart-5: #5B5BD6;
+  --chart-1: #0071E3;
+  --chart-2: #34C759;
+  --chart-3: #FF9F0A;
+  --chart-4: #AF52DE;
+  --chart-5: #FF3B30;
 
-  --sidebar-foreground: #17142B;
-  --sidebar-primary: #B8316A;
+  --sidebar: #F5F5F7;
+  --sidebar-foreground: #1D1D1F;
+  --sidebar-primary: #0071E3;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #E8E3F5;
-  --sidebar-accent-foreground: #17142B;
-  --sidebar-border: rgb(23 20 43 / 0.07);
-  --sidebar-ring: #B8316A;
+  --sidebar-accent: #E3E3E8;      /* selected row */
+  --sidebar-accent-foreground: #1D1D1F;
+  --sidebar-border: rgb(0 0 0 / 0.1);
+  --sidebar-ring: #0071E3;
 
-  --own-message: #F1E7F8;
-  --own-message-foreground: #17142B;
-  --status-online: #12A36B;
-  --status-idle: #D9881C;
-  --status-dnd: #E5484D;
-  --status-offline: #9590AE;
-  --island: #110F1E;
-  --island-foreground: #F1EEFF;
-  --island-muted: #A7A1C7;
-
-  --grain-opacity: 0.025;
+  --own-message: #0071E3;
+  --own-message-foreground: #FFFFFF;
+  --their-message: #E9E9EB;
+  --status-online: #34C759;
+  --status-idle: #FF9F0A;
+  --status-dnd: #FF3B30;
+  --status-offline: #AEAEB2;
+  --island: #000000;
+  --island-foreground: #FFFFFF;
+  --island-muted: #98989D;
 }
 
-/* ---- Dark (default) ---- */
+/* ---- Dark ---- */
 .dark {
-  --chrome: #0B0A14;
-  --sidebar: #110F1E;
-  --background: #16142A;
-  --foreground: #F1EEFF;
-  --card: #1E1B33;
-  --card-foreground: #F1EEFF;
-  --popover: #1E1B33;
-  --popover-foreground: #F1EEFF;
+  --background: #1C1C1E;
+  --foreground: #F5F5F7;
+  --card: #2C2C2E;
+  --card-foreground: #F5F5F7;
+  --popover: #2C2C2E;
+  --popover-foreground: #F5F5F7;
 
-  --brand-from: #FF7B7B;          /* coral */
-  --brand-to: #D062C9;            /* orchid */
-  --brand-text: #F08AC0;
-  --brand-foreground: #14101F;    /* dark ink: the dark-mode gradient is light */
-  --primary: #F08AC0;
-  --primary-foreground: #14101F;
+  --primary: #0A6FE0;
+  --primary-foreground: #FFFFFF;
+  --link: #409CFF;
 
-  --secondary: #221F3A;
-  --secondary-foreground: #F1EEFF;
-  --muted: #221F3A;
-  --muted-foreground: #A7A1C7;
-  --subtle-foreground: #8A84AD;
-  --accent: #262242;
-  --accent-foreground: #F1EEFF;
-  --destructive: #FF7A7A;
-  --border: rgb(241 238 255 / 0.07);
-  --input: rgb(241 238 255 / 0.12);
-  --ring: #E06AA6;
+  --secondary: #2C2C2E;
+  --secondary-foreground: #F5F5F7;
+  --muted: #2C2C2E;
+  --muted-foreground: #98989D;
+  --subtle-foreground: #8A8A8E;
+  --accent: #3A3A3C;
+  --accent-foreground: #F5F5F7;
+  --destructive: #FF453A;
+  --border: rgb(255 255 255 / 0.1);
+  --input: rgb(255 255 255 / 0.14);
+  --ring: #409CFF;
 
-  --chart-1: #FF7B7B;
-  --chart-2: #D062C9;
-  --chart-3: #3DDC97;
-  --chart-4: #F5B85B;
-  --chart-5: #8B8BFF;
+  --chart-1: #0A84FF;
+  --chart-2: #30D158;
+  --chart-3: #FF9F0A;
+  --chart-4: #BF5AF2;
+  --chart-5: #FF453A;
 
-  --sidebar-foreground: #F1EEFF;
-  --sidebar-primary: #F08AC0;
-  --sidebar-primary-foreground: #14101F;
-  --sidebar-accent: #1C1932;
-  --sidebar-accent-foreground: #F1EEFF;
-  --sidebar-border: rgb(241 238 255 / 0.05);
-  --sidebar-ring: #E06AA6;
+  --sidebar: #252527;
+  --sidebar-foreground: #F5F5F7;
+  --sidebar-primary: #0A6FE0;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #3A3A3C;
+  --sidebar-accent-foreground: #F5F5F7;
+  --sidebar-border: rgb(255 255 255 / 0.08);
+  --sidebar-ring: #409CFF;
 
-  --own-message: #2F2347;
-  --own-message-foreground: #F1EEFF;
-  --status-online: #3DDC97;
-  --status-idle: #F5B85B;
-  --status-dnd: #FF6B6B;
-  --status-offline: #6E6890;
-  --island: #07060D;
-  --island-foreground: #F1EEFF;
-  --island-muted: #A7A1C7;
-
-  --grain-opacity: 0.045;
-}
-
-@utility bg-brand {
-  background-image: linear-gradient(135deg, var(--brand-from), var(--brand-to));
-}
-
-@utility text-brand {
-  background-image: linear-gradient(135deg, var(--brand-from), var(--brand-to));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-/* Matte grain for large surfaces. */
-@utility grain {
-  position: relative;
-  isolation: isolate;
-
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    opacity: var(--grain-opacity);
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-  }
+  --own-message: #0A6FE0;
+  --own-message-foreground: #FFFFFF;
+  --their-message: #3A3A3C;
+  --status-online: #30D158;
+  --status-idle: #FF9F0A;
+  --status-dnd: #FF453A;
+  --status-offline: #636366;
+  --island: #000000;
+  --island-foreground: #FFFFFF;
+  --island-muted: #98989D;
 }
 
 @layer base {
@@ -230,7 +189,6 @@
     @apply font-sans;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    font-feature-settings: "cv11", "ss01", "ss03";
   }
 
   html,
@@ -240,15 +198,19 @@
   }
 
   body {
-    @apply bg-chrome text-foreground overflow-hidden;
-    letter-spacing: -0.006em;
+    @apply bg-background text-foreground overflow-hidden;
   }
 
   h1,
   h2,
   h3 {
     font-family: var(--font-heading);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.015em;
+  }
+
+  /* Lighter strokes, closer to SF Symbols. */
+  svg.lucide {
+    stroke-width: 1.75;
   }
 
   button:not(:disabled),
@@ -257,7 +219,7 @@
   }
 
   ::selection {
-    background: color-mix(in srgb, var(--brand-to) 32%, transparent);
+    background: color-mix(in srgb, var(--primary) 28%, transparent);
   }
 
   * {

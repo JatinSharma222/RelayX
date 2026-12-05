@@ -84,7 +84,7 @@ function MemberGroup({
                     <Crown className="size-3.5 shrink-0 text-status-idle" aria-label="Owner" />
                   )}
                   {member.role === "ADMIN" && (
-                    <ShieldCheck className="size-3.5 shrink-0 text-brand-text" aria-label="Admin" />
+                    <ShieldCheck className="size-3.5 shrink-0 text-link" aria-label="Admin" />
                   )}
                 </span>
                 <span className="block truncate text-[11px] text-subtle-foreground">

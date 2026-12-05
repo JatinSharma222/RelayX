@@ -80,7 +80,7 @@ export function AddServerDialog({ open, onOpenChange }: { open: boolean; onOpenC
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-xl tracking-tight">Add a server</DialogTitle>
+          <DialogTitle className="text-lg">Add a Server</DialogTitle>
           <DialogDescription>Start a space for your people, or join one with an invite code.</DialogDescription>
         </DialogHeader>
 
@@ -119,7 +119,7 @@ export function AddServerDialog({ open, onOpenChange }: { open: boolean; onOpenC
                 hint="You can invite people once it's created. A #general channel is added for you."
               />
               <DialogFooter>
-                <Button type="submit" className="h-10 bg-brand text-brand-foreground hover:opacity-90" disabled={!nameValid || create.isPending}>
+                <Button type="submit" disabled={!nameValid || create.isPending}>
                   {create.isPending && <Spinner />}
                   Create server
                 </Button>
@@ -147,13 +147,13 @@ export function AddServerDialog({ open, onOpenChange }: { open: boolean; onOpenC
                 autoCapitalize="characters"
                 spellCheck={false}
                 maxLength={8}
-                className="h-10 bg-card font-mono tracking-[0.3em] uppercase"
+                className="h-9 bg-background font-mono tracking-[0.3em] uppercase"
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
                 hint="8 characters — ask a server owner or admin for one."
               />
               <DialogFooter>
-                <Button type="submit" className="h-10 bg-brand text-brand-foreground hover:opacity-90" disabled={!codeValid || join.isPending}>
+                <Button type="submit" disabled={!codeValid || join.isPending}>
                   {join.isPending && <Spinner />}
                   Join server
                 </Button>
@@ -211,7 +211,7 @@ export function CreateChannelDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-xl tracking-tight">Create a channel</DialogTitle>
+          <DialogTitle className="text-lg">New Channel</DialogTitle>
           <DialogDescription>Channels are where your server's conversations happen.</DialogDescription>
         </DialogHeader>
         <form
@@ -254,7 +254,7 @@ export function CreateChannelDialog({
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" className="bg-brand text-brand-foreground hover:opacity-90" disabled={!slug || create.isPending}>
+            <Button type="submit" className="" disabled={!slug || create.isPending}>
               {create.isPending && <Spinner />}
               Create channel
             </Button>
@@ -300,7 +300,7 @@ export function InviteDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-xl tracking-tight">Invite people to {server.name}</DialogTitle>
+          <DialogTitle className="text-lg">Invite people to {server.name}</DialogTitle>
           <DialogDescription>
             Share this code. Anyone with it can join from <b>Add a server → Join</b>.
           </DialogDescription>
@@ -309,7 +309,7 @@ export function InviteDialog({
         {server.inviteCode ? (
           <div className="flex items-center gap-2 rounded-2xl bg-muted p-2 pl-4">
             <code className="flex-1 font-mono text-xl font-semibold tracking-[0.3em]">{server.inviteCode}</code>
-            <Button onClick={copy} className="bg-brand text-brand-foreground hover:opacity-90" aria-live="polite">
+            <Button onClick={copy} className="" aria-live="polite">
               {copied ? <Check /> : <Copy />}
               {copied ? "Copied" : "Copy"}
             </Button>

@@ -157,12 +157,12 @@ export function Island() {
       <div
         className={cn(
           "pointer-events-none fixed top-[max(0.625rem,env(safe-area-inset-top))] z-40 flex -translate-x-1/2 justify-center",
-          "left-1/2 md:left-[calc(50%+164px)] lg:left-[calc(50%+180px)]"
+          "left-1/2 md:left-[calc(50%+144px)] lg:left-[calc(50%+160px)]"
         )}
       >
         <Morph
           className={cn(
-            "pointer-events-auto rounded-full border border-white/[0.06] bg-island text-island-foreground",
+            "pointer-events-auto rounded-full bg-island text-island-foreground",
             resting ? "opacity-90 shadow-sm" : "shadow-[0_10px_30px_rgb(0_0_0/0.22),0_1px_3px_rgb(0_0_0/0.18)]"
           )}
           onMouseEnter={() => {

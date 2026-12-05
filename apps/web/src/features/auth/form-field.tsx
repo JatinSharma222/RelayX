@@ -30,7 +30,7 @@ export function FormField({
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={message ? messageId : undefined}
-        className="h-10 bg-card"
+        className="h-9 bg-background"
         {...inputProps}
       />
       {message && (
