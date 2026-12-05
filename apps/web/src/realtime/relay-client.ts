@@ -56,6 +56,7 @@ export class RelayClient {
 
     window.addEventListener("online", this.handleOnline);
     window.addEventListener("offline", this.handleOffline);
+    window.addEventListener("pagehide", this.handlePageHide);
 
     if (!navigator.onLine) {
       this.setState({ status: "offline", nextRetryAt: null });
@@ -69,6 +70,7 @@ export class RelayClient {
     this.stopped = true;
     window.removeEventListener("online", this.handleOnline);
     window.removeEventListener("offline", this.handleOffline);
+    window.removeEventListener("pagehide", this.handlePageHide);
     this.clearRetry();
 
     const socket = this.socket;
@@ -221,6 +223,12 @@ export class RelayClient {
     this.setState({ status: "offline", nextRetryAt: null });
     // The socket will usually close by itself; make sure we don't wait on a dead one.
     this.socket?.close();
+  };
+
+  /** Close politely when the page goes away, instead of letting the browser drop the TCP connection. */
+  private handlePageHide = (event: PageTransitionEvent) => {
+    if (event.persisted) return; // kept in the back/forward cache; resumes later
+    this.socket?.close(1001, "Page unloaded");
   };
 
   private emit(event: ServerWsEvent): void {
