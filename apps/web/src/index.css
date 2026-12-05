@@ -51,7 +51,6 @@
   --color-sidebar-ring: var(--sidebar-ring);
 
   /* RelayX-specific */
-  --color-backdrop: var(--backdrop);
   --color-chrome: var(--chrome);
   --color-rail: var(--rail);
   --color-rail-foreground: var(--rail-foreground);
@@ -84,7 +83,6 @@
 :root {
   --radius: 0.75rem;
 
-  --backdrop: #DCDDE2;            /* page behind the floating app frame */
   --chrome: #0A0A0B;              /* the black frame = the rail */
   --rail: #0A0A0B;
   --rail-foreground: #9A9AA0;
@@ -144,7 +142,6 @@
 
 /* ---- Dark ---- */
 .dark {
-  --backdrop: #2A2B2F;
   --chrome: #000000;
   --rail: #000000;
   --rail-foreground: #8E8E93;
@@ -220,7 +217,7 @@
   }
 
   body {
-    @apply bg-backdrop text-foreground overflow-hidden;
+    @apply bg-chrome text-foreground overflow-hidden;
   }
 
   h1,

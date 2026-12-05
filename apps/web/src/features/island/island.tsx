@@ -156,7 +156,7 @@ export function Island() {
 
       <div
         className={cn(
-          "pointer-events-none fixed top-[max(0.625rem,env(safe-area-inset-top))] z-40 flex -translate-x-1/2 justify-center md:top-6",
+          "pointer-events-none fixed top-[max(0.625rem,env(safe-area-inset-top))] z-40 flex -translate-x-1/2 justify-center md:top-[18px]",
           "left-1/2 md:left-[calc(50%+173px)] lg:left-[calc(50%+189px)]"
         )}
       >

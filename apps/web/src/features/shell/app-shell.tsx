@@ -40,9 +40,9 @@ export function AppShell() {
   const roomOpen = Boolean(conversationId || channelId);
 
   return (
-    // The app floats as a rounded black frame on the backdrop (full-bleed on mobile).
-    <div className="h-dvh bg-backdrop md:p-3">
-      <div className="flex h-full overflow-hidden bg-chrome md:rounded-[34px] md:shadow-[0_24px_60px_-12px_rgb(0_0_0/0.35)]">
+    // Full-window black frame; the content panel sits inset inside it.
+    <div className="h-dvh">
+      <div className="flex h-full overflow-hidden bg-chrome">
         <Rail
           activeServerId={serverId}
           onSearch={() => setCommandOpen(true)}
