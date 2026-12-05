@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 RelayX is a distributed real-time messaging backend (Discord-style servers/channels + direct conversations). Bun workspaces monorepo; Bun is the runtime and package manager (`bun install`, `bun run`, `bunx`, `bun test`), but the apps use Node-ecosystem libraries (Express 5, `ws`, `redis`, postgres.js + Drizzle) — **do not migrate them to Bun-native APIs** (`Bun.serve`, `Bun.sql`, `Bun.redis`) unless asked.
 
 ## Commands
-- Infra: `docker compose up -d` (Postgres 16 + Redis 7). Copy `.env.example` to `.env` and add `JWT_SECRET` (shared by server and ws). App scripts load the root `.env` via `--env-file=../../.env`.
+- Infra: `docker compose up -d` starts everything (Postgres 16, Redis 7 and the observability stack); `docker compose down` stops it all. Copy `.env.example` to `.env` and add `JWT_SECRET` (shared by server and ws). App scripts load the root `.env` via `--env-file=../../.env`.
 - HTTP API: `bun run dev:server` (port `SERVER_PORT`, default 3000)
 - WebSocket gateway: `bun run dev:ws` (port `WS_PORT`, default 8080)
 - DB (Drizzle): `bun run db:generate` after editing `packages/database/src/schema.ts`, then `bun run db:migrate`. `db:push` / `db:studio` also available.
@@ -34,7 +34,7 @@ RelayX is a distributed real-time messaging backend (Discord-style servers/chann
 - `apps/server`'s conversation controller imports `MessageService` from `apps/ws` via a relative path — a cross-app coupling to be aware of when changing that service.
 
 ## Observability & load testing
-- `bun run obs:up` / `obs:down` start/stop the Docker stack (compose profile `observability`): Prometheus :9090, Loki :3100 + Alloy, Grafana **:3001** (no login; home = "RelayX · Live system"), Postgres/Redis exporters. Apps still run on the host; Prometheus scrapes them via `host.docker.internal` every 5s (`observability/prometheus/prometheus.yml`).
+- The observability stack starts with `docker compose up -d`: Prometheus :9090, Loki :3100 + Alloy, Grafana **:3001** (no login; home = "RelayX · Live system"), Postgres/Redis exporters. Apps still run on the host; Prometheus scrapes them via `host.docker.internal` every 5s (`observability/prometheus/prometheus.yml`).
 - Metrics: API at `:3000/metrics`, gateway at `:${WS_METRICS_PORT:-9091}/metrics`. Everything is prefixed `relayx_` (`relayx_http_*`, `relayx_ws_*`). Define new metrics in `apps/server/src/observability.ts` / `apps/ws/src/observability.ts`; keep labels low-cardinality (route *templates*, event types, error codes — never ids).
 - Logs: use the app's `logger` (never `console.*`); per-request/per-connection detail at `debug`, failures at `error` with `{ err }`. Only `service` and `level` become Loki labels.
 - Load tests (k6 in Docker, profile `loadtest`): `bun run loadtest:smoke`, `loadtest:channel` (fan-out, cost ∝ VUs²), `loadtest:dm` (linear). Tune with `-- -e VUS=200 -e DURATION=5m -e MSG_INTERVAL=1000 -e SESSION_SECONDS=30`. Results stream to Prometheus (dashboard "RelayX · Load test"). The default gateway rate limit (10 msgs/10s/user) caps send rate — start the gateway with `WS_RATE_LIMIT_MULTIPLIER=100` for stress tests.

@@ -30,14 +30,13 @@ services:
       retries: 5
 
   # ---------------------------------------------------------------------------
-  # Observability — `bun run obs:up` (docker compose --profile observability up -d)
+  # Observability — started with everything else by `docker compose up -d`.
   # The apps run on the host; containers reach them via host.docker.internal.
   # ---------------------------------------------------------------------------
 
   prometheus:
     image: prom/prometheus:v3.16.0
     container_name: relayx-prometheus
-    profiles: [observability]
     restart: unless-stopped
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -56,7 +55,6 @@ services:
   postgres-exporter:
     image: prometheuscommunity/postgres-exporter:v0.21.1
     container_name: relayx-postgres-exporter
-    profiles: [observability]
     restart: unless-stopped
     environment:
       DATA_SOURCE_NAME: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-relayx}?sslmode=disable
@@ -67,7 +65,6 @@ services:
   redis-exporter:
     image: oliver006/redis_exporter:v1.99.0
     container_name: relayx-redis-exporter
-    profiles: [observability]
     restart: unless-stopped
     environment:
       REDIS_ADDR: redis://redis:6379
@@ -78,7 +75,6 @@ services:
   loki:
     image: grafana/loki:3.7.11
     container_name: relayx-loki
-    profiles: [observability]
     restart: unless-stopped
     command: -config.file=/etc/loki/loki.yml
     ports:
@@ -90,7 +86,6 @@ services:
   alloy:
     image: grafana/alloy:v1.22.0
     container_name: relayx-alloy
-    profiles: [observability]
     restart: unless-stopped
     command:
       - run
@@ -106,7 +101,6 @@ services:
   grafana:
     image: grafana/grafana:13.3.2
     container_name: relayx-grafana
-    profiles: [observability]
     restart: unless-stopped
     ports:
       - "3001:3000" # the API already uses :3000
@@ -127,7 +121,8 @@ services:
       - loki
 
   # ---------------------------------------------------------------------------
-  # Load testing — `bun run loadtest:<scenario>` (docker compose run --rm k6 …)
+  # Load testing — one-shot runner, so it stays out of `docker compose up`.
+  # Run it with `bun run loadtest:<scenario>` (docker compose run --rm k6 …).
   # ---------------------------------------------------------------------------
 
   k6:

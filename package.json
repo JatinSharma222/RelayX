@@ -13,9 +13,7 @@
     "db:migrate": "bun --filter @repo/database db:migrate",
     "db:push": "bun --filter @repo/database db:push",
     "db:studio": "bun --filter @repo/database db:studio",
-    "obs:up": "docker compose --profile observability up -d",
-    "obs:down": "docker compose --profile observability down",
-    "obs:logs": "docker compose --profile observability logs -f --tail=50",
+    "obs:logs": "docker compose logs -f --tail=50",
     "loadtest:smoke": "docker compose --profile loadtest run --rm k6 run --out experimental-prometheus-rw /scripts/smoke.js",
     "loadtest:channel": "docker compose --profile loadtest run --rm k6 run --out experimental-prometheus-rw /scripts/channel.js",
     "loadtest:dm": "docker compose --profile loadtest run --rm k6 run --out experimental-prometheus-rw /scripts/dm.js"
