@@ -44,7 +44,7 @@ export function SidePanelFrame({
     >
       <header className="flex h-pane-header shrink-0 items-center gap-2.5 border-b border-hairline pr-3 pl-gutter">
         <h2 className="shrink-0 text-body font-semibold">{title}</h2>
-        {subtitle && <span className="min-w-0 truncate text-[13px] text-subtle-foreground">{subtitle}</span>}
+        {subtitle && <span className="min-w-0 truncate text-[12px] text-subtle-foreground">{subtitle}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {actions}
           <Tooltip>
@@ -53,7 +53,7 @@ export function SidePanelFrame({
                 type="button"
                 onClick={() => close(roomKey(room))}
                 aria-label={`Close ${title.toLowerCase()}`}
-                className="grid size-8 place-items-center rounded-full bg-pill text-muted-foreground outline-none transition-colors hover:bg-row-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+                className="grid size-7 place-items-center rounded-full bg-pill text-muted-foreground outline-none transition-colors hover:bg-row-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 <X className="size-4" />
               </button>
@@ -119,7 +119,7 @@ export function ThreadPanel({
               type="button"
               onClick={() => jumpToMessage(rootId)}
               aria-label="Show in channel"
-              className="grid size-8 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-icon"
+              className="grid size-7 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-icon"
             >
               <SquareArrowOutUpRight />
             </button>

@@ -62,7 +62,7 @@ export function TopBar({
       {/* The pill: the text area opens search; the two icons at its end are their own buttons. */}
       <div
         className={cn(
-          "flex h-9 w-full min-w-0 items-center rounded-full bg-pill pr-1 ring-1 ring-hairline transition-colors md:ml-1 md:w-[40%] md:max-w-xl",
+          "flex h-8 w-full min-w-0 items-center rounded-full bg-pill pr-1 ring-1 ring-hairline transition-colors md:ml-1 md:w-[40%] md:max-w-xl",
           "focus-within:ring-foreground/25 hover:bg-row-active"
         )}
       >
@@ -70,7 +70,7 @@ export function TopBar({
           type="button"
           onClick={onSearch}
           aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-          className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-full pl-4 text-left text-[13px] text-muted-foreground outline-none hover:text-foreground"
+          className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-full pl-3.5 text-left text-[12px] text-muted-foreground outline-none hover:text-foreground"
         >
           <span className="truncate">Search RelayX</span>
           <Kbd className="ml-auto hidden bg-transparent lg:inline-flex">{isMac ? "⌘K" : "Ctrl K"}</Kbd>
@@ -79,11 +79,11 @@ export function TopBar({
           label={unreadOnly ? "Show all rooms" : "Show unread rooms only"}
           onClick={() => setFilter(unreadOnly ? "all" : "unread")}
           pressed={unreadOnly}
-          className="size-7"
+          className="size-6"
         >
           <SlidersHorizontal />
         </BarButton>
-        <BarButton label="Search" onClick={onSearch} className="size-7">
+        <BarButton label="Search" onClick={onSearch} className="size-6">
           <Search />
         </BarButton>
       </div>
@@ -124,7 +124,7 @@ function BarButton({
           aria-label={label}
           aria-pressed={pressed}
           className={cn(
-            "grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors [&_svg]:size-icon",
+            "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors [&_svg]:size-icon",
             "hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 aria-pressed:text-foreground",
             className
           )}

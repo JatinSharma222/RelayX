@@ -596,7 +596,7 @@ function ThreadLink({
           ))}
         </span>
       )}
-      <span className="text-[13px] font-medium text-link">
+      <span className="text-[12px] font-medium text-link">
         {thread.count} {thread.count === 1 ? "reply" : "replies"}
       </span>
       <span className="text-meta text-subtle-foreground group-hover/thread:hidden">

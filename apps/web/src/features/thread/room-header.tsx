@@ -87,8 +87,8 @@ export function HeaderAction({
           aria-label={label}
           aria-pressed={pressed}
           className={cn(
-            "flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] text-muted-foreground tabular-nums outline-none transition-colors",
-            "hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-[17px]",
+            "flex h-7 min-w-7 items-center justify-center gap-1.5 rounded-full px-1.5 text-[12px] text-muted-foreground tabular-nums outline-none transition-colors",
+            "hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-icon",
             pressed && "bg-row-active text-foreground"
           )}
         >
@@ -106,10 +106,10 @@ export function AvatarStack({ people, total }: { people: { id: string; displayNa
     <>
       <span className="flex -space-x-1" aria-hidden="true">
         {people.slice(0, 3).map((person) => (
-          <UserAvatar key={person.id} user={person} size="xs" className="rounded-[6px] ring-2 ring-chrome" />
+          <UserAvatar key={person.id} user={person} size="tiny" className="rounded-[5px] ring-2 ring-chrome" />
         ))}
       </span>
-      <span className="pl-1 text-[13px]">{total.toLocaleString()}</span>
+      <span className="pl-1 text-[12px]">{total.toLocaleString()}</span>
     </>
   );
 }

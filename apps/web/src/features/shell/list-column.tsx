@@ -290,14 +290,14 @@ function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
 function ColumnHeader({ title, action }: { title: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex h-pane-header shrink-0 items-center gap-2 border-b border-hairline pr-3 pl-4">
-      <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-tight">{title}</h1>
+      <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight">{title}</h1>
       {action}
     </div>
   );
 }
 
 const COMPOSE_BUTTON = cn(
-  "grid size-8 shrink-0 place-items-center rounded-full bg-pill text-muted-foreground outline-none transition-colors [&_svg]:size-4",
+  "grid size-7 shrink-0 place-items-center rounded-full bg-pill text-muted-foreground outline-none transition-colors [&_svg]:size-3.5",
   "hover:bg-row-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 data-[state=open]:bg-row-active"
 );
 

@@ -65,13 +65,13 @@ export function YouMenu({
       {compact ? (
         <DropdownMenuTrigger
           aria-label={`Account: ${me.displayName}, ${PRESENCE_LABEL[shownStatus]}`}
-          className="grid size-10 place-items-center rounded-full outline-none transition-colors hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring/30 data-[state=open]:bg-row-active"
+          className="grid size-9 place-items-center rounded-full outline-none transition-colors hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring/30 data-[state=open]:bg-row-active"
         >
-          <UserAvatar user={me} size="md" presence={shownStatus} presenceRingClassName="ring-presence-ring" />
+          <UserAvatar user={me} size="sm" presence={shownStatus} presenceRingClassName="ring-presence-ring" />
         </DropdownMenuTrigger>
       ) : (
         <DropdownMenuTrigger className="flex w-full min-w-0 items-center gap-2.5 rounded-xl p-1.5 text-left outline-none transition-colors hover:bg-black/[0.04] focus-visible:ring-2 focus-visible:ring-ring/40 data-[state=open]:bg-sidebar-accent dark:hover:bg-white/[0.05]">
-          <UserAvatar user={me} size="md" presence={shownStatus} presenceRingClassName="ring-presence-ring" />
+          <UserAvatar user={me} size="sm" presence={shownStatus} presenceRingClassName="ring-presence-ring" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-semibold">{me.displayName}</span>
             <span className="block truncate text-xs text-muted-foreground">{PRESENCE_LABEL[shownStatus]}</span>

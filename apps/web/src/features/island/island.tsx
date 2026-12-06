@@ -214,7 +214,7 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
       </div>
 
       <div
-        className="pointer-events-none fixed top-[max(0.625rem,env(safe-area-inset-top))] left-1/2 z-40 flex -translate-x-1/2 justify-center md:top-[18px]"
+        className="pointer-events-none fixed top-[max(0.625rem,env(safe-area-inset-top))] left-1/2 z-40 flex -translate-x-1/2 justify-center md:top-[calc((var(--rx-topbar-h)-32px)/2)]"
         style={center !== null ? { left: center } : undefined}
       >
         <Morph

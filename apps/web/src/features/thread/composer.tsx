@@ -275,7 +275,7 @@ export function Composer({
       disabled={!canSend}
       aria-label={editing ? "Save edit" : "Send message"}
       className={cn(
-        "ml-1 grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground outline-none transition-[opacity,transform] duration-150",
+        "ml-1 grid size-6 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground outline-none transition-[opacity,transform] duration-150",
         "focus-visible:ring-3 focus-visible:ring-ring/50",
         canSend ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
       )}
@@ -335,12 +335,12 @@ export function Composer({
           aria-invalid={tooLong || undefined}
           className={cn(
             "max-h-48 w-full resize-none border-0 bg-transparent px-4 text-body shadow-none placeholder:text-subtle-foreground focus-visible:ring-0 dark:bg-transparent",
-            thread ? "min-h-12 pt-3.5 pb-2" : "min-h-14 pt-4 pb-3"
+            thread ? "min-h-10 pt-3 pb-1.5" : "min-h-12 pt-3 pb-2"
           )}
         />
 
         {/* Toolbar strip, a shade darker than the text area. */}
-        <div className="flex items-center gap-0.5 rounded-b-composer border-t border-hairline bg-foreground/[0.03] px-2 py-1.5">
+        <div className="flex items-center gap-0.5 rounded-b-composer border-t border-hairline bg-foreground/[0.03] px-1.5 py-1">
           {thread ? (
             <>
               <ToolButton label="Code" onClick={format.code}>
@@ -473,7 +473,7 @@ function useFormattingToggle(): [boolean, (show: boolean) => void] {
 }
 
 const TOOL = cn(
-  "grid size-8 shrink-0 place-items-center rounded-row text-subtle-foreground outline-none transition-colors [&_svg]:size-icon",
+  "grid size-7 shrink-0 place-items-center rounded-row text-subtle-foreground outline-none transition-colors [&_svg]:size-icon",
   "hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40",
   "aria-pressed:text-foreground data-[state=open]:bg-row-active data-[state=open]:text-foreground"
 );

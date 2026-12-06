@@ -146,11 +146,11 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
           canModerate={canModerate}
           intro={(isEmpty) => (
             <div>
-              <span className="grid size-14 place-items-center rounded-2xl bg-pill text-muted-foreground">
-                <Hash className="size-7" />
+              <span className="grid size-11 place-items-center rounded-xl bg-pill text-muted-foreground">
+                <Hash className="size-5" />
               </span>
-              <p className="mt-3 text-2xl font-semibold">Welcome to #{channel.name}</p>
-              <p className="mt-1.5 text-muted-foreground">
+              <p className="mt-3 text-xl font-semibold">Welcome to #{channel.name}</p>
+              <p className="mt-1 text-[14px] text-muted-foreground">
                 {channel.topic ||
                   (isEmpty
                     ? `This is the very beginning of #${channel.name}. Kick things off.`

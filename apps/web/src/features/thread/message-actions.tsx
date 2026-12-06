@@ -325,7 +325,7 @@ export function ReactionBar({ message }: { message: ActionableMessage }) {
                 aria-pressed={reacted}
                 aria-label={`${emoji} ${userIds.length}, ${reacted ? "remove your reaction" : "add your reaction"}`}
                 className={cn(
-                  "flex h-6 items-center gap-1.5 rounded-full px-2 text-meta tabular-nums outline-none ring-1 backdrop-blur-sm transition-colors",
+                  "flex h-[22px] items-center gap-1 rounded-full px-1.5 text-meta tabular-nums outline-none ring-1 backdrop-blur-sm transition-colors",
                   "focus-visible:ring-2 focus-visible:ring-ring/40",
                   reacted
                     ? "bg-row-active font-semibold text-foreground ring-foreground/30"

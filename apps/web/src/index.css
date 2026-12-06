@@ -118,29 +118,29 @@
 
 /* ---- Layout tokens (both appearances) — tweak sizes here ---- */
 :root {
-  --rx-topbar-h: 56px;          /* top bar */
-  --rx-rail-w: 64px;            /* server rail */
-  --rx-tile: 40px;              /* server tile */
-  --rx-tile-radius: 10px;
-  --rx-tile-gap: 8px;
-  --rx-sidebar-w: 260px;        /* sidebar column */
-  --rx-panel-w: 380px;          /* thread / pins / members panel */
-  --rx-pane-header-h: 60px;     /* sidebar, room and panel headers */
-  --rx-row-h: 32px;             /* sidebar rows */
-  --rx-row-radius: 8px;
-  --rx-icon: 18px;              /* nav + toolbar icons */
-  --rx-avatar: 36px;            /* message avatars */
-  --rx-avatar-sm: 20px;         /* DM rows, thread summary */
+  --rx-topbar-h: 48px;          /* top bar */
+  --rx-rail-w: 56px;            /* server rail */
+  --rx-tile: 34px;              /* server tile */
+  --rx-tile-radius: 9px;
+  --rx-tile-gap: 7px;
+  --rx-sidebar-w: 236px;        /* sidebar column */
+  --rx-panel-w: 340px;          /* thread / pins / members panel */
+  --rx-pane-header-h: 52px;     /* sidebar, room and panel headers */
+  --rx-row-h: 28px;             /* sidebar rows */
+  --rx-row-radius: 7px;
+  --rx-icon: 16px;              /* nav + toolbar icons */
+  --rx-avatar: 32px;            /* message avatars */
+  --rx-avatar-sm: 18px;         /* DM rows, thread summary */
   --rx-avatar-radius: 6px;      /* people are rounded squares */
-  --rx-msg-gap: 20px;           /* between messages in a room */
-  --rx-reply-gap: 14px;         /* between replies in a thread */
-  --rx-gutter: 20px;            /* horizontal padding of message rows */
-  --rx-composer-radius: 10px;
+  --rx-msg-gap: 16px;           /* between messages in a room */
+  --rx-reply-gap: 12px;         /* between replies in a thread */
+  --rx-gutter: 16px;            /* horizontal padding of message rows */
+  --rx-composer-radius: 9px;
   --rx-chip-radius: 4px;        /* @channel chip */
-  --rx-text-body: 15px;         /* message text */
+  --rx-text-body: 14px;         /* message text */
   --rx-leading: 1.5;
-  --rx-text-nav: 14px;          /* sidebar rows */
-  --rx-text-meta: 12px;         /* timestamps, date pills, thread meta */
+  --rx-text-nav: 13px;          /* sidebar rows */
+  --rx-text-meta: 11px;         /* timestamps, date pills, thread meta */
 }
 
 /* ---- Light ---- */
