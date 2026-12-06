@@ -81,7 +81,7 @@ export function ConversationList({
   }
 
   return (
-    <ul className="space-y-0.5">
+    <ul className="space-y-px">
       {visible.map((conversation) => (
         <li key={conversation.id}>
           <ConversationRow conversation={conversation} active={conversation.id === activeId} compact={compact} />
@@ -141,7 +141,7 @@ export const ConversationRow = memo(function ConversationRow({
   const avatar = (
     <UserAvatar
       user={conversation.participant}
-      size={compact ? "sm" : "lg"}
+      size={compact ? "xs" : "lg"}
       presence={presence?.status === "OFFLINE" ? undefined : presence?.status}
       presenceRingClassName="ring-presence-ring"
     />
@@ -154,10 +154,10 @@ export const ConversationRow = memo(function ConversationRow({
           <Link
             to={`/c/${conversation.id}`}
             aria-current={active ? "page" : undefined}
-            className={cn("h-10 px-3 group-hover/row:pr-10", rowClassName(active), muted && !active && "opacity-60")}
+            className={cn("h-8 px-2.5 group-hover/row:pr-9", rowClassName(active), muted && !active && "opacity-60")}
           >
             {avatar}
-            <span className={cn("min-w-0 flex-1 truncate text-[14px]", emphasize ? "font-semibold" : "text-muted-foreground")}>
+            <span className={cn("min-w-0 flex-1 truncate text-[14px]", emphasize ? "font-semibold" : active ? "font-medium" : "text-muted-foreground")}>
               {name}
             </span>
             {status}
@@ -195,7 +195,7 @@ export const ConversationRow = memo(function ConversationRow({
             </span>
           </Link>
         )}
-        <RoomMenuButton room={room} label={name} className={cn("absolute right-1.5", compact ? "top-1.5" : "top-2")} />
+        <RoomMenuButton room={room} label={name} className={cn("absolute right-1", compact ? "top-1" : "top-2")} />
       </div>
     </RoomContextMenu>
   );

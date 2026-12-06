@@ -102,7 +102,7 @@ export function RoomMenuButton({ label, className, ...options }: RoomMenuOptions
       <DropdownMenuTrigger
         aria-label={`${label} options`}
         className={cn(
-          "grid size-7 place-items-center rounded-full text-subtle-foreground opacity-0 outline-none transition-opacity",
+          "grid size-6 place-items-center rounded-md text-subtle-foreground opacity-0 outline-none transition-opacity",
           "group-hover/row:opacity-100 hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30 data-[state=open]:opacity-100",
           className
         )}

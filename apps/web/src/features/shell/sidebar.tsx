@@ -2,13 +2,12 @@ import { useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 
 /**
- * Building blocks of the sectioned sidebar (Mentions / Pinned / Channels /
- * Direct messages): collapsible sections, row styling, counts and the
- * All | Unread filter.
+ * Building blocks of the sectioned sidebar (quick links, then Pinned /
+ * Channels / Direct messages): collapsible sections, row styling, counts and
+ * the All | Unread filter state.
  */
 
 export type ListFilter = "all" | "unread";
@@ -46,32 +45,6 @@ export function useListFilter(): [ListFilter, (filter: ListFilter) => void] {
   ];
 }
 
-export function ListFilterToggle({ value, onChange }: { value: ListFilter; onChange: (value: ListFilter) => void }) {
-  return (
-    <ToggleGroup
-      type="single"
-      value={value}
-      onValueChange={(next) => next && onChange(next as ListFilter)}
-      spacing={0}
-      aria-label="Show conversations"
-      className="grid w-full grid-cols-2 rounded-full bg-pill p-1"
-    >
-      {(["all", "unread"] as const).map((option) => (
-        <ToggleGroupItem
-          key={option}
-          value={option}
-          className={cn(
-            "h-8 rounded-full! text-[13px] font-medium text-muted-foreground capitalize hover:bg-transparent",
-            "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
-          )}
-        >
-          {option}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-  );
-}
-
 /** A titled, collapsible group of rows; open/closed is remembered per `id`. */
 export function SidebarSection({
   id,
@@ -100,27 +73,25 @@ export function SidebarSection({
   }
 
   return (
-    <Collapsible open={open} onOpenChange={toggle} className="mt-3 first:mt-1">
-      <div className="flex items-center gap-1 pr-2 pl-1">
-        <CollapsibleTrigger className="group/section flex min-w-0 flex-1 items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium text-subtle-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30">
-          <ChevronRight className="size-3.5 transition-transform group-data-[state=open]/section:rotate-90" />
+    <Collapsible open={open} onOpenChange={toggle} className="mt-5 first:mt-2">
+      <div className="group/heading flex items-center gap-1 pr-1.5 pl-1">
+        <CollapsibleTrigger className="group/section flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30">
+          <ChevronRight className="size-3.5 text-subtle-foreground transition-transform group-data-[state=open]/section:rotate-90" />
           {title}
         </CollapsibleTrigger>
         {action}
       </div>
-      <CollapsibleContent className="mt-0.5 space-y-0.5 data-[state=closed]:hidden">{children}</CollapsibleContent>
+      <CollapsibleContent className="mt-1 space-y-px data-[state=closed]:hidden">{children}</CollapsibleContent>
     </Collapsible>
   );
 }
 
-/** Shared row look: a white elevated card when active, a soft hover otherwise. */
+/** Shared row look: a soft grey highlight when active, a fainter one on hover. */
 export function rowClassName(active: boolean): string {
   return cn(
-    "relative flex items-center gap-2.5 rounded-xl outline-none transition-[background-color,box-shadow]",
+    "relative flex items-center gap-2.5 rounded-lg outline-none transition-colors",
     "focus-visible:ring-2 focus-visible:ring-ring/30",
-    active
-      ? "bg-row-active shadow-[0_1px_2px_rgb(0_0_0/0.06),0_2px_8px_rgb(0_0_0/0.04)]"
-      : "hover:bg-foreground/[0.04]"
+    active ? "bg-row-active" : "hover:bg-row-hover"
   );
 }
 
@@ -131,7 +102,7 @@ export function CountBadge({ count, strong = false }: { count: number; strong?: 
     <span
       className={cn(
         "ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
-        strong ? "bg-primary text-primary-foreground" : "bg-foreground/[0.08] text-foreground"
+        strong ? "bg-primary text-primary-foreground" : "bg-pill text-foreground"
       )}
     >
       {count > 99 ? "99+" : count}

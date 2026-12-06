@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { MessageCircle, Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import { BrandGlyph } from "@/components/brand";
 import { initials } from "@/components/user-avatar";
@@ -11,22 +11,14 @@ import { roomKey, useConversations, useServers } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useIslandStore, useServerHasUnread } from "@/state/island";
 
-import { YouMenu } from "./you-menu";
-
-/** Slim icon rail: messages, servers, add server; search and account at the bottom. */
+/** Slim rail of rounded-square tiles: Messages, your servers, add a server. */
 export function Rail({
   activeServerId,
-  onSearch,
   onAddServer,
-  onEditProfile,
-  onShowShortcuts,
   className,
 }: {
   activeServerId: string | undefined;
-  onSearch: () => void;
   onAddServer: () => void;
-  onEditProfile: () => void;
-  onShowShortcuts: () => void;
   className?: string;
 }) {
   const servers = useServers();
@@ -34,68 +26,45 @@ export function Rail({
 
   return (
     <nav
-      aria-label="Navigation"
+      aria-label="Servers"
       className={cn(
-        "flex w-16 shrink-0 flex-col items-center bg-rail pt-[max(1rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] text-rail-foreground",
+        "flex w-[68px] shrink-0 flex-col items-center gap-2.5 overflow-y-auto border-r border-border pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] [scrollbar-width:none]",
         className
       )}
     >
-      <Link
-        to="/"
-        aria-label="RelayX home"
-        className="mb-5 grid size-10 place-items-center rounded-full text-white outline-none focus-visible:ring-2 focus-visible:ring-white/50"
-      >
-        <BrandGlyph className="size-[26px]" />
-      </Link>
+      <RailTile to="/" label="Direct messages" active={!activeServerId} unread={messagesUnread}>
+        <BrandGlyph className="size-[22px]" />
+      </RailTile>
 
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto [scrollbar-width:none]">
-        <RailButton to="/" label="Messages" active={!activeServerId} unread={messagesUnread}>
-          <MessageCircle className="size-5" />
-        </RailButton>
+      <span className="h-px w-6 shrink-0 bg-border" aria-hidden="true" />
 
-        <span className="my-1.5 h-px w-5 shrink-0 bg-white/10" aria-hidden="true" />
+      {servers.isPending &&
+        Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="size-10 shrink-0 rounded-xl" />)}
 
-        {servers.isPending &&
-          Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="size-9 shrink-0 rounded-full bg-white/10" />)}
+      {servers.data?.map((server) => (
+        <ServerTile key={server.id} server={server} active={server.id === activeServerId} />
+      ))}
 
-        {servers.data?.map((server) => (
-          <ServerButton key={server.id} server={server} active={server.id === activeServerId} />
-        ))}
-
-        <RailButton label="Add a Server" onClick={onAddServer}>
-          <Plus className="size-5" />
-        </RailButton>
-      </div>
-
-      <div className="mt-2 flex flex-col items-center gap-1.5">
-        <RailButton label="Search" onClick={onSearch}>
-          <Search className="size-5" />
-        </RailButton>
-        <YouMenu compact onEditProfile={onEditProfile} onShowShortcuts={onShowShortcuts} />
-      </div>
+      <RailTile label="Add a server" onClick={onAddServer} quiet>
+        <Plus className="size-5" />
+      </RailTile>
     </nav>
   );
 }
 
-function ServerButton({ server, active }: { server: ServerSummary; active: boolean }) {
+function ServerTile({ server, active }: { server: ServerSummary; active: boolean }) {
   const unread = useServerHasUnread(server.id);
 
   return (
-    <RailButton to={`/s/${server.id}`} label={server.name} active={active} unread={unread}>
+    <RailTile to={`/s/${server.id}`} label={server.name} active={active} unread={unread}>
       {server.iconUrl ? (
-        <img src={server.iconUrl} alt="" className="size-7 rounded-full object-cover" />
+        <img src={server.iconUrl} alt="" className="size-full rounded-[inherit] object-cover" />
       ) : (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "grid size-7 place-items-center rounded-full text-[10px] font-semibold tracking-wide transition-colors",
-            active ? "bg-white text-black" : "bg-white/12 text-white/85"
-          )}
-        >
+        <span aria-hidden="true" className="text-[13px] font-semibold tracking-tight">
           {initials(server.name)}
         </span>
       )}
-    </RailButton>
+    </RailTile>
   );
 }
 
@@ -109,12 +78,13 @@ function useMessagesUnread(): boolean {
   );
 }
 
-function RailButton({
+function RailTile({
   to,
   onClick,
   label,
   active = false,
   unread = false,
+  quiet = false,
   children,
 }: {
   to?: string;
@@ -122,23 +92,33 @@ function RailButton({
   label: string;
   active?: boolean;
   unread?: boolean;
+  /** No tile fill until hovered (the + button). */
+  quiet?: boolean;
   children: ReactNode;
 }) {
   const className = cn(
-    "relative grid size-10 shrink-0 place-items-center rounded-full outline-none transition-colors",
-    "focus-visible:ring-2 focus-visible:ring-white/50",
-    active ? "bg-white/[0.14] text-rail-active" : "hover:bg-white/[0.08] hover:text-rail-active"
+    "relative grid size-10 shrink-0 place-items-center rounded-xl outline-none transition-[background-color,box-shadow,color]",
+    "focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent",
+    active
+      ? "bg-primary text-primary-foreground shadow-[0_2px_8px_rgb(0_0_0/0.18)]"
+      : quiet
+        ? "text-rail-foreground hover:bg-tile hover:text-rail-active"
+        : "bg-tile text-rail-active hover:bg-row-active"
   );
 
   const content = (
     <>
-      {children}
-      {unread && (
+      {/* Selected / unread marker on the rail's edge. */}
+      {(active || unread) && (
         <span
           aria-hidden="true"
-          className="absolute top-1 right-1 size-2 rounded-full bg-white ring-2 ring-rail"
+          className={cn(
+            "absolute -left-[14px] w-1 rounded-r-full bg-foreground transition-[height]",
+            active ? "h-6" : "h-2"
+          )}
         />
       )}
+      {children}
     </>
   );
 

@@ -45,7 +45,7 @@ export function YouMenu({
 }: {
   onEditProfile: () => void;
   onShowShortcuts?: () => void;
-  /** Avatar-only trigger (for the icon rail). */
+  /** Avatar-only trigger (for the top bar). */
   compact?: boolean;
 }) {
   const me = useCurrentUser();
@@ -65,9 +65,9 @@ export function YouMenu({
       {compact ? (
         <DropdownMenuTrigger
           aria-label={`Account: ${me.displayName}, ${PRESENCE_LABEL[shownStatus]}`}
-          className="grid size-10 place-items-center rounded-full outline-none transition-colors hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-white/50 data-[state=open]:bg-white/[0.14]"
+          className="grid size-10 place-items-center rounded-full outline-none transition-colors hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring/30 data-[state=open]:bg-row-active"
         >
-          <UserAvatar user={me} size="sm" presence={shownStatus} presenceRingClassName="ring-rail" />
+          <UserAvatar user={me} size="sm" presence={shownStatus} presenceRingClassName="ring-presence-ring" />
         </DropdownMenuTrigger>
       ) : (
         <DropdownMenuTrigger className="flex w-full min-w-0 items-center gap-2.5 rounded-xl p-1.5 text-left outline-none transition-colors hover:bg-black/[0.04] focus-visible:ring-2 focus-visible:ring-ring/40 data-[state=open]:bg-sidebar-accent dark:hover:bg-white/[0.05]">
@@ -81,9 +81,9 @@ export function YouMenu({
       )}
 
       <DropdownMenuContent
-        side={compact ? "right" : "top"}
+        side={compact ? "bottom" : "top"}
         align={compact ? "end" : "start"}
-        sideOffset={compact ? 12 : 4}
+        sideOffset={compact ? 8 : 4}
         className="w-64"
       >
         <DropdownMenuLabel className="font-normal">

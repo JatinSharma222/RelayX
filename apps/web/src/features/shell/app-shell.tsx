@@ -4,7 +4,6 @@ import { ChevronRight, MessageCirclePlus, Plus, Search, Ticket } from "lucide-re
 
 import { BrandGlyph } from "@/components/brand";
 import { Kbd } from "@/components/ui/kbd";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { useCurrentUser } from "@/features/auth/session";
 import { CommandBar } from "@/features/command-bar/command-bar";
@@ -22,6 +21,7 @@ import { useRealtime } from "@/realtime/use-realtime";
 import { ShortcutsDialog, useRoomShortcuts } from "./keyboard";
 import { ListColumn } from "./list-column";
 import { Rail } from "./rail";
+import { TopBar } from "./top-bar";
 
 export function AppShell() {
   const me = useCurrentUser();
@@ -52,32 +52,38 @@ export function AppShell() {
 
   // On mobile the navigation and the open room are separate screens.
   const roomOpen = Boolean(conversationId || channelId || mentionsOpen);
+  const [sidebarOpen, toggleSidebar] = useSidebarOpen();
 
   return (
-    // Soft backdrop; a floating rail capsule and one glass panel sit inset on it.
-    <div className="h-dvh">
-      <div className={cn("flex h-full overflow-hidden md:gap-2 md:p-2", !roomOpen && "gap-2 p-2")}>
-        <Rail
-          activeServerId={serverId}
+    // One glass window, inset on the soft backdrop (edge to edge on phones).
+    <div className="h-dvh md:p-2.5">
+      <div
+        className={cn(
+          "flex h-full flex-col overflow-hidden bg-glass backdrop-blur-2xl backdrop-saturate-150",
+          "md:rounded-[22px] md:shadow-[0_24px_70px_rgb(0_0_0/0.22),0_1px_2px_rgb(0_0_0/0.08)] md:ring-1 md:ring-glass-ring"
+        )}
+      >
+        <TopBar
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={toggleSidebar}
           onSearch={() => setCommandOpen(true)}
-          onAddServer={() => setAddServer("create")}
-          onEditProfile={() => setProfileOpen(true)}
           onShowShortcuts={showShortcuts}
-          className={cn("rounded-[28px] shadow-[0_12px_32px_rgb(0_0_0/0.18)]", roomOpen && "hidden md:flex")}
+          onEditProfile={() => setProfileOpen(true)}
+          className={cn(roomOpen && "max-md:hidden")}
         />
 
-        {/* The panel */}
-        <div
-          className={cn(
-            "flex min-w-0 flex-1 overflow-hidden bg-glass backdrop-blur-2xl backdrop-saturate-150",
-            "md:rounded-[28px] md:shadow-[0_20px_60px_rgb(0_0_0/0.10),0_1px_2px_rgb(0_0_0/0.06)] md:ring-1 md:ring-glass-ring",
-            !roomOpen && "rounded-[28px] ring-1 ring-glass-ring"
-          )}
-        >
+        <div className="flex min-h-0 flex-1">
+          <Rail
+            activeServerId={serverId}
+            onAddServer={() => setAddServer("create")}
+            className={cn(roomOpen && "max-md:hidden", !sidebarOpen && "md:hidden")}
+          />
+
           <div
             className={cn(
-              "w-full shrink-0 border-r border-sidebar-border md:w-72 lg:w-80",
-              roomOpen && "hidden md:block"
+              "min-w-0 flex-1 border-r border-border md:w-64 md:flex-none lg:w-72",
+              roomOpen && "max-md:hidden",
+              !sidebarOpen && "md:hidden"
             )}
           >
             <ListColumn
@@ -89,7 +95,7 @@ export function AppShell() {
             />
           </div>
 
-          <main ref={mainRef} className={cn("relative flex min-w-0 flex-1 flex-col", !roomOpen && "hidden md:flex")}>
+          <main ref={mainRef} className={cn("relative flex min-w-0 flex-1 flex-col", !roomOpen && "max-md:hidden")}>
             {mentionsOpen ? (
               <MentionsView />
             ) : conversationId ? (
@@ -107,34 +113,43 @@ export function AppShell() {
             )}
           </main>
         </div>
-
-        {/* Floating search (the references' corner button); only where it can't cover the composer. */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={() => setCommandOpen(true)}
-              aria-label="Search"
-              className="fixed right-6 bottom-6 z-30 hidden size-14 place-items-center rounded-2xl bg-rail text-white shadow-[0_12px_30px_rgb(0_0_0/0.25)] outline-none transition-transform hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/40 active:scale-95 2xl:grid"
-            >
-              <Search className="size-6" strokeWidth={1.75} />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="left">Search ({isMac ? "⌘K" : "Ctrl K"})</TooltipContent>
-        </Tooltip>
-
-        <Island anchorRef={mainRef} />
-        <CommandBar open={commandOpen} onOpenChange={setCommandOpen} />
-        <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-        <ProfileSheet open={profileOpen} onOpenChange={setProfileOpen} />
-        <AddServerDialog
-          open={addServer !== null}
-          onOpenChange={(open) => !open && setAddServer(null)}
-          initialTab={addServer ?? "create"}
-        />
       </div>
+
+      <Island anchorRef={mainRef} />
+      <CommandBar open={commandOpen} onOpenChange={setCommandOpen} />
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <ProfileSheet open={profileOpen} onOpenChange={setProfileOpen} />
+      <AddServerDialog
+        open={addServer !== null}
+        onOpenChange={(open) => !open && setAddServer(null)}
+        initialTab={addServer ?? "create"}
+      />
     </div>
   );
+}
+
+const SIDEBAR_KEY = "relayx:sidebar";
+
+/** Desktop sidebar (rail + list) shown or hidden, remembered across visits. */
+function useSidebarOpen(): [boolean, () => void] {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_KEY) !== "hidden";
+    } catch {
+      return true;
+    }
+  });
+  const toggle = useCallback(() => {
+    setOpen((current) => {
+      try {
+        localStorage.setItem(SIDEBAR_KEY, current ? "hidden" : "shown");
+      } catch {
+        /* storage unavailable */
+      }
+      return !current;
+    });
+  }, []);
+  return [open, toggle];
 }
 
 function useMinuteClock(): Date {

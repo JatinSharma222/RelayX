@@ -6,13 +6,13 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * RelayX — monochrome glass.
- * A soft neutral backdrop; a floating dark icon-rail capsule; one large
- * translucent "glass" panel (white, blurred) holding the sidebar and the room.
- * Black, white and graphite; colour only where it carries meaning (blue text
- * links, presence dots, destructive actions). Pill controls, elevated white
- * cards for the selected row. Follows the system appearance. Font: the system
- * stack (SF Pro on Apple devices, Inter elsewhere — SF Pro can't be self-hosted).
+ * RelayX — graphite glass workspace.
+ * One translucent, blurred window over a soft backdrop: a top bar with search,
+ * a slim rail of rounded-square servers, a sectioned sidebar, the room, and a
+ * reply-thread panel on the right — all split by hairlines. Flat message rows,
+ * pill date separators, quiet grey highlights. Monochrome; colour only where it
+ * carries meaning (links, presence, destructive). Follows the system
+ * appearance. Font: the system stack (SF Pro on Apple devices, Inter elsewhere).
  */
 
 @theme inline {
@@ -57,6 +57,8 @@
   --color-glass-strong: var(--glass-strong);
   --color-glass-ring: var(--glass-ring);
   --color-row-active: var(--row-active);
+  --color-row-hover: var(--row-hover);
+  --color-tile: var(--tile);
   --color-presence-ring: var(--presence-ring);
   --color-rail: var(--rail);
   --color-rail-foreground: var(--rail-foreground);
@@ -89,59 +91,61 @@
 :root {
   --radius: 0.75rem;
 
-  --chrome: #E8E8EB;              /* the backdrop behind everything */
-  --wash-1: rgb(255 255 255 / 0.95);
-  --wash-2: rgb(214 214 220 / 0.9);
-  --rail: #0E0E10;                /* the floating rail capsule */
-  --rail-foreground: #9A9AA0;
-  --rail-active: #FFFFFF;
-  --glass: rgb(255 255 255 / 0.66);        /* the main panel */
-  --glass-strong: rgb(255 255 255 / 0.82); /* headers, composer card */
-  --glass-ring: rgb(255 255 255 / 0.75);
-  --list: rgb(246 246 248 / 0.55);         /* sidebar tint on the glass */
-  --row-active: #FFFFFF;                   /* selected sidebar row card */
-  --presence-ring: #FFFFFF;                /* ring around presence dots on glass */
-  --pill: rgb(0 0 0 / 0.045);              /* pill fields and chips */
+  --chrome: #E6E6E9;              /* the backdrop behind the window */
+  --wash-1: rgb(255 255 255 / 0.9);
+  --wash-2: rgb(208 206 204 / 0.9);
+  --glass: rgb(255 255 255 / 0.62);        /* the window */
+  --glass-strong: rgb(255 255 255 / 0.8);  /* composer, date pills, floating bits */
+  --glass-ring: rgb(0 0 0 / 0.08);
+  --list: transparent;                     /* sidebar sits on the window */
+  --row-active: rgb(0 0 0 / 0.065);        /* selected sidebar row */
+  --row-hover: rgb(0 0 0 / 0.035);
+  --presence-ring: #F4F4F6;
+  --pill: rgb(0 0 0 / 0.05);               /* fields, chips, reaction pills */
+  --rail: transparent;
+  --rail-foreground: #6E6E73;
+  --rail-active: #111113;
+  --tile: rgb(0 0 0 / 0.06);               /* server tiles in the rail */
 
   --background: #FFFFFF;          /* opaque surfaces (sheets, dialogs) */
-  --foreground: #111113;
+  --foreground: #1C1C1E;
   --card: #FFFFFF;
-  --card-foreground: #111113;
-  --popover: rgb(255 255 255 / 0.86);
-  --popover-foreground: #111113;
+  --card-foreground: #1C1C1E;
+  --popover: rgb(255 255 255 / 0.88);
+  --popover-foreground: #1C1C1E;
 
-  --primary: #111113;             /* black pill buttons, own bubbles */
+  --primary: #1C1C1E;
   --primary-foreground: #FFFFFF;
-  --link: #0066CC;
+  --link: #0A66D6;
 
-  --secondary: #F0F0F2;
-  --secondary-foreground: #111113;
-  --muted: #F0F0F2;
-  --muted-foreground: #66666B;
-  --subtle-foreground: #66666B;
-  --accent: #EBEBEE;
-  --accent-foreground: #111113;
+  --secondary: #EFEFF1;
+  --secondary-foreground: #1C1C1E;
+  --muted: #EFEFF1;
+  --muted-foreground: #636366;
+  --subtle-foreground: #8A8A8E;
+  --accent: #EAEAED;
+  --accent-foreground: #1C1C1E;
   --destructive: #D70015;
   --border: rgb(0 0 0 / 0.08);
-  --input: rgb(0 0 0 / 0.1);
-  --ring: #111113;
+  --input: rgb(0 0 0 / 0.12);
+  --ring: #1C1C1E;
 
-  --chart-1: #111113;
+  --chart-1: #1C1C1E;
   --chart-2: #6E6E73;
   --chart-3: #AEAEB2;
   --chart-4: #3A3A3C;
   --chart-5: #D1D1D6;
 
-  --sidebar: rgb(246 246 248 / 0.55);
-  --sidebar-foreground: #111113;
-  --sidebar-primary: #111113;
+  --sidebar: transparent;
+  --sidebar-foreground: #1C1C1E;
+  --sidebar-primary: #1C1C1E;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #EAEAED;      /* selected row */
-  --sidebar-accent-foreground: #111113;
-  --sidebar-border: rgb(0 0 0 / 0.07);
-  --sidebar-ring: #111113;
+  --sidebar-accent: rgb(0 0 0 / 0.065);
+  --sidebar-accent-foreground: #1C1C1E;
+  --sidebar-border: rgb(0 0 0 / 0.08);
+  --sidebar-ring: #1C1C1E;
 
-  --own-message: #111113;
+  --own-message: #1C1C1E;
   --own-message-foreground: #FFFFFF;
   --their-message: rgb(0 0 0 / 0.055);
   --status-online: #34C759;
@@ -155,60 +159,62 @@
 
 /* ---- Dark ---- */
 .dark {
-  --chrome: #0B0B0C;
-  --wash-1: rgb(58 58 64 / 0.55);
-  --wash-2: rgb(20 20 22 / 0.9);
-  --rail: #000000;
-  --rail-foreground: #8E8E93;
-  --rail-active: #FFFFFF;
-  --glass: rgb(28 28 30 / 0.62);
-  --glass-strong: rgb(34 34 36 / 0.8);
+  --chrome: #161617;
+  --wash-1: rgb(92 84 76 / 0.32);
+  --wash-2: rgb(52 50 48 / 0.55);
+  --glass: rgb(30 30 32 / 0.62);
+  --glass-strong: rgb(44 44 46 / 0.72);
   --glass-ring: rgb(255 255 255 / 0.08);
-  --list: rgb(20 20 22 / 0.4);
-  --row-active: rgb(255 255 255 / 0.09);
-  --presence-ring: #222224;
+  --list: transparent;
+  --row-active: rgb(255 255 255 / 0.1);
+  --row-hover: rgb(255 255 255 / 0.045);
+  --presence-ring: #232325;
   --pill: rgb(255 255 255 / 0.07);
+  --rail: transparent;
+  --rail-foreground: #98989D;
+  --rail-active: #F5F5F7;
+  --tile: rgb(255 255 255 / 0.1);
 
-  --background: #161618;
-  --foreground: #F5F5F7;
-  --card: #1E1E20;
-  --card-foreground: #F5F5F7;
-  --popover: rgb(36 36 38 / 0.86);
-  --popover-foreground: #F5F5F7;
+  --background: #1C1C1E;
+  --foreground: #F2F2F4;
+  --card: #232325;
+  --card-foreground: #F2F2F4;
+  --popover: rgb(40 40 42 / 0.88);
+  --popover-foreground: #F2F2F4;
 
-  --primary: #F5F5F7;             /* white pill buttons, own bubbles */
-  --primary-foreground: #111113;
-  --link: #409CFF;
+  --primary: #F2F2F4;
+  --primary-foreground: #1C1C1E;
+  --link: #6FA8FF;
 
-  --secondary: #2A2A2D;
-  --secondary-foreground: #F5F5F7;
-  --muted: #2A2A2D;
-  --muted-foreground: #98989D;
-  --subtle-foreground: #8A8A8E;
-  --accent: #2A2A2D;
-  --accent-foreground: #F5F5F7;
+  --secondary: #2C2C2E;
+  --secondary-foreground: #F2F2F4;
+  --muted: #2C2C2E;
+  --muted-foreground: #A1A1A6;
+  --subtle-foreground: #7C7C82;
+  --accent: #2C2C2E;
+  --accent-foreground: #F2F2F4;
   --destructive: #FF453A;
   --border: rgb(255 255 255 / 0.08);
-  --input: rgb(255 255 255 / 0.12);
-  --ring: #F5F5F7;
+  --input: rgb(255 255 255 / 0.14);
+  --ring: #F2F2F4;
 
-  --chart-1: #F5F5F7;
+  --chart-1: #F2F2F4;
   --chart-2: #98989D;
   --chart-3: #636366;
   --chart-4: #D1D1D6;
   --chart-5: #48484A;
 
-  --sidebar: rgb(20 20 22 / 0.4);
-  --sidebar-foreground: #F5F5F7;
-  --sidebar-primary: #F5F5F7;
-  --sidebar-primary-foreground: #111113;
-  --sidebar-accent: #2A2A2D;
-  --sidebar-accent-foreground: #F5F5F7;
-  --sidebar-border: rgb(255 255 255 / 0.06);
-  --sidebar-ring: #F5F5F7;
+  --sidebar: transparent;
+  --sidebar-foreground: #F2F2F4;
+  --sidebar-primary: #F2F2F4;
+  --sidebar-primary-foreground: #1C1C1E;
+  --sidebar-accent: rgb(255 255 255 / 0.1);
+  --sidebar-accent-foreground: #F2F2F4;
+  --sidebar-border: rgb(255 255 255 / 0.08);
+  --sidebar-ring: #F2F2F4;
 
   --own-message: #E8E8ED;
-  --own-message-foreground: #111113;
+  --own-message-foreground: #1C1C1E;
   --their-message: rgb(255 255 255 / 0.09);
   --status-online: #30D158;
   --status-idle: #FF9F0A;
@@ -238,11 +244,11 @@
 
   body {
     @apply bg-chrome text-foreground overflow-hidden;
-    /* Soft, hue-free light washes so the glass panels have something to blur. */
+    /* Soft washes so the glass window has something to blur. */
     background-image:
-      radial-gradient(60rem 40rem at 12% -10%, var(--wash-1), transparent 70%),
-      radial-gradient(50rem 36rem at 100% 110%, var(--wash-2), transparent 70%),
-      radial-gradient(40rem 30rem at 70% 20%, var(--wash-1), transparent 70%);
+      radial-gradient(56rem 40rem at 8% 0%, var(--wash-1), transparent 70%),
+      radial-gradient(48rem 36rem at 100% 100%, var(--wash-2), transparent 70%),
+      radial-gradient(36rem 28rem at 62% 38%, var(--wash-2), transparent 70%);
     background-attachment: fixed;
   }
 

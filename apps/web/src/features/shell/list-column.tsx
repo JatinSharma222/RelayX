@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQueries } from "@tanstack/react-query";
-import { AtSign, BellOff, ChevronDown, Hash, LogOut, Plus, Search, Trash2, UserPlus } from "lucide-react";
+import { AtSign, BellOff, Check, ChevronDown, Hash, ListFilter as ListFilterIcon, LogOut, Plus, SquarePen, Trash2, UserPlus } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -11,7 +11,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ConversationList, ConversationRow } from "@/features/conversations/conversation-list";
@@ -31,20 +30,16 @@ import { useTypists } from "@/state/live";
 import { RoomContextMenu, RoomMenuButton } from "./room-menu";
 import {
   CountBadge,
-  ListFilterToggle,
   rowClassName,
   SidebarSection,
   useListFilter,
   type ListFilter,
 } from "./sidebar";
 
-const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-const shortcut = isMac ? "⌘K" : "Ctrl K";
-
 /**
- * The sidebar inside the glass panel: a big title with a round + button,
- * search, All | Unread, then sections — the server's Channels (when a server
- * is open) and Direct messages (always).
+ * The sidebar: the server (or Direct messages) title with a compose button,
+ * quick links (Mentions, Unreads only), then sections — Pinned, the server's
+ * Channels when a server is open, and Direct messages.
  */
 export function ListColumn({
   activeConversationId,
@@ -63,27 +58,30 @@ export function ListColumn({
   const [filter, setFilter] = useListFilter();
 
   return (
-    <div className="flex h-full min-w-0 flex-col bg-list pt-[env(safe-area-inset-top)]">
+    <div className="flex h-full min-w-0 flex-col bg-list">
       {activeServerId ? (
         <ServerHeader serverId={activeServerId} onSearch={onSearch} />
       ) : (
         <ColumnHeader
-          title="Messages"
+          title="Direct messages"
           action={
-            <RoundAction label="New message" onClick={onSearch}>
-              <Plus className="size-5" />
-            </RoundAction>
+            <ComposeButton label="New message" onClick={onSearch}>
+              <SquarePen className="size-4" />
+            </ComposeButton>
           }
         />
       )}
 
-      <div className="space-y-2.5 px-4 pb-2">
-        <SearchPill onSearch={onSearch} />
-        <ListFilterToggle value={filter} onChange={setFilter} />
-      </div>
-
-      <nav aria-label="Conversations and channels" className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+      <nav aria-label="Conversations and channels" className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-3 pb-4">
         <MentionsRow active={mentionsActive} />
+        <QuickLink
+          icon={<ListFilterIcon className="size-4" />}
+          label="Unreads only"
+          pressed={filter === "unread"}
+          onClick={() => setFilter(filter === "unread" ? "all" : "unread")}
+        />
+
+        <div className="-mx-2.5 mt-3 h-px bg-border" aria-hidden="true" />
 
         <PinnedSection
           activeConversationId={activeConversationId}
@@ -108,8 +106,9 @@ export function ListColumn({
             activeId={activeConversationId}
             onNewConversation={onSearch}
             filter={filter}
-            compact={Boolean(activeServerId)}
+            compact
           />
+          <AddRow label="Add people" onClick={onSearch} />
         </SidebarSection>
       </nav>
     </div>
@@ -122,12 +121,61 @@ function MentionsRow({ active }: { active: boolean }) {
     <Link
       to="/mentions"
       aria-current={active ? "page" : undefined}
-      className={cn("mt-1 h-10 px-3 text-[14px]", rowClassName(active), total > 0 || active ? "font-medium" : "text-muted-foreground hover:text-foreground")}
+      className={cn(
+        "h-8 px-2.5 text-[14px]",
+        rowClassName(active),
+        total > 0 || active ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
+      )}
     >
-      <AtSign className="size-4 shrink-0 opacity-70" />
+      <AtSign className="size-4 shrink-0 opacity-80" />
       <span className="flex-1">Mentions</span>
       <CountBadge count={total} strong />
     </Link>
+  );
+}
+
+function QuickLink({
+  icon,
+  label,
+  pressed,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  pressed: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={pressed}
+      className={cn(
+        "mt-px h-8 w-full px-2.5 text-left text-[14px]",
+        rowClassName(false),
+        pressed ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
+      )}
+    >
+      <span className="shrink-0 opacity-80">{icon}</span>
+      <span className="flex-1">{label}</span>
+      {pressed && <Check className="size-4 shrink-0" aria-hidden="true" />}
+    </button>
+  );
+}
+
+/** "+ Add channels" / "+ Add people" at the end of a section. */
+function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn("h-8 w-full px-2.5 text-left text-[14px] text-muted-foreground hover:text-foreground", rowClassName(false))}
+    >
+      <span className="grid size-5 shrink-0 place-items-center rounded-md bg-pill">
+        <Plus className="size-3.5" />
+      </span>
+      {label}
+    </button>
   );
 }
 
@@ -135,29 +183,26 @@ function MentionsRow({ active }: { active: boolean }) {
 // Header pieces
 // ---------------------------------------------------------------------------
 
-function ColumnHeader({ title, subtitle, action }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode }) {
+function ColumnHeader({ title, action }: { title: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex items-start gap-2 px-5 pt-6 pb-3">
-      <div className="min-w-0 flex-1">
-        <h1 className="truncate text-[26px] leading-tight font-bold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-[13px] text-muted-foreground">{subtitle}</p>}
-      </div>
+    <div className="flex h-15 shrink-0 items-center gap-2 border-b border-border pr-3 pl-4">
+      <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-tight">{title}</h1>
       {action}
     </div>
   );
 }
 
-/** The round black + (Image 2's compose button). */
-function RoundAction({ label, onClick, children }: { label: string; onClick?: () => void; children: ReactNode }) {
+const COMPOSE_BUTTON = cn(
+  "grid size-8 shrink-0 place-items-center rounded-[10px] text-muted-foreground ring-1 ring-border outline-none transition-colors",
+  "hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 data-[state=open]:bg-row-active"
+);
+
+/** The square compose button beside the sidebar title. */
+function ComposeButton({ label, onClick, children }: { label: string; onClick?: () => void; children: ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button
-          type="button"
-          onClick={onClick}
-          aria-label={label}
-          className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_4px_12px_rgb(0_0_0/0.18)] outline-none transition-transform hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/30 active:scale-95"
-        >
+        <button type="button" onClick={onClick} aria-label={label} className={COMPOSE_BUTTON}>
           {children}
         </button>
       </TooltipTrigger>
@@ -174,27 +219,13 @@ function SectionAction({ label, onClick, children }: { label: string; onClick: (
           type="button"
           onClick={onClick}
           aria-label={label}
-          className="grid size-6 place-items-center rounded-full text-subtle-foreground outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-3.5"
+          className="grid size-6 place-items-center rounded-md text-subtle-foreground opacity-0 outline-none transition-opacity group-hover/heading:opacity-100 hover:bg-row-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-3.5"
         >
           {children}
         </button>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
-  );
-}
-
-function SearchPill({ onSearch }: { onSearch: () => void }) {
-  return (
-    <button
-      onClick={onSearch}
-      aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-      className="flex h-10 w-full items-center gap-2 rounded-full bg-glass-strong px-4 text-left text-[14px] text-muted-foreground shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-border outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20"
-    >
-      <Search className="size-4" />
-      Search
-      <Kbd className="ml-auto hidden bg-transparent md:inline-flex">{shortcut}</Kbd>
-    </button>
   );
 }
 
@@ -207,16 +238,15 @@ function ServerHeader({ serverId, onSearch }: { serverId: string; onSearch: () =
 
   if (server.isPending) {
     return (
-      <div className="space-y-2 px-5 pt-7 pb-3" aria-busy="true">
-        <Skeleton className="h-7 w-2/3" />
-        <Skeleton className="h-3 w-1/4" />
+      <div className="flex h-15 shrink-0 items-center border-b border-border px-4" aria-busy="true">
+        <Skeleton className="h-5 w-2/3" />
       </div>
     );
   }
 
   if (server.isError) {
     return (
-      <div className="px-5 pt-8 pb-3 text-sm">
+      <div className="border-b border-border px-4 py-4 text-sm">
         <p className="text-muted-foreground">This server isn't available.</p>
         <Link to="/" className="mt-2 inline-block text-link hover:underline">
           Back to Messages
@@ -240,9 +270,9 @@ function ServerHeaderContent({ server, onSearch }: { server: ServerDetail; onSea
       <ColumnHeader
         title={
           <DropdownMenu>
-            <DropdownMenuTrigger className="group/title -ml-1 flex max-w-full items-center gap-1 rounded-xl px-1 outline-none hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/30">
+            <DropdownMenuTrigger className="group/title -ml-1.5 flex max-w-full items-center gap-1 rounded-lg px-1.5 py-1 outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring/30">
               <span className="truncate">{server.name}</span>
-              <ChevronDown className="size-5 shrink-0 text-subtle-foreground transition-transform group-data-[state=open]/title:rotate-180" />
+              <ChevronDown className="size-4 shrink-0 text-subtle-foreground transition-transform group-data-[state=open]/title:rotate-180" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-56">
               <DropdownMenuLabel className="font-normal text-muted-foreground">
@@ -275,17 +305,13 @@ function ServerHeaderContent({ server, onSearch }: { server: ServerDetail; onSea
             </DropdownMenuContent>
           </DropdownMenu>
         }
-        subtitle={`${server.memberCount} ${server.memberCount === 1 ? "member" : "members"}`}
         action={
           canManage ? (
             <DropdownMenu>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <DropdownMenuTrigger
-                    aria-label="Create"
-                    className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_4px_12px_rgb(0_0_0/0.18)] outline-none transition-transform hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/30 data-[state=open]:scale-95"
-                  >
-                    <Plus className="size-5" />
+                  <DropdownMenuTrigger aria-label="Create" className={COMPOSE_BUTTON}>
+                    <SquarePen className="size-4" />
                   </DropdownMenuTrigger>
                 </TooltipTrigger>
                 <TooltipContent>Create</TooltipContent>
@@ -306,9 +332,9 @@ function ServerHeaderContent({ server, onSearch }: { server: ServerDetail; onSea
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <RoundAction label="New message" onClick={onSearch}>
-              <Plus className="size-5" />
-            </RoundAction>
+            <ComposeButton label="New message" onClick={onSearch}>
+              <SquarePen className="size-4" />
+            </ComposeButton>
           )
         }
       />
@@ -337,9 +363,9 @@ function ChannelsSection({
 
   if (server.isPending) {
     return (
-      <div className="space-y-1.5 px-2 pt-3" aria-busy="true">
+      <div className="space-y-1.5 px-1 pt-5" aria-busy="true">
         {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-9 w-full rounded-xl" />
+          <Skeleton key={i} className="h-7 w-full rounded-lg" />
         ))}
       </div>
     );
@@ -358,7 +384,7 @@ function ChannelsSection({
         )
       }
     >
-      <ul className="space-y-0.5">
+      <ul className="space-y-px">
         {server.data.channels
           .filter((channel) => !prefs[roomKey({ type: "CHANNEL", id: channel.id })]?.pinnedAt)
           .map((channel) => (
@@ -374,6 +400,7 @@ function ChannelsSection({
           </li>
         ))}
       </ul>
+      {canManage && <AddRow label="Add channels" onClick={() => setCreateOpen(true)} />}
       <CreateChannelDialog serverId={serverId} open={createOpen} onOpenChange={setCreateOpen} />
     </SidebarSection>
   );
@@ -420,13 +447,13 @@ export function ChannelRow({
             to={`/s/${serverId}/${channelId}`}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "h-10 px-3 text-[14px] group-hover/row:pr-10",
+              "h-8 px-2.5 text-[14px] group-hover/row:pr-9",
               rowClassName(active),
               muted && !active && "opacity-60",
               active ? "font-medium text-foreground" : emphasize ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <Hash className="size-4 shrink-0 opacity-70" />
+            <Hash className="size-4 shrink-0 text-subtle-foreground" />
             <span className="min-w-0 truncate">{name}</span>
             {serverName && <span className="min-w-0 truncate text-xs font-normal text-subtle-foreground">{serverName}</span>}
             <span className="ml-auto flex shrink-0 items-center">
@@ -444,7 +471,7 @@ export function ChannelRow({
             label={`#${name}`}
             onDelete={canManage ? () => setDeleteOpen(true) : undefined}
             deleteLabel="Delete Channel…"
-            className="absolute top-1.5 right-1.5"
+            className="absolute top-1 right-1"
           />
         </div>
       </RoomContextMenu>
@@ -516,7 +543,7 @@ function PinnedSection({
 
   return (
     <SidebarSection id="pinned" title="Pinned">
-      <ul className="space-y-0.5">
+      <ul className="space-y-px">
         {rows.map((row) => (
           <li key={row.key}>{row.node}</li>
         ))}
