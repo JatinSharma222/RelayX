@@ -9,17 +9,24 @@ import { roomKey, useConversations } from "@/lib/queries";
 import { plainText } from "@/lib/rich-text";
 import { shortStamp } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { useUnread } from "@/state/island";
+import { CountBadge, rowClassName, type ListFilter } from "@/features/shell/sidebar";
+import { useIslandStore, useUnread } from "@/state/island";
 import { useOutboxStore, usePresence, useTypists } from "@/state/live";
 
 export function ConversationList({
   activeId,
   onNewConversation,
+  filter = "all",
+  compact = false,
 }: {
   activeId: string | undefined;
   onNewConversation: () => void;
+  filter?: ListFilter;
+  /** One-line rows (used beside a server's channels). */
+  compact?: boolean;
 }) {
   const conversations = useConversations();
+  const unread = useIslandStore((state) => state.unread);
 
   if (conversations.isPending) {
     return (
@@ -39,7 +46,7 @@ export function ConversationList({
 
   if (conversations.isError) {
     return (
-      <p className="px-2 py-1 text-[13px] text-muted-foreground">
+      <p className="px-3 py-1 text-[13px] text-muted-foreground">
         Couldn't load messages.{" "}
         <button className="text-link hover:underline" onClick={() => void conversations.refetch()}>
           Try Again
@@ -50,7 +57,7 @@ export function ConversationList({
 
   if (conversations.data.length === 0) {
     return (
-      <p className="px-2 py-1 text-[13px] text-muted-foreground">
+      <p className="px-3 py-1 text-[13px] text-muted-foreground">
         No messages yet.{" "}
         <button className="text-link hover:underline" onClick={onNewConversation}>
           Start a conversation
@@ -59,25 +66,36 @@ export function ConversationList({
     );
   }
 
+  const visible =
+    filter === "unread"
+      ? conversations.data.filter(
+          (c) => c.id === activeId || (unread[roomKey({ type: "CONVERSATION", id: c.id })] ?? 0) > 0
+        )
+      : conversations.data;
+
+  if (visible.length === 0) {
+    return <p className="px-3 py-1 text-[13px] text-muted-foreground">You're all caught up.</p>;
+  }
+
   return (
-    <nav aria-label="Messages">
-      <ul className="space-y-px">
-        {conversations.data.map((conversation) => (
-          <li key={conversation.id}>
-            <ConversationRow conversation={conversation} active={conversation.id === activeId} />
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <ul className="space-y-0.5">
+      {visible.map((conversation) => (
+        <li key={conversation.id}>
+          <ConversationRow conversation={conversation} active={conversation.id === activeId} compact={compact} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
 const ConversationRow = memo(function ConversationRow({
   conversation,
   active,
+  compact,
 }: {
   conversation: ConversationSummary;
   active: boolean;
+  compact: boolean;
 }) {
   const me = useCurrentUser();
   const key = roomKey({ type: "CONVERSATION", id: conversation.id });
@@ -91,19 +109,50 @@ const ConversationRow = memo(function ConversationRow({
   const last = conversation.lastMessage;
   const fromMe = last?.senderId === me.id;
 
+  const preview = hasFailed ? (
+    <span className="text-destructive">Not delivered</span>
+  ) : typing ? (
+    <span className="italic">typing…</span>
+  ) : last ? (
+    <>
+      {fromMe && "You: "}
+      {plainText(last.content)}
+    </>
+  ) : (
+    "No messages yet"
+  );
+
+  if (compact) {
+    return (
+      <Link
+        to={`/c/${conversation.id}`}
+        aria-current={active ? "page" : undefined}
+        className={cn("h-10 px-3", rowClassName(active))}
+      >
+        <UserAvatar
+          user={conversation.participant}
+          size="sm"
+          presence={presence?.status === "OFFLINE" ? undefined : presence?.status}
+          presenceRingClassName="ring-presence-ring"
+        />
+        <span className={cn("min-w-0 flex-1 truncate text-[14px]", unread > 0 ? "font-semibold" : "text-muted-foreground")}>
+          {conversation.participant.displayName}
+        </span>
+        {typing && !active ? (
+          <span className="text-xs text-subtle-foreground italic">typing…</span>
+        ) : (
+          <CountBadge count={unread} />
+        )}
+      </Link>
+    );
+  }
+
   return (
     <Link
       to={`/c/${conversation.id}`}
       aria-current={active ? "page" : undefined}
-      className={cn(
-        "relative flex items-center gap-2.5 rounded-lg py-2 pr-2 pl-4 outline-none transition-colors",
-        "focus-visible:ring-2 focus-visible:ring-ring/40",
-        active ? "bg-sidebar-accent" : "hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
-      )}
+      className={cn("py-2.5 pr-3 pl-3", rowClassName(active))}
     >
-      {unread > 0 && (
-        <span className="absolute top-1/2 left-1 size-2 -translate-y-1/2 rounded-full bg-primary" aria-hidden="true" />
-      )}
       <UserAvatar
         user={conversation.participant}
         size="lg"
@@ -112,28 +161,26 @@ const ConversationRow = memo(function ConversationRow({
       />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
-          <span className="truncate text-[14px] font-semibold">{conversation.participant.displayName}</span>
+          <span className={cn("truncate text-[14px]", unread > 0 ? "font-bold" : "font-semibold")}>
+            {conversation.participant.displayName}
+          </span>
           {last && (
             <time dateTime={last.createdAt} className="ml-auto shrink-0 text-[12px] text-subtle-foreground tabular-nums">
               {shortStamp(last.createdAt)}
             </time>
           )}
         </span>
-        <span className="mt-px line-clamp-2 text-[13px] leading-snug text-muted-foreground">
-          {hasFailed ? (
-            <span className="text-destructive">Not Delivered</span>
-          ) : typing ? (
-            <span className="italic">typing…</span>
-          ) : last ? (
-            <>
-              {fromMe && "You: "}
-              {plainText(last.content)}
-            </>
-          ) : (
-            "No messages yet"
-          )}
+        <span className="mt-px flex items-start gap-2">
+          <span
+            className={cn(
+              "line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug",
+              unread > 0 ? "text-foreground" : "text-muted-foreground"
+            )}
+          >
+            {preview}
+          </span>
+          <CountBadge count={unread} />
         </span>
-        {unread > 0 && <span className="sr-only">{unread} unread</span>}
       </span>
     </Link>
   );

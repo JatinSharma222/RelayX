@@ -4,6 +4,7 @@ import { ChevronRight, MessageCirclePlus, Plus, Search, Ticket } from "lucide-re
 
 import { BrandGlyph } from "@/components/brand";
 import { Kbd } from "@/components/ui/kbd";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { useCurrentUser } from "@/features/auth/session";
 import { CommandBar } from "@/features/command-bar/command-bar";
@@ -101,6 +102,21 @@ export function AppShell() {
             )}
           </main>
         </div>
+
+        {/* Floating search (the references' corner button); only where it can't cover the composer. */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Search"
+              className="fixed right-6 bottom-6 z-30 hidden size-14 place-items-center rounded-2xl bg-rail text-white shadow-[0_12px_30px_rgb(0_0_0/0.25)] outline-none transition-transform hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/40 active:scale-95 2xl:grid"
+            >
+              <Search className="size-6" strokeWidth={1.75} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="left">Search ({isMac ? "⌘K" : "Ctrl K"})</TooltipContent>
+        </Tooltip>
 
         <Island anchorRef={mainRef} />
         <CommandBar open={commandOpen} onOpenChange={setCommandOpen} />
