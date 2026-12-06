@@ -3,13 +3,13 @@ import { Link } from "react-router";
 import { Plus } from "lucide-react";
 
 import { BrandGlyph } from "@/components/brand";
-import { initials } from "@/components/user-avatar";
+import { initials, monogramTint } from "@/components/user-avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ServerSummary } from "@/lib/api";
 import { roomKey, useConversations, useServers } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { useIslandStore, useServerHasUnread } from "@/state/island";
+import { useIslandStore, useServerHasUnread, useServerMentions } from "@/state/island";
 
 /** Slim rail of rounded-square tiles: Messages, your servers, add a server. */
 export function Rail({
@@ -54,13 +54,21 @@ export function Rail({
 
 function ServerTile({ server, active }: { server: ServerSummary; active: boolean }) {
   const unread = useServerHasUnread(server.id);
+  const mentions = useServerMentions(server.id);
 
   return (
-    <RailTile to={`/s/${server.id}`} label={server.name} active={active} unread={unread}>
+    <RailTile to={`/s/${server.id}`} label={server.name} active={active} unread={unread} mentions={mentions} filled>
       {server.iconUrl ? (
         <img src={server.iconUrl} alt="" className="size-full rounded-[inherit] object-cover" />
       ) : (
-        <span aria-hidden="true" className="text-[0.8125rem] font-semibold tracking-tight">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "grid size-full place-items-center rounded-[inherit] text-[0.8125rem] font-semibold tracking-tight",
+            monogramTint(server.id),
+            !active && "opacity-85 transition-opacity group-hover/tile:opacity-100"
+          )}
+        >
           {initials(server.name)}
         </span>
       )}
@@ -84,7 +92,9 @@ function RailTile({
   label,
   active = false,
   unread = false,
+  mentions = 0,
   quiet = false,
+  filled = false,
   children,
 }: {
   to?: string;
@@ -92,14 +102,20 @@ function RailTile({
   label: string;
   active?: boolean;
   unread?: boolean;
+  /** @mentions of you, shown as a badge on the tile's corner. */
+  mentions?: number;
   /** No tile fill until hovered (the + button). */
   quiet?: boolean;
+  /** The child paints the whole tile (server monograms and icons). */
+  filled?: boolean;
   children: ReactNode;
 }) {
   const className = cn(
-    "relative grid size-tile shrink-0 place-items-center rounded-tile outline-none transition-[background-color,box-shadow,color]",
+    "group/tile relative grid size-tile shrink-0 place-items-center rounded-tile outline-none transition-[background-color,box-shadow,color]",
     "focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent",
-    active
+    filled
+      ? cn("text-white", active && "ring-2 ring-foreground/70 ring-offset-2 ring-offset-chrome")
+      : active
       ? "bg-primary text-primary-foreground ring-2 ring-primary/25 ring-offset-0"
       : quiet
         ? "text-rail-foreground hover:bg-tile hover:text-rail-active"
@@ -119,10 +135,19 @@ function RailTile({
         />
       )}
       {children}
+      {mentions > 0 && (
+        <span
+          aria-hidden="true"
+          className="absolute -right-1 -bottom-1 grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[0.625rem] leading-none font-semibold text-white tabular-nums ring-2 ring-chrome"
+        >
+          {mentions > 9 ? "9+" : mentions}
+        </span>
+      )}
     </>
   );
 
-  const accessibleName = unread ? `${label}, unread messages` : label;
+  const accessibleName =
+    mentions > 0 ? `${label}, ${mentions} mention${mentions === 1 ? "" : "s"}` : unread ? `${label}, unread messages` : label;
 
   return (
     <Tooltip>

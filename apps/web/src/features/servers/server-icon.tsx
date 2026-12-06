@@ -1,4 +1,4 @@
-import { initials, MONOGRAM } from "@/components/user-avatar";
+import { initials, monogramTint } from "@/components/user-avatar";
 import { cn } from "@/lib/utils";
 
 /** Rounded-square monogram for a server (rounded squares = groups, circles = people). */
@@ -20,7 +20,7 @@ export function ServerIcon({
       aria-hidden="true"
       className={cn(
         "grid size-6 shrink-0 place-items-center rounded-md text-[length:max(0.625rem,10px)] font-semibold",
-        MONOGRAM,
+        monogramTint(server.id),
         className
       )}
     >

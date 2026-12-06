@@ -222,6 +222,17 @@ export function useServerHasUnread(serverId: string): boolean {
   });
 }
 
+/** @mentions of you across a server's channels (muted ones included: mentions always count). */
+export function useServerMentions(serverId: string): number {
+  return useIslandStore((state) => {
+    let total = 0;
+    for (const [key, count] of Object.entries(state.mentions)) {
+      if (state.channelServers[key] === serverId) total += count;
+    }
+    return total;
+  });
+}
+
 export function useMentionCount(roomKey: string): number {
   return useIslandStore((state) => state.mentions[roomKey] ?? 0);
 }
