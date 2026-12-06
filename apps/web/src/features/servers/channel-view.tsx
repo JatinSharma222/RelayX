@@ -73,6 +73,17 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
     [members.data]
   );
 
+  const mentionCandidates = useMemo(
+    () =>
+      (members.data ?? []).map((m) => ({
+        id: m.id,
+        username: m.username,
+        displayName: m.nickname || m.displayName,
+        avatarUrl: m.avatarUrl,
+      })),
+    [members.data]
+  );
+
   const resolveSender = useCallback(
     (userId: string): Sender => {
       if (userId === me.id) return me;
@@ -176,6 +187,7 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
           room={room}
           placeholder={`Message #${channel.name}`}
           resolveName={(userId) => resolveSender(userId).displayName}
+          mentionCandidates={mentionCandidates}
         />
       </div>
 

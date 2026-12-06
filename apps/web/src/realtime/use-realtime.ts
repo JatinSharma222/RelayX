@@ -9,18 +9,18 @@ import { relay } from "./relay-client";
 import { startRealtime } from "./sync";
 
 /** Runs the realtime layer for the signed-in user while mounted. */
-export function useRealtime(currentUserId: string): void {
+export function useRealtime(currentUser: { id: string; username: string }): void {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
   useEffect(
     () =>
-      startRealtime(queryClient, currentUserId, (room) =>
+      startRealtime(queryClient, currentUser, (room) =>
         navigate(room.type === "CONVERSATION" ? `/c/${room.id}` : `/s/${serverOfChannel(room.id)}/${room.id}`)
       ),
     // navigate is stable enough; restarting the socket on every render would be wrong.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [queryClient, currentUserId]
+    [queryClient, currentUser.id, currentUser.username]
   );
 
   /** Finds the server that owns a channel from the cached server details. */

@@ -12,6 +12,8 @@ import { editMessage, notifyTyping, sendMessage, stopTyping } from "@/realtime/s
 import { useComposerStore } from "@/state/composer";
 import { useConnection } from "@/state/live";
 
+import { useMentionPicker, type MentionCandidate } from "./mention-picker";
+
 const MAX = Limits.MESSAGE_MAX_LENGTH;
 const COUNTER_FROM = MAX - 500;
 const TYPING_IDLE_MS = 2_000;
@@ -23,9 +25,12 @@ export function Composer({
   room,
   placeholder,
   resolveName,
+  mentionCandidates = [],
 }: {
   room: Room;
   placeholder: string;
+  /** People who can be @mentioned here. */
+  mentionCandidates?: MentionCandidate[];
   /** Display name for a user id (for "Replying to …"). */
   resolveName: (userId: string) => string;
 }) {
@@ -134,8 +139,17 @@ export function Composer({
     return false;
   }
 
+  const mention = useMentionPicker({
+    textareaRef,
+    value,
+    setValue: update,
+    candidates: mentionCandidates,
+    excludeId: me.id,
+  });
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return;
+    if (mention.onKeyDown(event)) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       submit();
@@ -187,15 +201,23 @@ export function Composer({
         )}
         <div
           className={cn(
-            "flex items-end gap-2 rounded-[24px] bg-pill py-1.5 pr-1.5 pl-5 transition-shadow",
+            "relative flex items-end gap-2 rounded-[24px] bg-pill py-1.5 pr-1.5 pl-5 transition-shadow",
             "focus-within:ring-3 focus-within:ring-ring/15",
             tooLong && "ring-2 ring-destructive/60"
           )}
         >
+          {mention.popup}
           <Textarea
             ref={textareaRef}
             value={value}
-            onChange={(e) => update(e.target.value)}
+            onChange={(e) => {
+              update(e.target.value);
+              mention.sync();
+            }}
+            onSelect={mention.sync}
+            aria-autocomplete="list"
+            aria-controls={mention.open ? "mention-suggestions" : undefined}
+            aria-expanded={mention.open}
             onKeyDown={onKeyDown}
             onBlur={() => stopTyping(room)}
             rows={1}

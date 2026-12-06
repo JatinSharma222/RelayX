@@ -4,18 +4,28 @@ import type { ReactNode } from "react";
  * Light, chat-style formatting for message text — no HTML is ever parsed:
  *
  *   ```code block```   `inline code`   **bold**   *italic* / _italic_
- *   ~~strike~~         http(s)://… and www.… links
+ *   ~~strike~~         http(s)://… and www.… links   @mentions
  *
  * Code (block or inline) is shown verbatim; everything else may nest.
  */
-export function RichText({ text, linkClassName }: { text: string; linkClassName?: string }): ReactNode {
+export function RichText({
+  text,
+  linkClassName,
+  myUsername,
+}: {
+  text: string;
+  linkClassName?: string;
+  /** `@you` mentions get extra emphasis. */
+  myUsername?: string;
+}): ReactNode {
+  const options = { linkClassName, myUsername };
   const parts: ReactNode[] = [];
   const fence = /```(?:[\w+-]*\n)?([\s\S]*?)```/g;
   let last = 0;
   let match: RegExpExecArray | null;
 
   while ((match = fence.exec(text))) {
-    if (match.index > last) parts.push(...inline(text.slice(last, match.index), linkClassName, `t${last}`));
+    if (match.index > last) parts.push(...inline(text.slice(last, match.index), options, `t${last}`));
     parts.push(
       <pre
         key={`pre${match.index}`}
@@ -27,7 +37,7 @@ export function RichText({ text, linkClassName }: { text: string; linkClassName?
     last = match.index + match[0].length;
   }
 
-  if (last < text.length) parts.push(...inline(text.slice(last), linkClassName, `t${last}`));
+  if (last < text.length) parts.push(...inline(text.slice(last), options, `t${last}`));
   return parts;
 }
 
@@ -40,11 +50,15 @@ const INLINE = new RegExp(
     /(?<![\w*])\*(?=[^\s*])([\s\S]+?)(?<=[^\s*])\*(?![\w*])/.source, // 4: italic *
     /(?<![\w_])_(?=[^\s_])([\s\S]+?)(?<=[^\s_])_(?![\w_])/.source, // 5: italic _
     /\b((?:https?:\/\/|www\.)[^\s<>"]+)/.source, // 6: link
+    /(?<![\w@])@([a-z0-9_]{3,32})\b/.source, // 7: mention
   ].join("|"),
   "g"
 );
 
-function inline(text: string, linkClassName: string | undefined, keyPrefix: string): ReactNode[] {
+type InlineOptions = { linkClassName?: string; myUsername?: string };
+
+function inline(text: string, options: InlineOptions, keyPrefix: string): ReactNode[] {
+  const { linkClassName } = options;
   const out: ReactNode[] = [];
   let last = 0;
   let match: RegExpExecArray | null;
@@ -62,11 +76,21 @@ function inline(text: string, linkClassName: string | undefined, keyPrefix: stri
         </code>
       );
     } else if (match[2] !== undefined) {
-      node = <strong key={key} className="font-semibold">{inline(match[2], linkClassName, key)}</strong>;
+      node = <strong key={key} className="font-semibold">{inline(match[2], options, key)}</strong>;
     } else if (match[3] !== undefined) {
-      node = <s key={key}>{inline(match[3], linkClassName, key)}</s>;
+      node = <s key={key}>{inline(match[3], options, key)}</s>;
     } else if (match[4] !== undefined || match[5] !== undefined) {
-      node = <em key={key}>{inline((match[4] ?? match[5])!, linkClassName, key)}</em>;
+      node = <em key={key}>{inline((match[4] ?? match[5])!, options, key)}</em>;
+    } else if (match[7] !== undefined) {
+      const isMe = match[7] === options.myUsername;
+      node = (
+        <span
+          key={key}
+          className={isMe ? "rounded-[5px] bg-current/15 px-1 font-semibold" : "font-semibold"}
+        >
+          @{match[7]}
+        </span>
+      );
     } else {
       const url = trimUrl(match[6]!);
       consumed = url;

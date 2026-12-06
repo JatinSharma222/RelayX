@@ -101,6 +101,7 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
         room={room}
         placeholder={`Message ${person.displayName}`}
         resolveName={(userId) => resolveSender(userId).displayName}
+        mentionCandidates={[person]}
       />
 
       <Sheet open={infoOpen} onOpenChange={setInfoOpen}>

@@ -10,7 +10,12 @@ import type { RoomReadSummary } from "@/lib/api";
  */
 
 export type IncomingActivity = {
-  conversationId: string;
+  /** `roomKey` of the room the message arrived in. */
+  roomKey: string;
+  /** Where "open" goes. */
+  path: string;
+  /** e.g. "in #general" for channel mentions; absent for DMs. */
+  context?: string;
   senderName: string;
   senderAvatarUrl: string | null;
   senderId: string;
@@ -68,7 +73,8 @@ export const useIslandStore = create<IslandStore>((set) => ({
     set((state) => ({
       incoming: {
         ...activity,
-        count: (state.incoming?.count ?? 0) + 1,
+        // "+N more" only counts messages from the same room.
+        count: state.incoming?.roomKey === activity.roomKey ? state.incoming.count + 1 : 1,
         version: ++version,
       },
     })),
@@ -86,7 +92,7 @@ export const useIslandStore = create<IslandStore>((set) => ({
         unread,
         // Opening the conversation the Island is announcing resolves it.
         incoming:
-          state.incoming && roomKey === `CONVERSATION:${state.incoming.conversationId}`
+          state.incoming && roomKey === state.incoming.roomKey
             ? null
             : state.incoming,
       };

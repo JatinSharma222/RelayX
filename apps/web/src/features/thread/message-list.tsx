@@ -466,6 +466,7 @@ function MessageBubble({
   mine: boolean;
   position: Position;
 }) {
+  const me = useCurrentUser();
   const failed = message.delivery === "failed";
   const pending = message.delivery === "queued" || message.delivery === "sending";
 
@@ -492,6 +493,7 @@ function MessageBubble({
       {message.replyTo && <ReplyQuote reply={message.replyTo} />}
       <RichText
         text={message.content}
+        myUsername={me.username}
         linkClassName={cn(
           "underline underline-offset-2 [overflow-wrap:anywhere]",
           mine ? "decoration-current/50 hover:decoration-current" : "text-link decoration-link/40 hover:decoration-link"

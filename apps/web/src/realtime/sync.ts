@@ -2,19 +2,23 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import type { ReplyPreview } from "@repo/shared";
 
-import { api, type ConversationSummary, type WireMessage } from "@/lib/api";
+import { api, type ConversationSummary, type ServerDetail, type WireMessage } from "@/lib/api";
 import {
   applyReaction,
   conversationsKey,
   insertMessage,
+  membersKey,
   messagesKey,
   patchMessage,
   removeMessage,
   replaceMessage,
   roomKey,
   roomOfMessage,
+  serverKey,
+  serversKey,
   type Room,
 } from "@/lib/queries";
+import { mentions } from "@/lib/mentions";
 import { plainText } from "@/lib/rich-text";
 import { useIslandStore } from "@/state/island";
 import {
@@ -165,6 +169,100 @@ export function setReaction(room: Room, messageId: string, userId: string, emoji
   relay.send({ type: "REACTION_SET", payload: { messageId, emoji, active } });
 }
 
+/** The server that owns a channel: from cache, else by loading your servers' details. */
+async function findServerOfChannel(queryClient: QueryClient, channelId: string): Promise<ServerDetail | undefined> {
+  const owns = (server: ServerDetail | undefined) => server?.channels.some((c) => c.id === channelId);
+
+  for (const query of queryClient.getQueryCache().findAll({ queryKey: ["server"] })) {
+    const server = query.state.data as ServerDetail | undefined;
+    if (owns(server)) return server;
+  }
+
+  const servers = await queryClient.fetchQuery({ queryKey: serversKey, queryFn: api.servers, staleTime: 60_000 });
+  for (const summary of servers) {
+    const server = await queryClient.fetchQuery({
+      queryKey: serverKey(summary.id),
+      queryFn: () => api.server(summary.id),
+      staleTime: 60_000,
+    });
+    if (owns(server)) return server;
+  }
+  return undefined;
+}
+
+type OpenRoom = (room: Room) => void;
+
+/** Island + desktop notification for a channel message that @mentions you. */
+async function announceMention(
+  queryClient: QueryClient,
+  room: Room,
+  key: string,
+  message: WireMessage,
+  openRoom: OpenRoom
+): Promise<void> {
+  const server = await findServerOfChannel(queryClient, room.id).catch(() => undefined);
+  const members = server
+    ? await queryClient
+        .fetchQuery({ queryKey: membersKey(server.id), queryFn: () => api.members(server.id), staleTime: 60_000 })
+        .catch(() => [])
+    : [];
+
+  const sender = members.find((m) => m.id === message.senderId);
+  const senderName = sender?.nickname || sender?.displayName || "Someone";
+  const channelName = server?.channels.find((c) => c.id === room.id)?.name ?? "a channel";
+
+  // You may have opened the channel while we were looking things up.
+  const island = useIslandStore.getState();
+  if (island.activeRoom === key && document.visibilityState === "visible") return;
+
+  island.pushIncoming({
+    roomKey: key,
+    path: server ? `/s/${server.id}/${room.id}` : "/",
+    context: `in #${channelName}`,
+    senderId: message.senderId,
+    senderName,
+    senderAvatarUrl: sender?.avatarUrl ?? null,
+    preview: plainText(message.content),
+  });
+  notify({
+    title: `${senderName} in #${channelName}`,
+    body: plainText(message.content),
+    tag: key,
+    icon: sender?.avatarUrl,
+    onClick: () => openRoom(room),
+  });
+}
+
+/** Island + desktop notification for a direct message. */
+function announceDirectMessage(
+  queryClient: QueryClient,
+  room: Room,
+  key: string,
+  message: WireMessage,
+  openRoom: OpenRoom
+): void {
+  const conversation = queryClient
+    .getQueryData<ConversationSummary[]>(conversationsKey)
+    ?.find((c) => c.id === room.id);
+  const senderName = conversation?.participant.displayName ?? "New message";
+
+  useIslandStore.getState().pushIncoming({
+    roomKey: key,
+    path: `/c/${room.id}`,
+    senderId: message.senderId,
+    senderName,
+    senderAvatarUrl: conversation?.participant.avatarUrl ?? null,
+    preview: plainText(message.content),
+  });
+  notify({
+    title: senderName,
+    body: plainText(message.content),
+    tag: key,
+    icon: conversation?.participant.avatarUrl,
+    onClick: () => openRoom(room),
+  });
+}
+
 /** Make sure the socket is subscribed to a room (e.g. a brand-new DM or channel). */
 export function joinRoom(room: Room): void {
   relay.send({ type: "ROOM_JOIN", payload: { roomId: room.id, roomType: room.type } });
@@ -204,10 +302,11 @@ export function leaveRoom(room: Room): void {
 /** Connects the gateway and keeps caches/stores in sync. Returns a cleanup. */
 export function startRealtime(
   queryClient: QueryClient,
-  currentUserId: string,
+  currentUser: { id: string; username: string },
   /** Opens a room (used when a desktop notification is clicked). */
   openRoom: (room: Room) => void
 ): () => void {
+  const currentUserId = currentUser.id;
   const unsubscribers: (() => void)[] = [];
   queryClientRef = queryClient;
   const on: typeof relay.on = (type, handler) => {
@@ -286,31 +385,16 @@ export function startRealtime(
           void queryClient.invalidateQueries({ queryKey: query.queryKey });
         }
       }
-      return; // The Island only announces direct messages.
+
+      // Channels are quiet unless you're @mentioned.
+      if (!mentions(message.content, currentUser.username)) return;
+      if (usePresenceStore.getState().self === "DND") return;
+      void announceMention(queryClient, room, key, message, openRoom);
+      return;
     }
 
     if (usePresenceStore.getState().self === "DND") return;
-
-    const conversation = queryClient
-      .getQueryData<ConversationSummary[]>(conversationsKey)
-      ?.find((c) => c.id === room.id);
-
-    const senderName = conversation?.participant.displayName ?? "New message";
-    island.pushIncoming({
-      conversationId: room.id,
-      senderId: message.senderId,
-      senderName,
-      senderAvatarUrl: conversation?.participant.avatarUrl ?? null,
-      preview: plainText(message.content),
-    });
-
-    notify({
-      title: senderName,
-      body: plainText(message.content),
-      tag: key,
-      icon: conversation?.participant.avatarUrl,
-      onClick: () => openRoom(room),
-    });
+    announceDirectMessage(queryClient, room, key, message, openRoom);
   });
 
   on("ERROR", (event) => {

@@ -228,7 +228,7 @@ export function Island() {
               activity={activity.activity}
               onOpen={() => {
                 clearIncoming();
-                navigate(`/c/${activity.activity.conversationId}`);
+                navigate(activity.activity.path);
               }}
               onDismiss={clearIncoming}
             />
@@ -371,7 +371,11 @@ function IncomingCard({
       <button
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-full py-0.5 pr-2 pl-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-island-muted"
-        aria-label={`Open conversation with ${activity.senderName}`}
+        aria-label={
+          activity.context
+            ? `Open message from ${activity.senderName} ${activity.context}`
+            : `Open conversation with ${activity.senderName}`
+        }
       >
         <UserAvatar
           user={{ id: activity.senderId, displayName: activity.senderName, avatarUrl: activity.senderAvatarUrl }}
@@ -380,6 +384,7 @@ function IncomingCard({
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2 text-sm">
             <span className="truncate font-medium">{activity.senderName}</span>
+            {activity.context && <span className="shrink-0 text-xs text-island-muted">{activity.context}</span>}
             {more > 0 && <span className="shrink-0 text-xs text-island-muted">+{more} more</span>}
           </span>
           <span className="block truncate text-[13px] text-island-muted">{activity.preview}</span>

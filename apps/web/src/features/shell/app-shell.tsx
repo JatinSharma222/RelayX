@@ -23,7 +23,7 @@ export function AppShell() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [addServerOpen, setAddServerOpen] = useState(false);
 
-  useRealtime(me.id);
+  useRealtime(me);
   useUnreadTitle();
 
   // ⌘K / Ctrl+K opens search from anywhere.
