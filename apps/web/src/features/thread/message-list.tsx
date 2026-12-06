@@ -102,8 +102,11 @@ export function MessageList({
   resolveSender,
   typingLabel,
   canModerate = false,
+  peerReadAt,
 }: {
   room: Room;
+  /** DMs: how far the other person has read (enables "Read" receipts). */
+  peerReadAt?: string | null;
   /** Whether you may delete other people's messages here. */
   canModerate?: boolean;
   /** Accessible name of the message log. */
@@ -170,6 +173,15 @@ export function MessageList({
   }, [readMarker, readsLoaded, history.isPending, key]);
 
   const blocks = useMemo(() => buildBlocks(messages, me.id, readMarker), [messages, me.id, readMarker]);
+
+  // DMs: "Delivered" / "Read" under your latest message, while it's the last word.
+  const receipt = useMemo(() => {
+    if (peerReadAt === undefined) return null;
+    const last = messages[messages.length - 1];
+    if (!last || last.senderId !== me.id || last.delivery !== "delivered") return null;
+    const read = peerReadAt !== null && new Date(peerReadAt).getTime() >= new Date(last.createdAt).getTime();
+    return { key: last.key, read };
+  }, [messages, me.id, peerReadAt]);
 
   // Mark the room read while you're looking at it.
   const visible = useDocumentVisible();
@@ -339,6 +351,7 @@ export function MessageList({
                   mine={block.mine}
                   sender={resolveSender(block.senderId)}
                   messages={block.messages}
+                  receipt={receipt}
                 />
               )
             )}
@@ -384,10 +397,12 @@ function MessageGroup({
   mine,
   sender,
   messages,
+  receipt,
 }: {
   mine: boolean;
   sender: Sender;
   messages: DisplayMessage[];
+  receipt: { key: string; read: boolean } | null;
 }) {
   const first = messages[0]!;
 
@@ -408,7 +423,13 @@ function MessageGroup({
         <div className="mb-0.5 px-3">{stamp}</div>
         <div className="flex max-w-[min(36rem,80%)] flex-col items-end gap-0.5">
           {messages.map((message, i) => (
-            <MessageBubble key={message.key} message={message} mine position={position(i, messages.length)} />
+            <MessageBubble
+              key={message.key}
+              message={message}
+              mine
+              position={position(i, messages.length)}
+              read={receipt?.key === message.key ? receipt.read : undefined}
+            />
           ))}
         </div>
       </div>
@@ -461,10 +482,13 @@ function MessageBubble({
   message,
   mine,
   position,
+  read,
 }: {
   message: DisplayMessage;
   mine: boolean;
   position: Position;
+  /** DMs only, on your latest message: whether the other person has read it. */
+  read?: boolean;
 }) {
   const me = useCurrentUser();
   const failed = message.delivery === "failed";
@@ -529,13 +553,20 @@ function MessageBubble({
         bubble
       )}
 
-      {mine && <DeliveryStatus message={message} />}
+      {mine && <DeliveryStatus message={message} read={read} />}
     </div>
   );
 }
 
-function DeliveryStatus({ message }: { message: DisplayMessage }) {
-  if (message.delivery === "delivered") return <span className="sr-only">Delivered</span>;
+function DeliveryStatus({ message, read }: { message: DisplayMessage; read?: boolean }) {
+  if (message.delivery === "delivered") {
+    if (read === undefined) return <span className="sr-only">Delivered</span>;
+    return (
+      <span className="mt-1 px-1 text-[11px] font-medium text-subtle-foreground" aria-live="polite">
+        {read ? "Read" : "Delivered"}
+      </span>
+    );
+  }
 
   if (message.delivery === "failed" && message.clientTempId) {
     const id = message.clientTempId;

@@ -28,6 +28,7 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
   const person = conversation?.participant;
   const presence = usePresence(person?.id);
   const typing = useTypists(key).length > 0;
+  const peerReadAt = useIslandStore((state) => state.peerReads[key]?.lastReadAt ?? null);
 
   useEffect(() => {
     setActiveRoom(key);
@@ -81,6 +82,7 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
       <MessageList
         room={room}
         label={`Messages with ${person.displayName}`}
+        peerReadAt={peerReadAt}
         resolveSender={resolveSender}
         typingLabel={() => `${person.displayName} is typing…`}
         intro={(isEmpty) => (
