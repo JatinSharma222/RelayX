@@ -3,6 +3,20 @@ import { cn } from "@/lib/utils"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 import { CheckIcon, ChevronRightIcon } from "lucide-react"
 
+/**
+ * One look for the menu and its submenus: blurred translucent panel, 14px
+ * radius, hairline border, soft shadow. Rows are inset by the 4px padding, so
+ * their hover highlight never touches the panel edge.
+ */
+const PANEL =
+  "rounded-[14px] bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-hairline backdrop-blur-2xl backdrop-saturate-150"
+
+/** Gap between a submenu and its menu, and the margin kept inside the window. */
+const SUB_GAP = 8
+const VIEWPORT_MARGIN = 8
+/** The panel's padding (p-1): offsets are measured from the row, which sits this far inside. */
+const PANEL_PADDING = 4
+
 function DropdownMenu({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
@@ -40,7 +54,8 @@ function DropdownMenuContent({
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         align={align}
-        className={cn("z-50 max-h-(--radix-dropdown-menu-content-available-height) w-(--radix-dropdown-menu-trigger-width) min-w-32 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl bg-popover p-1 backdrop-blur-2xl backdrop-saturate-150 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:overflow-hidden data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className )}
+        collisionPadding={VIEWPORT_MARGIN}
+        className={cn("z-50 max-h-(--radix-dropdown-menu-content-available-height) w-(--radix-dropdown-menu-trigger-width) min-w-32 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto", PANEL, "duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:overflow-hidden data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className)}
         {...props}
       />
     </DropdownMenuPrimitive.Portal>
@@ -204,22 +219,68 @@ function DropdownMenuShortcut({
   )
 }
 
+/** Lets a submenu close itself (Esc) and hand focus back to the row that opened it. */
+const SubContext = React.createContext<{
+  close: () => void
+  triggerRef: React.RefObject<HTMLDivElement | null>
+} | null>(null)
+
 function DropdownMenuSub({
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Sub>) {
-  return <DropdownMenuPrimitive.Sub data-slot="dropdown-menu-sub" {...props} />
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
+  const open = openProp ?? uncontrolledOpen
+  const triggerRef = React.useRef<HTMLDivElement>(null)
+
+  const setOpen = React.useCallback(
+    (next: boolean) => {
+      if (openProp === undefined) setUncontrolledOpen(next)
+      onOpenChange?.(next)
+    },
+    [openProp, onOpenChange]
+  )
+  const context = React.useMemo(
+    () => ({
+      close: () => {
+        setOpen(false)
+        triggerRef.current?.focus()
+      },
+      triggerRef,
+    }),
+    [setOpen]
+  )
+
+  return (
+    <SubContext.Provider value={context}>
+      <DropdownMenuPrimitive.Sub data-slot="dropdown-menu-sub" open={open} onOpenChange={setOpen} {...props} />
+    </SubContext.Provider>
+  )
 }
 
 function DropdownMenuSubTrigger({
   className,
   inset,
   children,
+  ref,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger> & {
   inset?: boolean
 }) {
+  const sub = React.useContext(SubContext)
+  const setRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (sub) sub.triggerRef.current = node
+      if (typeof ref === "function") ref(node)
+      else if (ref) ref.current = node
+    },
+    [sub, ref]
+  )
   return (
     <DropdownMenuPrimitive.SubTrigger
+      ref={setRef}
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
       className={cn(
@@ -234,16 +295,47 @@ function DropdownMenuSubTrigger({
   )
 }
 
+/**
+ * A submenu panel. Portalled to the top layer so no ancestor with overflow,
+ * transform or backdrop-filter can clip it; it flips to whichever side has room
+ * (the account menu sits at the right edge, so it opens to the left) with an
+ * 8px gap, stays 8px inside the window and slides up if it would run off the
+ * bottom. Its first row lines up with the row that opened it. Hover opens after
+ * ~100ms with a safe triangle (Radix); Esc closes just the submenu.
+ */
 function DropdownMenuSubContent({
   className,
+  sideOffset = SUB_GAP + PANEL_PADDING,
+  alignOffset = -PANEL_PADDING,
+  collisionPadding = VIEWPORT_MARGIN,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
+  const sub = React.useContext(SubContext)
   return (
-    <DropdownMenuPrimitive.SubContent
-      data-slot="dropdown-menu-sub-content"
-      className={cn("z-50 min-w-[96px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-2xl bg-popover p-1 backdrop-blur-2xl backdrop-saturate-150 text-popover-foreground shadow-lg ring-1 ring-foreground/10 duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className )}
-      {...props}
-    />
+    <DropdownMenuPrimitive.Portal>
+      <DropdownMenuPrimitive.SubContent
+        data-slot="dropdown-menu-sub-content"
+        sideOffset={sideOffset}
+        alignOffset={alignOffset}
+        collisionPadding={collisionPadding}
+        sticky="always"
+        onEscapeKeyDown={(event) => {
+          onEscapeKeyDown?.(event)
+          if (event.defaultPrevented || !sub) return
+          // Radix would close the whole menu; close only this level instead.
+          event.preventDefault()
+          sub.close()
+        }}
+        className={cn(
+          "z-[60] max-h-(--radix-dropdown-menu-content-available-height) min-w-[96px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto",
+          PANEL,
+          "duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          className
+        )}
+        {...props}
+      />
+    </DropdownMenuPrimitive.Portal>
   )
 }
 
