@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Check, Pencil, Reply, Smile, X } from "lucide-react";
+import { ArrowUp, AtSign, Bold, Check, Code, Pencil, Reply, Smile, X } from "lucide-react";
 import { Limits } from "@repo/shared";
 
 import { EmojiPicker } from "@/components/emoji-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCurrentUser } from "@/features/auth/session";
 import { messagesKey, roomKey, type MessagesData, type Room } from "@/lib/queries";
 import { plainText } from "@/lib/rich-text";
@@ -142,17 +143,25 @@ export function Composer({
 
   const [emojiOpen, setEmojiOpen] = useState(false);
 
-  /** Inserts text at the caret (replacing any selection) and puts the caret after it. */
-  function insertAtCaret(text: string) {
+  /**
+   * Wraps the selection in `before`/`after` (or inserts them at the caret)
+   * and selects the wrapped text — so B, </> and @ behave like an editor.
+   */
+  function wrapSelection(before: string, after = "", onDone?: () => void) {
     const textarea = textareaRef.current;
     const start = textarea?.selectionStart ?? value.length;
     const end = textarea?.selectionEnd ?? value.length;
-    update(value.slice(0, start) + text + value.slice(end));
+    const selected = value.slice(start, end);
+    update(value.slice(0, start) + before + selected + after + value.slice(end));
     requestAnimationFrame(() => {
       textarea?.focus();
-      textarea?.setSelectionRange(start + text.length, start + text.length);
+      if (selected) textarea?.setSelectionRange(start + before.length, end + before.length);
+      else textarea?.setSelectionRange(start + before.length, start + before.length);
+      onDone?.();
     });
   }
+
+  const insertAtCaret = (text: string) => wrapSelection(text);
 
   const mention = useMentionPicker({
     textareaRef,
@@ -179,71 +188,36 @@ export function Composer({
 
   const offline = connection.status !== "open" && connection.status !== "idle";
 
+  const selectionIsMultiline = () => {
+    const textarea = textareaRef.current;
+    return Boolean(textarea && value.slice(textarea.selectionStart, textarea.selectionEnd).includes("\n"));
+  };
+
   return (
     <form onSubmit={submit} className="shrink-0 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8">
       <div className="mx-auto max-w-3xl">
-        {editing && (
-          <div className="mb-1.5 flex items-center gap-2 px-4 text-xs text-muted-foreground">
-            <Pencil className="size-3.5" />
-            <span className="font-medium text-foreground">Editing message</span>
-            <span className="hidden sm:inline">· Esc to cancel</span>
-            <button
-              type="button"
-              onClick={() => cancelEdit(key)}
-              aria-label="Cancel editing"
-              className="ml-auto grid size-6 place-items-center rounded-full outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
-        )}
-        {replying && (
-          <div className="mb-1.5 flex items-center gap-2 px-4 text-xs text-muted-foreground">
-            <Reply className="size-3.5 shrink-0" />
-            <span className="min-w-0 truncate">
-              Replying to <span className="font-medium text-foreground">{resolveName(replying.senderId)}</span>
-              {replying.content && <span> · {plainText(replying.content)}</span>}
-            </span>
-            <button
-              type="button"
-              onClick={() => cancelReply(key)}
-              aria-label="Cancel reply"
-              className="ml-auto grid size-6 shrink-0 place-items-center rounded-full outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
-        )}
         <div
           className={cn(
-            "relative flex items-end gap-1 rounded-[24px] bg-pill py-1.5 pr-1.5 pl-1.5 transition-shadow",
-            "focus-within:ring-3 focus-within:ring-ring/15",
+            "relative rounded-[22px] bg-glass-strong shadow-[0_1px_2px_rgb(0_0_0/0.05),0_8px_24px_rgb(0_0_0/0.06)] ring-1 ring-border backdrop-blur-xl transition-shadow",
+            "focus-within:ring-foreground/20",
             tooLong && "ring-2 ring-destructive/60"
           )}
         >
           {mention.popup}
-          <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
-            <PopoverTrigger
-              type="button"
-              aria-label="Insert emoji"
-              className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-black/[0.06] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:text-foreground dark:hover:bg-white/[0.08]"
-            >
-              <Smile className="size-5" />
-            </PopoverTrigger>
-            <PopoverContent
-              side="top"
-              align="start"
-              className="w-auto"
-              onCloseAutoFocus={(event) => event.preventDefault()}
-            >
-              <EmojiPicker
-                onPick={(emoji) => {
-                  setEmojiOpen(false);
-                  insertAtCaret(emoji);
-                }}
-              />
-            </PopoverContent>
-          </Popover>
+
+          {editing && (
+            <ComposerBanner icon={<Pencil className="size-3.5" />} onCancel={() => cancelEdit(key)} cancelLabel="Cancel editing">
+              <span className="font-medium text-foreground">Editing message</span>
+              <span className="hidden sm:inline"> · Esc to cancel</span>
+            </ComposerBanner>
+          )}
+          {replying && (
+            <ComposerBanner icon={<Reply className="size-3.5" />} onCancel={() => cancelReply(key)} cancelLabel="Cancel reply">
+              Replying to <span className="font-medium text-foreground">{resolveName(replying.senderId)}</span>
+              {replying.content && <span> · {plainText(replying.content)}</span>}
+            </ComposerBanner>
+          )}
+
           <Textarea
             ref={textareaRef}
             value={value}
@@ -261,41 +235,132 @@ export function Composer({
             placeholder={placeholder}
             aria-label={placeholder}
             aria-invalid={tooLong || undefined}
-            className="max-h-48 min-h-0 flex-1 resize-none border-0 bg-transparent px-0 py-1.5 text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
+            className="max-h-48 min-h-11 w-full resize-none border-0 bg-transparent px-4 pt-3 pb-1 text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
-          <button
-            type="submit"
-            disabled={!canSend}
-            aria-label={editing ? "Save edit" : "Send message"}
-            className={cn(
-              "grid size-9 shrink-0 place-items-center rounded-full transition-colors outline-none",
-              "focus-visible:ring-3 focus-visible:ring-ring/50",
-              canSend
-                ? "bg-primary text-primary-foreground"
-                : "bg-black/[0.06] text-subtle-foreground/60 dark:bg-white/[0.08]"
-            )}
-          >
-            {editing ? <Check className="size-4" strokeWidth={2.5} /> : <ArrowUp className="size-4" strokeWidth={2.5} />}
-          </button>
-        </div>
 
-        <div className="mt-1.5 flex min-h-4 items-center justify-between px-3 text-[11px] text-subtle-foreground">
-          <span>
-            {offline ? (
-              "You're offline — messages will send when you reconnect."
-            ) : (
-              <span className="hidden sm:inline">
-                <b className="font-medium">Enter</b> to send · <b className="font-medium">Shift + Enter</b> for a new line
-              </span>
-            )}
-          </span>
-          {value.length >= COUNTER_FROM && (
-            <span className={cn("tabular-nums", tooLong && "text-destructive")} aria-live="polite">
-              {value.length.toLocaleString()} / {MAX.toLocaleString()}
+          <div className="flex items-center gap-0.5 px-2 pb-2">
+            <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger type="button" aria-label="Insert emoji" className={TOOL}>
+                    <Smile className="size-[18px]" />
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent>Emoji</TooltipContent>
+              </Tooltip>
+              <PopoverContent
+                side="top"
+                align="start"
+                className="w-auto"
+                onCloseAutoFocus={(event) => event.preventDefault()}
+              >
+                <EmojiPicker
+                  onPick={(emoji) => {
+                    setEmojiOpen(false);
+                    insertAtCaret(emoji);
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
+            <ToolButton label="Mention someone" onClick={() => wrapSelection("@", "", mention.sync)}>
+              <AtSign className="size-[18px]" />
+            </ToolButton>
+            <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+            <ToolButton label="Bold" onClick={() => wrapSelection("**", "**")}>
+              <Bold className="size-[18px]" />
+            </ToolButton>
+            <ToolButton
+              label="Code"
+              onClick={() => (selectionIsMultiline() ? wrapSelection("```\n", "\n```") : wrapSelection("`", "`"))}
+            >
+              <Code className="size-[18px]" />
+            </ToolButton>
+
+            <span className="ml-auto hidden pr-2 text-[11px] text-subtle-foreground sm:inline">
+              {offline ? (
+                "Offline — will send when you reconnect"
+              ) : value.length >= COUNTER_FROM ? (
+                <span className={cn("tabular-nums", tooLong && "text-destructive")} aria-live="polite">
+                  {value.length.toLocaleString()} / {MAX.toLocaleString()}
+                </span>
+              ) : (
+                <>
+                  <b className="font-medium">Enter</b> to send · <b className="font-medium">Shift + Enter</b> new line
+                </>
+              )}
             </span>
-          )}
+            <button
+              type="submit"
+              disabled={!canSend}
+              aria-label={editing ? "Save edit" : "Send message"}
+              className={cn(
+                "grid size-9 shrink-0 place-items-center rounded-full transition-colors outline-none max-sm:ml-auto",
+                "focus-visible:ring-3 focus-visible:ring-ring/50",
+                canSend ? "bg-primary text-primary-foreground" : "bg-foreground/[0.06] text-subtle-foreground/60"
+              )}
+            >
+              {editing ? <Check className="size-4" strokeWidth={2.5} /> : <ArrowUp className="size-4" strokeWidth={2.5} />}
+            </button>
+          </div>
         </div>
+        {offline && (
+          <p className="mt-1.5 px-3 text-[11px] text-subtle-foreground sm:hidden">
+            You're offline — messages will send when you reconnect.
+          </p>
+        )}
       </div>
     </form>
+  );
+}
+
+const TOOL = cn(
+  "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors",
+  "hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 data-[state=open]:text-foreground"
+);
+
+function ToolButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          // Keep the textarea's selection when clicking.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onClick}
+          className={TOOL}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function ComposerBanner({
+  icon,
+  children,
+  onCancel,
+  cancelLabel,
+}: {
+  icon: ReactNode;
+  children: ReactNode;
+  onCancel: () => void;
+  cancelLabel: string;
+}) {
+  return (
+    <div className="mx-2 mt-2 flex items-center gap-2 rounded-xl bg-foreground/[0.04] py-1.5 pr-1.5 pl-3 text-xs text-muted-foreground">
+      <span className="shrink-0">{icon}</span>
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <button
+        type="button"
+        onClick={onCancel}
+        aria-label={cancelLabel}
+        className="grid size-6 shrink-0 place-items-center rounded-full outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+      >
+        <X className="size-3.5" />
+      </button>
+    </div>
   );
 }

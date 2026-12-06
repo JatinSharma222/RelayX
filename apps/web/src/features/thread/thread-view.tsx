@@ -15,13 +15,16 @@ import { usePresence, useTypists } from "@/state/live";
 
 import { Composer } from "./composer";
 import { MessageList, type Sender } from "./message-list";
+import { PinsPanel } from "./pins-panel";
 import { RoomHeader } from "./room-header";
+import { RoomTabs, type RoomTab } from "./room-tabs";
 
 export function ThreadView({ conversationId }: { conversationId: string }) {
   const me = useCurrentUser();
   const { conversation, isPending, isError } = useConversation(conversationId);
   const setActiveRoom = useIslandStore((state) => state.setActiveRoom);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [tab, setTab] = useState<RoomTab>("chat");
 
   const room: Room = { type: "CONVERSATION", id: conversationId };
   const key = roomKey(room);
@@ -67,6 +70,7 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
         title={person.displayName}
         subtitle={typing ? "typing…" : (presenceDescription(presence) ?? `@${person.username}`)}
         subtitleAccent={typing}
+        tabs={<RoomTabs value={tab} onChange={setTab} />}
         actions={
           <Tooltip>
             <TooltipTrigger asChild>
@@ -79,32 +83,38 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
         }
       />
 
-      <MessageList
-        room={room}
-        label={`Messages with ${person.displayName}`}
-        peerReadAt={peerReadAt}
-        resolveSender={resolveSender}
-        typingLabel={() => `${person.displayName} is typing…`}
-        intro={(isEmpty) => (
-          <div className="flex flex-col items-center text-center">
-            <UserAvatar user={person} size="xl" />
-            <p className="mt-4 text-2xl font-semibold tracking-tight">{person.displayName}</p>
-            <p className="text-sm text-muted-foreground">@{person.username}</p>
-            <p className="mt-3 max-w-sm text-sm text-muted-foreground">
-              {isEmpty
-                ? "This is the start of your conversation. Say hello 👋"
-                : "This is the beginning of your direct messages."}
-            </p>
-          </div>
-        )}
-      />
+      {tab === "pins" ? (
+        <PinsPanel room={room} />
+      ) : (
+        <>
+          <MessageList
+            room={room}
+            label={`Messages with ${person.displayName}`}
+            peerReadAt={peerReadAt}
+            resolveSender={resolveSender}
+            typingLabel={() => `${person.displayName} is typing…`}
+            intro={(isEmpty) => (
+              <div className="flex flex-col items-center text-center">
+                <UserAvatar user={person} size="xl" />
+                <p className="mt-4 text-2xl font-semibold tracking-tight">{person.displayName}</p>
+                <p className="text-sm text-muted-foreground">@{person.username}</p>
+                <p className="mt-3 max-w-sm text-sm text-muted-foreground">
+                  {isEmpty
+                    ? "This is the start of your conversation. Say hello 👋"
+                    : "This is the beginning of your direct messages."}
+                </p>
+              </div>
+            )}
+          />
 
-      <Composer
-        room={room}
-        placeholder={`Message ${person.displayName}`}
-        resolveName={(userId) => resolveSender(userId).displayName}
-        mentionCandidates={[person]}
-      />
+          <Composer
+            room={room}
+            placeholder={`Message ${person.displayName}`}
+            resolveName={(userId) => resolveSender(userId).displayName}
+            mentionCandidates={[person]}
+          />
+        </>
+      )}
 
       <Sheet open={infoOpen} onOpenChange={setInfoOpen}>
         <SheetContent className="w-full sm:max-w-sm">

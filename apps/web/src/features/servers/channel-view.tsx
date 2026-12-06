@@ -15,6 +15,8 @@ import { useIslandStore } from "@/state/island";
 import { useTypists } from "@/state/live";
 
 import { MembersPanel } from "./members-panel";
+import { PinsPanel } from "@/features/thread/pins-panel";
+import { RoomTabs, type RoomTab } from "@/features/thread/room-tabs";
 
 const MEMBERS_PANEL_KEY = "relayx:members-panel";
 
@@ -56,6 +58,7 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
     }
   });
   const [membersSheetOpen, setMembersSheetOpen] = useState(false);
+  const [tab, setTab] = useState<RoomTab>("chat");
 
   const room: Room = { type: "CHANNEL", id: channelId };
   const key = roomKey(room);
@@ -142,6 +145,7 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
           title={channel.name}
           subtitle={typingNames.length ? typingLabel(typingNames) : (channel.topic ?? server.data?.name)}
           subtitleAccent={typingNames.length > 0}
+          tabs={<RoomTabs value={tab} onChange={setTab} />}
           actions={
             <Tooltip>
               <TooltipTrigger asChild>
@@ -161,34 +165,40 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
           }
         />
 
-        <MessageList
-          room={room}
-          label={`Messages in #${channel.name}`}
-          resolveSender={resolveSender}
-          typingLabel={typingLabel}
-          canModerate={server.data?.role === "OWNER" || server.data?.role === "ADMIN"}
-          intro={(isEmpty) => (
-            <div>
-              <span className="grid size-14 place-items-center rounded-2xl bg-muted text-muted-foreground">
-                <Hash className="size-7" />
-              </span>
-              <p className="mt-3 text-2xl font-semibold">Welcome to #{channel.name}</p>
-              <p className="mt-1.5 text-muted-foreground">
-                {channel.topic ||
-                  (isEmpty
-                    ? `This is the very beginning of #${channel.name}. Kick things off.`
-                    : `This is the start of #${channel.name}.`)}
-              </p>
-            </div>
-          )}
-        />
+        {tab === "pins" ? (
+          <PinsPanel room={room} />
+        ) : (
+          <>
+            <MessageList
+              room={room}
+              label={`Messages in #${channel.name}`}
+              resolveSender={resolveSender}
+              typingLabel={typingLabel}
+              canModerate={server.data?.role === "OWNER" || server.data?.role === "ADMIN"}
+              intro={(isEmpty) => (
+                <div>
+                  <span className="grid size-14 place-items-center rounded-2xl bg-muted text-muted-foreground">
+                    <Hash className="size-7" />
+                  </span>
+                  <p className="mt-3 text-2xl font-semibold">Welcome to #{channel.name}</p>
+                  <p className="mt-1.5 text-muted-foreground">
+                    {channel.topic ||
+                      (isEmpty
+                        ? `This is the very beginning of #${channel.name}. Kick things off.`
+                        : `This is the start of #${channel.name}.`)}
+                  </p>
+                </div>
+              )}
+            />
 
-        <Composer
-          room={room}
-          placeholder={`Message #${channel.name}`}
-          resolveName={(userId) => resolveSender(userId).displayName}
-          mentionCandidates={mentionCandidates}
-        />
+            <Composer
+              room={room}
+              placeholder={`Message #${channel.name}`}
+              resolveName={(userId) => resolveSender(userId).displayName}
+              mentionCandidates={mentionCandidates}
+            />
+          </>
+        )}
       </div>
 
       {membersOpen && (
