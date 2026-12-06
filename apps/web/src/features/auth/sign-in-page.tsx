@@ -12,12 +12,22 @@ import { AuthLayout } from "./auth-layout";
 import { FormField } from "./form-field";
 import { useLogin } from "./session";
 
+/**
+ * The account created by `bun run db:seed:demo`. Pre-filled in dev builds so
+ * anyone trying the project can sign in with one click; production builds
+ * only do this when built with VITE_DEMO_LOGIN=true.
+ */
+const DEMO_LOGIN =
+  import.meta.env.DEV || import.meta.env.VITE_DEMO_LOGIN === "true"
+    ? { emailOrUsername: "maya_chen", password: "demo-password" }
+    : null;
+
 export function SignInPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const login = useLogin();
 
-  const [values, setValues] = useState({ emailOrUsername: "", password: "" });
+  const [values, setValues] = useState(DEMO_LOGIN ?? { emailOrUsername: "", password: "" });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const sessionExpired = searchParams.get("expired") === "1";
@@ -48,7 +58,11 @@ export function SignInPage() {
 
   const error = login.error instanceof ApiError ? login.error : null;
   const formError =
-    error?.status === 401 ? "That username or password doesn't match." : error?.message;
+    error?.status === 401
+      ? DEMO_LOGIN && values.emailOrUsername.trim() === DEMO_LOGIN.emailOrUsername
+        ? "The demo account doesn't exist yet. Run `bun run db:seed:demo` and try again."
+        : "That username or password doesn't match."
+      : error?.message;
 
   return (
     <AuthLayout
@@ -67,6 +81,13 @@ export function SignInPage() {
         {sessionExpired && !login.isError && (
           <Alert>
             <AlertDescription>Your session ended. Sign in again to continue.</AlertDescription>
+          </Alert>
+        )}
+        {DEMO_LOGIN && !formError && (
+          <Alert>
+            <AlertDescription>
+              The demo account is filled in. Press Sign in to look around.
+            </AlertDescription>
           </Alert>
         )}
         {formError && (
