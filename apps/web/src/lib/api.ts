@@ -79,6 +79,7 @@ export type RoomReadSummary = {
   unreadCount: number;
   lastReadMessageId: string | null;
   lastReadAt: string | null;
+  serverId?: string;
   peerLastReadMessageId?: string | null;
   peerLastReadAt?: string | null;
 };

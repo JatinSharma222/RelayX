@@ -7,9 +7,9 @@ import { initials } from "@/components/user-avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ServerSummary } from "@/lib/api";
-import { roomKey, useConversations, useServer, useServers } from "@/lib/queries";
+import { roomKey, useConversations, useServers } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { useIslandStore } from "@/state/island";
+import { useIslandStore, useServerHasUnread } from "@/state/island";
 
 import { YouMenu } from "./you-menu";
 
@@ -78,10 +78,7 @@ export function Rail({
 }
 
 function ServerButton({ server, active }: { server: ServerSummary; active: boolean }) {
-  const detail = useServer(server.id);
-  const unread = useIslandStore((state) =>
-    (detail.data?.channels ?? []).some((c) => (state.unread[roomKey({ type: "CHANNEL", id: c.id })] ?? 0) > 0)
-  );
+  const unread = useServerHasUnread(server.id);
 
   return (
     <RailButton to={`/s/${server.id}`} label={server.name} active={active} unread={unread}>

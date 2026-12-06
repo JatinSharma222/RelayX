@@ -283,6 +283,17 @@ export function markRoomRead(room: Room, message: { id: string; createdAt: strin
   relay.send({ type: "ROOM_READ", payload: { roomId: room.id, roomType: room.type, messageId: message.id } });
 }
 
+let summaryTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Refreshes the read summary soon (coalescing bursts), e.g. for a channel we haven't mapped yet. */
+function refreshReadSummarySoon(): void {
+  if (summaryTimer) return;
+  summaryTimer = setTimeout(() => {
+    summaryTimer = null;
+    loadReadSummary();
+  }, 1_000);
+}
+
 function loadReadSummary(): void {
   api
     .reads()
@@ -377,6 +388,7 @@ export function startRealtime(
     if (island.activeRoom === key && visible) return;
 
     island.markUnread(key);
+    if (room.type === "CHANNEL" && !island.channelServers[key]) refreshReadSummarySoon();
 
     if (room.type === "CHANNEL") {
       // Someone new in a channel (joined after we loaded the member list).
@@ -464,6 +476,8 @@ export function startRealtime(
 
   return () => {
     clearInterval(pruneTimer);
+    if (summaryTimer) clearTimeout(summaryTimer);
+    summaryTimer = null;
     queryClientRef = null;
     unsubscribers.forEach((off) => off());
     relay.stop();

@@ -45,6 +45,8 @@ type IslandStore = {
   peerReads: Record<string, ReadMarker>;
   /** True once the server's read summary has arrived. */
   readsLoaded: boolean;
+  /** Channel `roomKey` → server id (from the read summary), for per-server unread dots. */
+  channelServers: Record<string, string>;
 
   pushIncoming: (activity: Omit<IncomingActivity, "count" | "version">) => void;
   clearIncoming: () => void;
@@ -68,6 +70,7 @@ export const useIslandStore = create<IslandStore>((set) => ({
   reads: {},
   peerReads: {},
   readsLoaded: false,
+  channelServers: {},
 
   pushIncoming: (activity) =>
     set((state) => ({
@@ -106,10 +109,12 @@ export const useIslandStore = create<IslandStore>((set) => ({
       const unread: Record<string, number> = {};
       const reads: Record<string, ReadMarker> = { ...state.reads };
       const peerReads: Record<string, ReadMarker> = { ...state.peerReads };
+      const channelServers: Record<string, string> = {};
 
       for (const room of rooms) {
         const key = `${room.roomType}:${room.roomId}`;
         if (room.unreadCount > 0 && key !== state.activeRoom) unread[key] = room.unreadCount;
+        if (room.serverId) channelServers[key] = room.serverId;
         if (isNewer(room.lastReadAt, reads[key]?.lastReadAt)) {
           reads[key] = { lastReadMessageId: room.lastReadMessageId, lastReadAt: room.lastReadAt };
         }
@@ -118,7 +123,7 @@ export const useIslandStore = create<IslandStore>((set) => ({
         }
       }
 
-      return { unread, reads, peerReads, readsLoaded: true };
+      return { unread, reads, peerReads, channelServers, readsLoaded: true };
     }),
 
   setRead: (roomKey, marker) =>
@@ -136,13 +141,24 @@ export const useIslandStore = create<IslandStore>((set) => ({
         : state
     ),
 
-  reset: () => set({ incoming: null, flash: null, unread: {}, reads: {}, peerReads: {}, readsLoaded: false }),
+  reset: () =>
+    set({ incoming: null, flash: null, unread: {}, reads: {}, peerReads: {}, channelServers: {}, readsLoaded: false }),
 }));
 
 function isNewer(next: string | null | undefined, current: string | null | undefined): boolean {
   if (!next) return false;
   if (!current) return true;
   return new Date(next).getTime() > new Date(current).getTime();
+}
+
+/** Whether any channel of the server has unread messages. */
+export function useServerHasUnread(serverId: string): boolean {
+  return useIslandStore((state) => {
+    for (const [key, count] of Object.entries(state.unread)) {
+      if (count > 0 && state.channelServers[key] === serverId) return true;
+    }
+    return false;
+  });
 }
 
 export function useUnread(roomKey: string): number {

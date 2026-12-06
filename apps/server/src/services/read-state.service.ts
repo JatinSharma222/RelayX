@@ -12,6 +12,8 @@ export type RoomReadSummary = {
   lastReadMessageId: string | null;
   /** The user's marker; for channels never read, when they joined the server. */
   lastReadAt: string | null;
+  /** Channels only: the server the channel belongs to. */
+  serverId?: string;
   /** Conversations only: how far the other participant has read. */
   peerLastReadMessageId?: string | null;
   peerLastReadAt?: string | null;
@@ -52,6 +54,7 @@ export async function getReadSummary(userId: string): Promise<RoomReadSummary[]>
     db.execute(sql`
       SELECT
         ch.id AS room_id,
+        ch.server_id,
         rs.last_read_message_id,
         COALESCE(rs.last_read_at, sm.joined_at) AS last_read_at,
         (
@@ -83,6 +86,7 @@ export async function getReadSummary(userId: string): Promise<RoomReadSummary[]>
   const channels = (channelRows as unknown as Row[]).map((row) => ({
     roomType: "CHANNEL" as const,
     roomId: row.room_id as string,
+    serverId: row.server_id as string,
     unreadCount: Number(row.unread_count ?? 0),
     lastReadMessageId: (row.last_read_message_id as string | null) ?? null,
     lastReadAt: iso(row.last_read_at),
