@@ -264,6 +264,24 @@ function announceDirectMessage(
   });
 }
 
+/** Pins or mutes a room for you (shown at once; reverted if the server refuses). */
+export async function setRoomPrefs(room: Room, patch: { pinned?: boolean; muted?: boolean }): Promise<void> {
+  const key = roomKey(room);
+  const island = useIslandStore.getState();
+  const previous = island.prefs[key] ?? { pinnedAt: null, muted: false };
+  island.setPrefs(key, {
+    pinnedAt: patch.pinned === undefined ? previous.pinnedAt : patch.pinned ? new Date().toISOString() : null,
+    muted: patch.muted ?? previous.muted,
+  });
+
+  try {
+    const saved = await api.setRoomPrefs(room.type, room.id, patch);
+    useIslandStore.getState().setPrefs(key, saved);
+  } catch {
+    useIslandStore.getState().setPrefs(key, previous);
+  }
+}
+
 /** Make sure the socket is subscribed to a room (e.g. a brand-new DM or channel). */
 export function joinRoom(room: Room): void {
   relay.send({ type: "ROOM_JOIN", payload: { roomId: room.id, roomType: room.type } });
@@ -407,6 +425,7 @@ export function startRealtime(
     }
 
     if (usePresenceStore.getState().self === "DND") return;
+    if (island.prefs[key]?.muted) return; // muted DMs count as unread but stay quiet
     announceDirectMessage(queryClient, room, key, message, openRoom);
   });
 

@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { Link } from "react-router";
+import { BellOff } from "lucide-react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/user-avatar";
@@ -10,7 +11,8 @@ import { plainText } from "@/lib/rich-text";
 import { shortStamp } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { CountBadge, rowClassName, type ListFilter } from "@/features/shell/sidebar";
-import { useIslandStore, useUnread } from "@/state/island";
+import { useIslandStore, useRoomPrefs, useUnread } from "@/state/island";
+import { RoomContextMenu, RoomMenuButton } from "@/features/shell/room-menu";
 import { useOutboxStore, usePresence, useTypists } from "@/state/live";
 
 export function ConversationList({
@@ -27,6 +29,7 @@ export function ConversationList({
 }) {
   const conversations = useConversations();
   const unread = useIslandStore((state) => state.unread);
+  const prefs = useIslandStore((state) => state.prefs);
 
   if (conversations.isPending) {
     return (
@@ -66,12 +69,12 @@ export function ConversationList({
     );
   }
 
-  const visible =
-    filter === "unread"
-      ? conversations.data.filter(
-          (c) => c.id === activeId || (unread[roomKey({ type: "CONVERSATION", id: c.id })] ?? 0) > 0
-        )
-      : conversations.data;
+  // Pinned conversations live in the Pinned section instead.
+  const visible = conversations.data.filter((c) => {
+    const key = roomKey({ type: "CONVERSATION", id: c.id });
+    if (prefs[key]?.pinnedAt) return false;
+    return filter === "all" || c.id === activeId || (unread[key] ?? 0) > 0;
+  });
 
   if (visible.length === 0) {
     return <p className="px-3 py-1 text-[13px] text-muted-foreground">You're all caught up.</p>;
@@ -88,7 +91,7 @@ export function ConversationList({
   );
 }
 
-const ConversationRow = memo(function ConversationRow({
+export const ConversationRow = memo(function ConversationRow({
   conversation,
   active,
   compact,
@@ -98,16 +101,20 @@ const ConversationRow = memo(function ConversationRow({
   compact: boolean;
 }) {
   const me = useCurrentUser();
-  const key = roomKey({ type: "CONVERSATION", id: conversation.id });
+  const room = { type: "CONVERSATION" as const, id: conversation.id };
+  const key = roomKey(room);
   const presence = usePresence(conversation.participant.id);
   const typing = useTypists(key).length > 0;
   const unread = useUnread(key);
+  const { muted } = useRoomPrefs(key);
   const hasFailed = useOutboxStore((state) =>
     Object.values(state.items).some((i) => roomKey(i.room) === key && i.status === "failed")
   );
 
   const last = conversation.lastMessage;
   const fromMe = last?.senderId === me.id;
+  const emphasize = unread > 0 && !muted;
+  const name = conversation.participant.displayName;
 
   const preview = hasFailed ? (
     <span className="text-destructive">Not delivered</span>
@@ -122,66 +129,73 @@ const ConversationRow = memo(function ConversationRow({
     "No messages yet"
   );
 
-  if (compact) {
-    return (
-      <Link
-        to={`/c/${conversation.id}`}
-        aria-current={active ? "page" : undefined}
-        className={cn("h-10 px-3", rowClassName(active))}
-      >
-        <UserAvatar
-          user={conversation.participant}
-          size="sm"
-          presence={presence?.status === "OFFLINE" ? undefined : presence?.status}
-          presenceRingClassName="ring-presence-ring"
-        />
-        <span className={cn("min-w-0 flex-1 truncate text-[14px]", unread > 0 ? "font-semibold" : "text-muted-foreground")}>
-          {conversation.participant.displayName}
-        </span>
-        {typing && !active ? (
-          <span className="text-xs text-subtle-foreground italic">typing…</span>
-        ) : (
-          <CountBadge count={unread} />
-        )}
-      </Link>
-    );
-  }
+  const status = typing && !active && compact ? (
+    <span className="text-xs text-subtle-foreground italic">typing…</span>
+  ) : muted ? (
+    <BellOff className="size-3.5 shrink-0 text-subtle-foreground" aria-label="Muted" />
+  ) : (
+    <CountBadge count={unread} />
+  );
+
+  const avatar = (
+    <UserAvatar
+      user={conversation.participant}
+      size={compact ? "sm" : "lg"}
+      presence={presence?.status === "OFFLINE" ? undefined : presence?.status}
+      presenceRingClassName="ring-presence-ring"
+    />
+  );
 
   return (
-    <Link
-      to={`/c/${conversation.id}`}
-      aria-current={active ? "page" : undefined}
-      className={cn("py-2.5 pr-3 pl-3", rowClassName(active))}
-    >
-      <UserAvatar
-        user={conversation.participant}
-        size="lg"
-        presence={presence?.status === "OFFLINE" ? undefined : presence?.status}
-        presenceRingClassName="ring-presence-ring"
-      />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-2">
-          <span className={cn("truncate text-[14px]", unread > 0 ? "font-bold" : "font-semibold")}>
-            {conversation.participant.displayName}
-          </span>
-          {last && (
-            <time dateTime={last.createdAt} className="ml-auto shrink-0 text-[12px] text-subtle-foreground tabular-nums">
-              {shortStamp(last.createdAt)}
-            </time>
-          )}
-        </span>
-        <span className="mt-px flex items-start gap-2">
-          <span
-            className={cn(
-              "line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug",
-              unread > 0 ? "text-foreground" : "text-muted-foreground"
-            )}
+    <RoomContextMenu room={room}>
+      <div className="group/row relative">
+        {compact ? (
+          <Link
+            to={`/c/${conversation.id}`}
+            aria-current={active ? "page" : undefined}
+            className={cn("h-10 px-3 group-hover/row:pr-10", rowClassName(active), muted && !active && "opacity-60")}
           >
-            {preview}
-          </span>
-          <CountBadge count={unread} />
-        </span>
-      </span>
-    </Link>
+            {avatar}
+            <span className={cn("min-w-0 flex-1 truncate text-[14px]", emphasize ? "font-semibold" : "text-muted-foreground")}>
+              {name}
+            </span>
+            {status}
+          </Link>
+        ) : (
+          <Link
+            to={`/c/${conversation.id}`}
+            aria-current={active ? "page" : undefined}
+            className={cn("py-2.5 pr-3 pl-3", rowClassName(active), muted && !active && "opacity-60")}
+          >
+            {avatar}
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline gap-2">
+                <span className={cn("truncate text-[14px]", emphasize ? "font-bold" : "font-semibold")}>{name}</span>
+                {last && (
+                  <time
+                    dateTime={last.createdAt}
+                    className="ml-auto shrink-0 text-[12px] text-subtle-foreground tabular-nums transition-opacity group-hover/row:opacity-0"
+                  >
+                    {shortStamp(last.createdAt)}
+                  </time>
+                )}
+              </span>
+              <span className="mt-px flex items-start gap-2">
+                <span
+                  className={cn(
+                    "line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug",
+                    emphasize ? "text-foreground" : "text-muted-foreground"
+                  )}
+                >
+                  {preview}
+                </span>
+                {status}
+              </span>
+            </span>
+          </Link>
+        )}
+        <RoomMenuButton room={room} label={name} className={cn("absolute right-1.5", compact ? "top-1.5" : "top-2")} />
+      </div>
+    </RoomContextMenu>
   );
 });

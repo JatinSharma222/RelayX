@@ -12,6 +12,9 @@ export type RoomReadSummary = {
   lastReadMessageId: string | null;
   /** The user's marker; for channels never read, when they joined the server. */
   lastReadAt: string | null;
+  /** When you pinned the room to the top of your sidebar, if you did. */
+  pinnedAt: string | null;
+  muted: boolean;
   /** Channels only: the server the channel belongs to. */
   serverId?: string;
   /** Conversations only: how far the other participant has read. */
@@ -36,6 +39,8 @@ export async function getReadSummary(userId: string): Promise<RoomReadSummary[]>
         rs.last_read_at,
         prs.last_read_message_id AS peer_last_read_message_id,
         prs.last_read_at AS peer_last_read_at,
+        rp.pinned_at,
+        COALESCE(rp.muted, false) AS muted,
         (
           SELECT count(*)::int FROM (
             SELECT 1 FROM messages m
@@ -49,6 +54,7 @@ export async function getReadSummary(userId: string): Promise<RoomReadSummary[]>
       FROM conversations c
       LEFT JOIN read_states rs ON rs.conversation_id = c.id AND rs.user_id = ${userId}
       LEFT JOIN read_states prs ON prs.conversation_id = c.id AND prs.user_id <> ${userId}
+      LEFT JOIN room_prefs rp ON rp.conversation_id = c.id AND rp.user_id = ${userId}
       WHERE c.user_one_id = ${userId} OR c.user_two_id = ${userId}
     `),
     db.execute(sql`
@@ -57,6 +63,8 @@ export async function getReadSummary(userId: string): Promise<RoomReadSummary[]>
         ch.server_id,
         rs.last_read_message_id,
         COALESCE(rs.last_read_at, sm.joined_at) AS last_read_at,
+        rp.pinned_at,
+        COALESCE(rp.muted, false) AS muted,
         (
           SELECT count(*)::int FROM (
             SELECT 1 FROM messages m
@@ -70,6 +78,7 @@ export async function getReadSummary(userId: string): Promise<RoomReadSummary[]>
       FROM channels ch
       JOIN server_members sm ON sm.server_id = ch.server_id AND sm.user_id = ${userId}
       LEFT JOIN read_states rs ON rs.channel_id = ch.id AND rs.user_id = ${userId}
+      LEFT JOIN room_prefs rp ON rp.channel_id = ch.id AND rp.user_id = ${userId}
     `),
   ]);
 
@@ -79,6 +88,8 @@ export async function getReadSummary(userId: string): Promise<RoomReadSummary[]>
     unreadCount: Number(row.unread_count ?? 0),
     lastReadMessageId: (row.last_read_message_id as string | null) ?? null,
     lastReadAt: iso(row.last_read_at),
+    pinnedAt: iso(row.pinned_at),
+    muted: Boolean(row.muted),
     peerLastReadMessageId: (row.peer_last_read_message_id as string | null) ?? null,
     peerLastReadAt: iso(row.peer_last_read_at),
   }));
@@ -90,6 +101,8 @@ export async function getReadSummary(userId: string): Promise<RoomReadSummary[]>
     unreadCount: Number(row.unread_count ?? 0),
     lastReadMessageId: (row.last_read_message_id as string | null) ?? null,
     lastReadAt: iso(row.last_read_at),
+    pinnedAt: iso(row.pinned_at),
+    muted: Boolean(row.muted),
   }));
 
   return [...conversations, ...channels];

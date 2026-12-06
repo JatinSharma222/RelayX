@@ -102,7 +102,10 @@ function ServerButton({ server, active }: { server: ServerSummary; active: boole
 function useMessagesUnread(): boolean {
   const conversations = useConversations();
   return useIslandStore((state) =>
-    (conversations.data ?? []).some((c) => (state.unread[roomKey({ type: "CONVERSATION", id: c.id })] ?? 0) > 0)
+    (conversations.data ?? []).some((c) => {
+      const key = roomKey({ type: "CONVERSATION", id: c.id });
+      return (state.unread[key] ?? 0) > 0 && !state.prefs[key]?.muted;
+    })
   );
 }
 

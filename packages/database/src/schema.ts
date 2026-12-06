@@ -145,3 +145,23 @@ export const messageReactions = pgTable('message_reactions', {
 }, (table) => [
   primaryKey({ columns: [table.messageId, table.userId, table.emoji] }),
 ]);
+
+// --------------------------------------------------------------------------
+// 9. Room Preferences (per-user pin / mute of a channel or conversation)
+// --------------------------------------------------------------------------
+export const roomPrefs = pgTable('room_prefs', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  channelId: text('channel_id').references(() => channels.id, { onDelete: 'cascade' }),
+  conversationId: text('conversation_id').references(() => conversations.id, { onDelete: 'cascade' }),
+  pinnedAt: timestamp('pinned_at', { withTimezone: true }),
+  muted: boolean('muted').notNull().default(false),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('room_prefs_user_channel_idx').on(table.userId, table.channelId),
+  uniqueIndex('room_prefs_user_conversation_idx').on(table.userId, table.conversationId),
+  check(
+    'room_prefs_target_check',
+    sql`(${table.channelId} IS NOT NULL AND ${table.conversationId} IS NULL) OR (${table.channelId} IS NULL AND ${table.conversationId} IS NOT NULL)`
+  ),
+]);

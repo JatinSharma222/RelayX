@@ -79,6 +79,8 @@ export type RoomReadSummary = {
   unreadCount: number;
   lastReadMessageId: string | null;
   lastReadAt: string | null;
+  pinnedAt: string | null;
+  muted: boolean;
   serverId?: string;
   peerLastReadMessageId?: string | null;
   peerLastReadAt?: string | null;
@@ -191,6 +193,12 @@ export const api = {
     }).then((r) => r.conversation),
 
   reads: () => request<{ data: RoomReadSummary[] }>("/api/reads").then((r) => r.data),
+
+  setRoomPrefs: (roomType: "CONVERSATION" | "CHANNEL", roomId: string, body: { pinned?: boolean; muted?: boolean }) =>
+    request<{ data: { pinnedAt: string | null; muted: boolean } }>(
+      `/api/rooms/${roomType}/${encodeURIComponent(roomId)}/prefs`,
+      { method: "PATCH", body }
+    ).then((r) => r.data),
 
   servers: () => request<{ data: ServerSummary[] }>("/api/servers").then((r) => r.data),
 

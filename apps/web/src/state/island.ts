@@ -31,6 +31,9 @@ export type FlashActivity =
   | { kind: "rate-limited"; version: number };
 
 export type ReadMarker = { lastReadMessageId: string | null; lastReadAt: string | null };
+export type RoomPrefs = { pinnedAt: string | null; muted: boolean };
+
+const NO_PREFS: RoomPrefs = { pinnedAt: null, muted: false };
 
 type IslandStore = {
   incoming: IncomingActivity | null;
@@ -47,6 +50,8 @@ type IslandStore = {
   readsLoaded: boolean;
   /** Channel `roomKey` → server id (from the read summary), for per-server unread dots. */
   channelServers: Record<string, string>;
+  /** Your pin / mute choice per `roomKey`. */
+  prefs: Record<string, RoomPrefs>;
 
   pushIncoming: (activity: Omit<IncomingActivity, "count" | "version">) => void;
   clearIncoming: () => void;
@@ -57,6 +62,7 @@ type IslandStore = {
   applyReadSummary: (rooms: RoomReadSummary[]) => void;
   setRead: (roomKey: string, marker: ReadMarker) => void;
   setPeerRead: (roomKey: string, marker: ReadMarker) => void;
+  setPrefs: (roomKey: string, prefs: RoomPrefs) => void;
   reset: () => void;
 };
 
@@ -71,6 +77,7 @@ export const useIslandStore = create<IslandStore>((set) => ({
   peerReads: {},
   readsLoaded: false,
   channelServers: {},
+  prefs: {},
 
   pushIncoming: (activity) =>
     set((state) => ({
@@ -110,11 +117,13 @@ export const useIslandStore = create<IslandStore>((set) => ({
       const reads: Record<string, ReadMarker> = { ...state.reads };
       const peerReads: Record<string, ReadMarker> = { ...state.peerReads };
       const channelServers: Record<string, string> = {};
+      const prefs: Record<string, RoomPrefs> = {};
 
       for (const room of rooms) {
         const key = `${room.roomType}:${room.roomId}`;
         if (room.unreadCount > 0 && key !== state.activeRoom) unread[key] = room.unreadCount;
         if (room.serverId) channelServers[key] = room.serverId;
+        if (room.pinnedAt || room.muted) prefs[key] = { pinnedAt: room.pinnedAt, muted: room.muted };
         if (isNewer(room.lastReadAt, reads[key]?.lastReadAt)) {
           reads[key] = { lastReadMessageId: room.lastReadMessageId, lastReadAt: room.lastReadAt };
         }
@@ -123,7 +132,7 @@ export const useIslandStore = create<IslandStore>((set) => ({
         }
       }
 
-      return { unread, reads, peerReads, channelServers, readsLoaded: true };
+      return { unread, reads, peerReads, channelServers, prefs, readsLoaded: true };
     }),
 
   setRead: (roomKey, marker) =>
@@ -134,6 +143,8 @@ export const useIslandStore = create<IslandStore>((set) => ({
       return { reads: { ...state.reads, [roomKey]: marker }, unread };
     }),
 
+  setPrefs: (roomKey, prefs) => set((state) => ({ prefs: { ...state.prefs, [roomKey]: prefs } })),
+
   setPeerRead: (roomKey, marker) =>
     set((state) =>
       isNewer(marker.lastReadAt, state.peerReads[roomKey]?.lastReadAt)
@@ -142,7 +153,16 @@ export const useIslandStore = create<IslandStore>((set) => ({
     ),
 
   reset: () =>
-    set({ incoming: null, flash: null, unread: {}, reads: {}, peerReads: {}, channelServers: {}, readsLoaded: false }),
+    set({
+      incoming: null,
+      flash: null,
+      unread: {},
+      reads: {},
+      peerReads: {},
+      channelServers: {},
+      prefs: {},
+      readsLoaded: false,
+    }),
 }));
 
 function isNewer(next: string | null | undefined, current: string | null | undefined): boolean {
@@ -151,14 +171,25 @@ function isNewer(next: string | null | undefined, current: string | null | undef
   return new Date(next).getTime() > new Date(current).getTime();
 }
 
-/** Whether any channel of the server has unread messages. */
+/** Whether any (unmuted) channel of the server has unread messages. */
 export function useServerHasUnread(serverId: string): boolean {
   return useIslandStore((state) => {
     for (const [key, count] of Object.entries(state.unread)) {
-      if (count > 0 && state.channelServers[key] === serverId) return true;
+      if (count > 0 && state.channelServers[key] === serverId && !state.prefs[key]?.muted) return true;
     }
     return false;
   });
+}
+
+export function useRoomPrefs(roomKey: string): RoomPrefs {
+  return useIslandStore((state) => state.prefs[roomKey] ?? NO_PREFS);
+}
+
+/** Total unread across rooms you haven't muted. */
+export function selectAudibleUnread(state: { unread: Record<string, number>; prefs: Record<string, RoomPrefs> }): number {
+  let sum = 0;
+  for (const [key, count] of Object.entries(state.unread)) if (!state.prefs[key]?.muted) sum += count;
+  return sum;
 }
 
 export function useUnread(roomKey: string): number {
