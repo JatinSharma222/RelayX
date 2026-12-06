@@ -78,6 +78,35 @@
   --color-island-foreground: var(--island-foreground);
   --color-island-muted: var(--island-muted);
 
+  /* Layout tokens (values live in :root below) → utilities like h-topbar, w-rail, rounded-avatar, text-body. */
+  --spacing-topbar: var(--rx-topbar-h);
+  --spacing-rail: var(--rx-rail-w);
+  --spacing-tile: var(--rx-tile);
+  --spacing-tile-gap: var(--rx-tile-gap);
+  --spacing-sidebar: var(--rx-sidebar-w);
+  --spacing-panel: var(--rx-panel-w);
+  --spacing-pane-header: var(--rx-pane-header-h);
+  --spacing-row: var(--rx-row-h);
+  --spacing-icon: var(--rx-icon);
+  --spacing-avatar: var(--rx-avatar);
+  --spacing-avatar-sm: var(--rx-avatar-sm);
+  --spacing-msg-gap: var(--rx-msg-gap);
+  --spacing-reply-gap: var(--rx-reply-gap);
+  --spacing-gutter: var(--rx-gutter);
+  --radius-tile: var(--rx-tile-radius);
+  --radius-row: var(--rx-row-radius);
+  --radius-avatar: var(--rx-avatar-radius);
+  --radius-composer: var(--rx-composer-radius);
+  --radius-chip: var(--rx-chip-radius);
+  --text-body: var(--rx-text-body);
+  --text-body--line-height: var(--rx-leading);
+  --text-nav: var(--rx-text-nav);
+  --text-meta: var(--rx-text-meta);
+  --color-hairline: var(--border);
+  --color-body: var(--body);
+  --color-mention-chip: var(--mention-chip);
+  --color-mention-chip-foreground: var(--mention-chip-foreground);
+
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -87,13 +116,41 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* ---- Layout tokens (both appearances) — tweak sizes here ---- */
+:root {
+  --rx-topbar-h: 56px;          /* top bar */
+  --rx-rail-w: 64px;            /* server rail */
+  --rx-tile: 40px;              /* server tile */
+  --rx-tile-radius: 10px;
+  --rx-tile-gap: 8px;
+  --rx-sidebar-w: 260px;        /* sidebar column */
+  --rx-panel-w: 380px;          /* thread / pins / members panel */
+  --rx-pane-header-h: 60px;     /* sidebar, room and panel headers */
+  --rx-row-h: 32px;             /* sidebar rows */
+  --rx-row-radius: 8px;
+  --rx-icon: 18px;              /* nav + toolbar icons */
+  --rx-avatar: 36px;            /* message avatars */
+  --rx-avatar-sm: 20px;         /* DM rows, thread summary */
+  --rx-avatar-radius: 6px;      /* people are rounded squares */
+  --rx-msg-gap: 20px;           /* between messages in a room */
+  --rx-reply-gap: 14px;         /* between replies in a thread */
+  --rx-gutter: 20px;            /* horizontal padding of message rows */
+  --rx-composer-radius: 10px;
+  --rx-chip-radius: 4px;        /* @channel chip */
+  --rx-text-body: 15px;         /* message text */
+  --rx-leading: 1.5;
+  --rx-text-nav: 14px;          /* sidebar rows */
+  --rx-text-meta: 12px;         /* timestamps, date pills, thread meta */
+}
+
 /* ---- Light ---- */
 :root {
   --radius: 0.75rem;
 
-  --chrome: #E6E6E9;              /* the backdrop behind the window */
-  --wash-1: rgb(255 255 255 / 0.9);
-  --wash-2: rgb(208 206 204 / 0.9);
+  --chrome: #E9E7E4;              /* the backdrop behind the window */
+  --wash-1: rgb(255 250 242 / 0.95);
+  --wash-2: rgb(222 204 182 / 0.75);
+  --wash-3: rgb(236 232 226 / 0.9);
   --glass: rgb(255 255 255 / 0.62);        /* the window */
   --glass-strong: rgb(255 255 255 / 0.8);  /* composer, date pills, floating bits */
   --glass-ring: rgb(0 0 0 / 0.08);
@@ -129,6 +186,9 @@
   --border: rgb(0 0 0 / 0.08);
   --input: rgb(0 0 0 / 0.12);
   --ring: #1C1C1E;
+  --body: #2C2C2E;                /* message text */
+  --mention-chip: rgb(150 180 30 / 0.16);
+  --mention-chip-foreground: #556B00;
 
   --chart-1: #1C1C1E;
   --chart-2: #6E6E73;
@@ -159,21 +219,22 @@
 
 /* ---- Dark ---- */
 .dark {
-  --chrome: #161617;
-  --wash-1: rgb(92 84 76 / 0.32);
-  --wash-2: rgb(52 50 48 / 0.55);
-  --glass: rgb(30 30 32 / 0.62);
-  --glass-strong: rgb(44 44 46 / 0.72);
-  --glass-ring: rgb(255 255 255 / 0.08);
+  --chrome: #121110;              /* charcoal, with a faint amber glow from the washes */
+  --wash-1: rgb(150 104 56 / 0.30);
+  --wash-2: rgb(98 72 46 / 0.42);
+  --wash-3: rgb(62 58 54 / 0.45);
+  --glass: rgb(26 25 24 / 0.55);
+  --glass-strong: rgb(44 42 40 / 0.6);
+  --glass-ring: rgb(255 255 255 / 0.07);
   --list: transparent;
-  --row-active: rgb(255 255 255 / 0.1);
-  --row-hover: rgb(255 255 255 / 0.045);
+  --row-active: rgb(255 255 255 / 0.11);
+  --row-hover: rgb(255 255 255 / 0.05);
   --presence-ring: #232325;
   --pill: rgb(255 255 255 / 0.07);
   --rail: transparent;
   --rail-foreground: #98989D;
   --rail-active: #F5F5F7;
-  --tile: rgb(255 255 255 / 0.1);
+  --tile: rgb(255 255 255 / 0.12);
 
   --background: #1C1C1E;
   --foreground: #F2F2F4;
@@ -194,9 +255,12 @@
   --accent: #2C2C2E;
   --accent-foreground: #F2F2F4;
   --destructive: #FF453A;
-  --border: rgb(255 255 255 / 0.08);
-  --input: rgb(255 255 255 / 0.14);
+  --border: rgb(255 255 255 / 0.07);
+  --input: rgb(255 255 255 / 0.12);
   --ring: #F2F2F4;
+  --body: #D8D8DC;
+  --mention-chip: rgb(196 222 99 / 0.16);
+  --mention-chip-foreground: #CFE27A;
 
   --chart-1: #F2F2F4;
   --chart-2: #98989D;
@@ -246,9 +310,9 @@
     @apply bg-chrome text-foreground overflow-hidden;
     /* Soft washes so the glass window has something to blur. */
     background-image:
-      radial-gradient(56rem 40rem at 8% 0%, var(--wash-1), transparent 70%),
-      radial-gradient(48rem 36rem at 100% 100%, var(--wash-2), transparent 70%),
-      radial-gradient(36rem 28rem at 62% 38%, var(--wash-2), transparent 70%);
+      radial-gradient(60rem 44rem at 0% 0%, var(--wash-1), transparent 70%),
+      radial-gradient(52rem 40rem at 100% 100%, var(--wash-2), transparent 70%),
+      radial-gradient(40rem 30rem at 55% 45%, var(--wash-3), transparent 70%);
     background-attachment: fixed;
   }
 

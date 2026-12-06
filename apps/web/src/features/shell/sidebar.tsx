@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
+import { create } from "zustand";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
@@ -23,26 +24,29 @@ function readCollapsed(): Record<string, boolean> {
   }
 }
 
-/** All | Unread, remembered across visits. */
-export function useListFilter(): [ListFilter, (filter: ListFilter) => void] {
-  const [filter, setFilter] = useState<ListFilter>(() => {
+function readFilter(): ListFilter {
+  try {
+    return localStorage.getItem(FILTER_KEY) === "unread" ? "unread" : "all";
+  } catch {
+    return "all";
+  }
+}
+
+const useFilterStore = create<{ filter: ListFilter; setFilter: (filter: ListFilter) => void }>((set) => ({
+  filter: readFilter(),
+  setFilter: (filter) => {
+    set({ filter });
     try {
-      return localStorage.getItem(FILTER_KEY) === "unread" ? "unread" : "all";
+      localStorage.setItem(FILTER_KEY, filter);
     } catch {
-      return "all";
+      /* storage unavailable */
     }
-  });
-  return [
-    filter,
-    (next) => {
-      setFilter(next);
-      try {
-        localStorage.setItem(FILTER_KEY, next);
-      } catch {
-        /* storage unavailable */
-      }
-    },
-  ];
+  },
+}));
+
+/** All | Unread, shared by the top bar and the sidebar, remembered across visits. */
+export function useListFilter(): [ListFilter, (filter: ListFilter) => void] {
+  return [useFilterStore((state) => state.filter), useFilterStore((state) => state.setFilter)];
 }
 
 /** A titled, collapsible group of rows; open/closed is remembered per `id`. */
@@ -73,23 +77,23 @@ export function SidebarSection({
   }
 
   return (
-    <Collapsible open={open} onOpenChange={toggle} className="mt-5 first:mt-2">
-      <div className="group/heading flex items-center gap-1 pr-1.5 pl-1">
-        <CollapsibleTrigger className="group/section flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30">
-          <ChevronRight className="size-3.5 text-subtle-foreground transition-transform group-data-[state=open]/section:rotate-90" />
+    <Collapsible open={open} onOpenChange={toggle} className="mt-5 first:mt-3">
+      <div className="group/heading flex items-center gap-1 pr-1.5">
+        <CollapsibleTrigger className="group/section flex h-row min-w-0 flex-1 items-center gap-2 rounded-row px-2.5 text-nav text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30">
+          <ChevronRight className="size-3.5 fill-current text-subtle-foreground transition-transform group-data-[state=open]/section:rotate-90" />
           {title}
         </CollapsibleTrigger>
         {action}
       </div>
-      <CollapsibleContent className="mt-1 space-y-px data-[state=closed]:hidden">{children}</CollapsibleContent>
+      <CollapsibleContent className="space-y-px data-[state=closed]:hidden">{children}</CollapsibleContent>
     </Collapsible>
   );
 }
 
-/** Shared row look: a soft grey highlight when active, a fainter one on hover. */
+/** Shared row look (h-row, rounded-row): a soft grey highlight when active, a fainter one on hover. */
 export function rowClassName(active: boolean): string {
   return cn(
-    "relative flex items-center gap-2.5 rounded-lg outline-none transition-colors",
+    "relative flex h-row items-center gap-3 rounded-row px-2.5 text-nav outline-none transition-colors",
     "focus-visible:ring-2 focus-visible:ring-ring/30",
     active ? "bg-row-active" : "hover:bg-row-hover"
   );

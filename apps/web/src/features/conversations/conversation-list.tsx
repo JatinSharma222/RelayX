@@ -141,7 +141,7 @@ export const ConversationRow = memo(function ConversationRow({
   const avatar = (
     <UserAvatar
       user={conversation.participant}
-      size={compact ? "xs" : "lg"}
+      size={compact ? "tiny" : "lg"}
       presence={presence?.status === "OFFLINE" ? undefined : presence?.status}
       presenceRingClassName="ring-presence-ring"
     />
@@ -154,10 +154,10 @@ export const ConversationRow = memo(function ConversationRow({
           <Link
             to={`/c/${conversation.id}`}
             aria-current={active ? "page" : undefined}
-            className={cn("h-8 px-2.5 group-hover/row:pr-9", rowClassName(active), muted && !active && "opacity-60")}
+            className={cn(rowClassName(active), "group-hover/row:pr-9", muted && !active && "opacity-60")}
           >
             {avatar}
-            <span className={cn("min-w-0 flex-1 truncate text-[14px]", emphasize ? "font-semibold" : active ? "font-medium" : "text-muted-foreground")}>
+            <span className={cn("min-w-0 flex-1 truncate", emphasize ? "font-semibold text-foreground" : active ? "font-medium text-foreground" : "text-muted-foreground")}>
               {name}
             </span>
             {status}
@@ -166,7 +166,7 @@ export const ConversationRow = memo(function ConversationRow({
           <Link
             to={`/c/${conversation.id}`}
             aria-current={active ? "page" : undefined}
-            className={cn("py-2.5 pr-3 pl-3", rowClassName(active), muted && !active && "opacity-60")}
+            className={cn(rowClassName(active), "h-auto py-2.5", muted && !active && "opacity-60")}
           >
             {avatar}
             <span className="min-w-0 flex-1">

@@ -15,13 +15,15 @@ export function initials(name: string): string {
   return (parts[0]![0]! + parts[parts.length - 1]![0]!).toUpperCase();
 }
 
+// People are rounded squares (radius from --rx-avatar-radius, scaled to size).
 const SIZES = {
-  xs: "size-6 text-[10px]",
-  sm: "size-7 text-[11px]",
-  md: "size-8 text-[12px]",
-  row: "size-9 text-[13px]",
-  lg: "size-10 text-[14px]",
-  xl: "size-20 text-[28px]",
+  tiny: "size-avatar-sm text-[8px] rounded-[calc(var(--rx-avatar-radius)*0.7)]",
+  xs: "size-6 text-[10px] rounded-[calc(var(--rx-avatar-radius)*0.8)]",
+  sm: "size-7 text-[11px] rounded-[calc(var(--rx-avatar-radius)*0.9)]",
+  md: "size-8 text-[12px] rounded-avatar",
+  row: "size-avatar text-[13px] rounded-avatar",
+  lg: "size-10 text-[14px] rounded-[calc(var(--rx-avatar-radius)*1.3)]",
+  xl: "size-20 text-[28px] rounded-[calc(var(--rx-avatar-radius)*3)]",
 };
 
 export function UserAvatar({
@@ -39,9 +41,9 @@ export function UserAvatar({
 }) {
   return (
     <span className={cn("relative inline-flex shrink-0", className)}>
-      <Avatar className={cn(SIZES[size], "after:border-transparent")}>
-        {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
-        <AvatarFallback className={cn(MONOGRAM, "font-semibold")} aria-hidden="true">
+      <Avatar className={cn(SIZES[size], "after:rounded-[inherit] after:border-transparent")}>
+        {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" className="rounded-[inherit]" />}
+        <AvatarFallback className={cn(MONOGRAM, "rounded-[inherit] font-semibold")} aria-hidden="true">
           {initials(user.displayName)}
         </AvatarFallback>
       </Avatar>
@@ -49,7 +51,7 @@ export function UserAvatar({
         <PresenceDot
           status={presence}
           ringClassName={presenceRingClassName}
-          className="absolute -right-0.5 -bottom-0.5"
+          className={cn("absolute -right-0.5 -bottom-0.5", size === "tiny" && "size-2 ring-[1.5px]")}
         />
       )}
     </span>

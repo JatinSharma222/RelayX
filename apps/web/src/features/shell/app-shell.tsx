@@ -55,14 +55,9 @@ export function AppShell() {
   const [sidebarOpen, toggleSidebar] = useSidebarOpen();
 
   return (
-    // One glass window, inset on the soft backdrop (edge to edge on phones).
-    <div className="h-dvh md:p-2.5">
-      <div
-        className={cn(
-          "flex h-full flex-col overflow-hidden bg-glass backdrop-blur-2xl backdrop-saturate-150",
-          "md:rounded-[22px] md:shadow-[0_24px_70px_rgb(0_0_0/0.22),0_1px_2px_rgb(0_0_0/0.08)] md:ring-1 md:ring-glass-ring"
-        )}
-      >
+    // One full-window glass surface over the warm ambient backdrop; columns split by hairlines.
+    <div className="h-dvh">
+      <div className="flex h-full flex-col overflow-hidden bg-glass backdrop-blur-2xl backdrop-saturate-150">
         <TopBar
           sidebarOpen={sidebarOpen}
           onToggleSidebar={toggleSidebar}
@@ -81,7 +76,7 @@ export function AppShell() {
 
           <div
             className={cn(
-              "min-w-0 flex-1 border-r border-border md:w-64 md:flex-none lg:w-72",
+              "min-w-0 flex-1 border-r border-hairline md:w-sidebar md:flex-none",
               roomOpen && "max-md:hidden",
               !sidebarOpen && "md:hidden"
             )}
@@ -92,6 +87,9 @@ export function AppShell() {
               activeChannelId={channelId}
               mentionsActive={mentionsOpen}
               onSearch={() => setCommandOpen(true)}
+              onEditProfile={() => setProfileOpen(true)}
+              onShowShortcuts={showShortcuts}
+              onAddServer={setAddServer}
             />
           </div>
 

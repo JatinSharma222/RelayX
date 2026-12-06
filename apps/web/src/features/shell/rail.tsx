@@ -28,7 +28,7 @@ export function Rail({
     <nav
       aria-label="Servers"
       className={cn(
-        "flex w-[68px] shrink-0 flex-col items-center gap-2.5 overflow-y-auto border-r border-border pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] [scrollbar-width:none]",
+        "flex w-rail shrink-0 flex-col items-center gap-tile-gap overflow-y-auto border-r border-hairline pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] [scrollbar-width:none]",
         className
       )}
     >
@@ -36,10 +36,10 @@ export function Rail({
         <BrandGlyph className="size-[22px]" />
       </RailTile>
 
-      <span className="h-px w-6 shrink-0 bg-border" aria-hidden="true" />
+      <span className="my-0.5 h-px w-6 shrink-0 bg-hairline" aria-hidden="true" />
 
       {servers.isPending &&
-        Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="size-10 shrink-0 rounded-xl" />)}
+        Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="size-tile shrink-0 rounded-tile" />)}
 
       {servers.data?.map((server) => (
         <ServerTile key={server.id} server={server} active={server.id === activeServerId} />
@@ -97,10 +97,10 @@ function RailTile({
   children: ReactNode;
 }) {
   const className = cn(
-    "relative grid size-10 shrink-0 place-items-center rounded-xl outline-none transition-[background-color,box-shadow,color]",
+    "relative grid size-tile shrink-0 place-items-center rounded-tile outline-none transition-[background-color,box-shadow,color]",
     "focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent",
     active
-      ? "bg-primary text-primary-foreground shadow-[0_2px_8px_rgb(0_0_0/0.18)]"
+      ? "bg-primary text-primary-foreground ring-2 ring-primary/25 ring-offset-0"
       : quiet
         ? "text-rail-foreground hover:bg-tile hover:text-rail-active"
         : "bg-tile text-rail-active hover:bg-row-active"
@@ -113,7 +113,7 @@ function RailTile({
         <span
           aria-hidden="true"
           className={cn(
-            "absolute -left-[14px] w-1 rounded-r-full bg-foreground transition-[height]",
+            "absolute left-[calc((var(--rx-tile)-var(--rx-rail-w))/2)] w-1 rounded-r-full bg-foreground transition-[height]",
             active ? "h-6" : "h-2"
           )}
         />

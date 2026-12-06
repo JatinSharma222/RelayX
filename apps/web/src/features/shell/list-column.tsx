@@ -1,10 +1,27 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQueries } from "@tanstack/react-query";
-import { AtSign, BellOff, Check, ChevronDown, Hash, ListFilter as ListFilterIcon, LogOut, Plus, SquarePen, Trash2, UserPlus } from "lucide-react";
+import {
+  AtSign,
+  BellOff,
+  ChevronDown,
+  EllipsisVertical,
+  Hash,
+  Keyboard,
+  Layers,
+  ListFilter as ListFilterIcon,
+  LogOut,
+  MessagesSquare,
+  Plus,
+  SquarePen,
+  Ticket,
+  Trash2,
+  UserPlus,
+} from "lucide-react";
 
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -13,6 +30,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { UserAvatar } from "@/components/user-avatar";
+import { useCurrentUser } from "@/features/auth/session";
 import { ConversationList, ConversationRow } from "@/features/conversations/conversation-list";
 import {
   CreateChannelDialog,
@@ -38,8 +57,8 @@ import {
 
 /**
  * The sidebar: the server (or Direct messages) title with a compose button,
- * quick links (Mentions, Unreads only), then sections — Pinned, the server's
- * Channels when a server is open, and Direct messages.
+ * the nav list (Threads, Mentions & reactions, Files, More), then sections —
+ * Pinned, the server's Channels when a server is open, and Direct messages.
  */
 export function ListColumn({
   activeConversationId,
@@ -47,6 +66,9 @@ export function ListColumn({
   activeChannelId,
   mentionsActive = false,
   onSearch,
+  onEditProfile,
+  onShowShortcuts,
+  onAddServer,
 }: {
   activeConversationId?: string;
   activeServerId?: string;
@@ -54,6 +76,9 @@ export function ListColumn({
   /** The Mentions view is open. */
   mentionsActive?: boolean;
   onSearch: () => void;
+  onEditProfile: () => void;
+  onShowShortcuts: () => void;
+  onAddServer: (tab: "create" | "join") => void;
 }) {
   const [filter, setFilter] = useListFilter();
 
@@ -66,22 +91,46 @@ export function ListColumn({
           title="Direct messages"
           action={
             <ComposeButton label="New message" onClick={onSearch}>
-              <SquarePen className="size-4" />
+              <SquarePen />
             </ComposeButton>
           }
         />
       )}
 
       <nav aria-label="Conversations and channels" className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-3 pb-4">
-        <MentionsRow active={mentionsActive} />
-        <QuickLink
-          icon={<ListFilterIcon className="size-4" />}
-          label="Unreads only"
-          pressed={filter === "unread"}
-          onClick={() => setFilter(filter === "unread" ? "all" : "unread")}
-        />
+        <ul className="space-y-px">
+          <li>
+            <SoonRow icon={<MessagesSquare />} label="Threads" />
+          </li>
+          <li>
+            <MentionsRow active={mentionsActive} />
+          </li>
+          <li>
+            <SoonRow icon={<Layers />} label="Files" />
+          </li>
+          <li>
+            <MoreMenu
+              unreadOnly={filter === "unread"}
+              onToggleUnread={() => setFilter(filter === "unread" ? "all" : "unread")}
+              onShowShortcuts={onShowShortcuts}
+              onAddServer={onAddServer}
+            />
+          </li>
+        </ul>
 
-        <div className="-mx-2.5 mt-3 h-px bg-border" aria-hidden="true" />
+        <div className="-mx-2.5 mt-3 h-px bg-hairline" aria-hidden="true" />
+
+        {filter === "unread" && (
+          <button
+            type="button"
+            onClick={() => setFilter("all")}
+            className="mt-3 flex w-full items-center gap-2 rounded-row bg-pill px-2.5 py-1.5 text-left text-meta text-muted-foreground hover:text-foreground"
+          >
+            <ListFilterIcon className="size-3.5" />
+            Showing unread only
+            <span className="ml-auto font-medium text-foreground">Show all</span>
+          </button>
+        )}
 
         <PinnedSection
           activeConversationId={activeConversationId}
@@ -102,6 +151,7 @@ export function ListColumn({
             </SectionAction>
           }
         >
+          <SelfRow onClick={onEditProfile} />
           <ConversationList
             activeId={activeConversationId}
             onNewConversation={onSearch}
@@ -115,6 +165,8 @@ export function ListColumn({
   );
 }
 
+const NAV_ICON = "shrink-0 text-subtle-foreground [&>svg]:size-icon";
+
 function MentionsRow({ active }: { active: boolean }) {
   const total = useTotalMentions();
   return (
@@ -122,43 +174,95 @@ function MentionsRow({ active }: { active: boolean }) {
       to="/mentions"
       aria-current={active ? "page" : undefined}
       className={cn(
-        "h-8 px-2.5 text-[14px]",
         rowClassName(active),
         total > 0 || active ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
       )}
     >
-      <AtSign className="size-4 shrink-0 opacity-80" />
-      <span className="flex-1">Mentions</span>
+      <span className={NAV_ICON}>
+        <AtSign />
+      </span>
+      <span className="flex-1 truncate">Mentions & reactions</span>
       <CountBadge count={total} strong />
     </Link>
   );
 }
 
-function QuickLink({
-  icon,
-  label,
-  pressed,
-  onClick,
+/** A nav entry for a feature that isn't built yet: visible, but inert. */
+function SoonRow({ icon, label }: { icon: ReactNode; label: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div
+          role="link"
+          aria-disabled="true"
+          tabIndex={0}
+          className={cn(rowClassName(false), "cursor-default text-muted-foreground hover:bg-transparent")}
+        >
+          <span className={NAV_ICON}>{icon}</span>
+          <span className="flex-1 truncate">{label}</span>
+        </div>
+      </TooltipTrigger>
+      <TooltipContent side="right">{label} are coming soon</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function MoreMenu({
+  unreadOnly,
+  onToggleUnread,
+  onShowShortcuts,
+  onAddServer,
 }: {
-  icon: ReactNode;
-  label: string;
-  pressed: boolean;
-  onClick: () => void;
+  unreadOnly: boolean;
+  onToggleUnread: () => void;
+  onShowShortcuts: () => void;
+  onAddServer: (tab: "create" | "join") => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={pressed}
-      className={cn(
-        "mt-px h-8 w-full px-2.5 text-left text-[14px]",
-        rowClassName(false),
-        pressed ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
-      )}
-    >
-      <span className="shrink-0 opacity-80">{icon}</span>
-      <span className="flex-1">{label}</span>
-      {pressed && <Check className="size-4 shrink-0" aria-hidden="true" />}
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className={cn(
+          rowClassName(false),
+          "w-full text-left text-muted-foreground hover:text-foreground data-[state=open]:bg-row-active data-[state=open]:text-foreground"
+        )}
+      >
+        <span className={NAV_ICON}>
+          <EllipsisVertical />
+        </span>
+        <span className="flex-1">More</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="right" align="start" className="w-56">
+        <DropdownMenuCheckboxItem checked={unreadOnly} onCheckedChange={onToggleUnread}>
+          Unread rooms only
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => onAddServer("create")}>
+          <Plus />
+          Create a server…
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onAddServer("join")}>
+          <Ticket />
+          Join a server…
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onShowShortcuts}>
+          <Keyboard />
+          Keyboard shortcuts
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** You, at the top of Direct messages ("Name (you)"); opens your profile. */
+function SelfRow({ onClick }: { onClick: () => void }) {
+  const me = useCurrentUser();
+  return (
+    <button type="button" onClick={onClick} className={cn(rowClassName(false), "w-full text-left text-muted-foreground hover:text-foreground")}>
+      <UserAvatar user={me} size="tiny" />
+      <span className="min-w-0 truncate">
+        {me.displayName} <span className="text-subtle-foreground">(you)</span>
+      </span>
     </button>
   );
 }
@@ -169,9 +273,9 @@ function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className={cn("h-8 w-full px-2.5 text-left text-[14px] text-muted-foreground hover:text-foreground", rowClassName(false))}
+      className={cn(rowClassName(false), "w-full text-left text-muted-foreground hover:text-foreground")}
     >
-      <span className="grid size-5 shrink-0 place-items-center rounded-md bg-pill">
+      <span className="grid size-avatar-sm shrink-0 place-items-center rounded-[5px] bg-pill">
         <Plus className="size-3.5" />
       </span>
       {label}
@@ -185,7 +289,7 @@ function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
 
 function ColumnHeader({ title, action }: { title: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex h-15 shrink-0 items-center gap-2 border-b border-border pr-3 pl-4">
+    <div className="flex h-pane-header shrink-0 items-center gap-2 border-b border-hairline pr-3 pl-4">
       <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-tight">{title}</h1>
       {action}
     </div>
@@ -193,11 +297,11 @@ function ColumnHeader({ title, action }: { title: ReactNode; action?: ReactNode 
 }
 
 const COMPOSE_BUTTON = cn(
-  "grid size-8 shrink-0 place-items-center rounded-[10px] text-muted-foreground ring-1 ring-border outline-none transition-colors",
-  "hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 data-[state=open]:bg-row-active"
+  "grid size-8 shrink-0 place-items-center rounded-full bg-pill text-muted-foreground outline-none transition-colors [&_svg]:size-4",
+  "hover:bg-row-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 data-[state=open]:bg-row-active"
 );
 
-/** The square compose button beside the sidebar title. */
+/** The round compose button beside the sidebar title. */
 function ComposeButton({ label, onClick, children }: { label: string; onClick?: () => void; children: ReactNode }) {
   return (
     <Tooltip>
@@ -238,7 +342,7 @@ function ServerHeader({ serverId, onSearch }: { serverId: string; onSearch: () =
 
   if (server.isPending) {
     return (
-      <div className="flex h-15 shrink-0 items-center border-b border-border px-4" aria-busy="true">
+      <div className="flex h-pane-header shrink-0 items-center border-b border-hairline px-4" aria-busy="true">
         <Skeleton className="h-5 w-2/3" />
       </div>
     );
@@ -246,7 +350,7 @@ function ServerHeader({ serverId, onSearch }: { serverId: string; onSearch: () =
 
   if (server.isError) {
     return (
-      <div className="border-b border-border px-4 py-4 text-sm">
+      <div className="border-b border-hairline px-4 py-4 text-sm">
         <p className="text-muted-foreground">This server isn't available.</p>
         <Link to="/" className="mt-2 inline-block text-link hover:underline">
           Back to Messages
@@ -311,7 +415,7 @@ function ServerHeaderContent({ server, onSearch }: { server: ServerDetail; onSea
               <Tooltip>
                 <TooltipTrigger asChild>
                   <DropdownMenuTrigger aria-label="Create" className={COMPOSE_BUTTON}>
-                    <SquarePen className="size-4" />
+                    <SquarePen />
                   </DropdownMenuTrigger>
                 </TooltipTrigger>
                 <TooltipContent>Create</TooltipContent>
@@ -333,7 +437,7 @@ function ServerHeaderContent({ server, onSearch }: { server: ServerDetail; onSea
             </DropdownMenu>
           ) : (
             <ComposeButton label="New message" onClick={onSearch}>
-              <SquarePen className="size-4" />
+              <SquarePen />
             </ComposeButton>
           )
         }
@@ -365,7 +469,7 @@ function ChannelsSection({
     return (
       <div className="space-y-1.5 px-1 pt-5" aria-busy="true">
         {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-7 w-full rounded-lg" />
+          <Skeleton key={i} className="h-row w-full rounded-row" />
         ))}
       </div>
     );
@@ -447,8 +551,8 @@ export function ChannelRow({
             to={`/s/${serverId}/${channelId}`}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "h-8 px-2.5 text-[14px] group-hover/row:pr-9",
               rowClassName(active),
+              "group-hover/row:pr-9",
               muted && !active && "opacity-60",
               active ? "font-medium text-foreground" : emphasize ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"
             )}

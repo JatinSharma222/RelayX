@@ -1,17 +1,22 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { CircleHelp, PanelLeft, Search } from "lucide-react";
+import { CircleHelp, History, PanelLeft, Search, SlidersHorizontal } from "lucide-react";
 
 import { BrandGlyph } from "@/components/brand";
 import { Kbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
+import { useListFilter } from "./sidebar";
 import { YouMenu } from "./you-menu";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-/** The window's title bar: sidebar toggle, search, help and your account. */
+/**
+ * The window's title bar: sidebar toggle, the search pill (with the unread
+ * filter and search at its end) and recents on the left; the Island floats in
+ * the centre; help and your account on the right.
+ */
 export function TopBar({
   sidebarOpen,
   onToggleSidebar,
@@ -27,10 +32,13 @@ export function TopBar({
   onEditProfile: () => void;
   className?: string;
 }) {
+  const [filter, setFilter] = useListFilter();
+  const unreadOnly = filter === "unread";
+
   return (
     <header
       className={cn(
-        "flex h-14 shrink-0 items-center gap-2 border-b border-border pt-[env(safe-area-inset-top)] pr-3 pl-3 md:pl-4",
+        "flex h-topbar shrink-0 items-center gap-2 border-b border-hairline pt-[env(safe-area-inset-top)] pr-3 pl-3 md:pl-4",
         className
       )}
     >
@@ -48,26 +56,45 @@ export function TopBar({
         pressed={sidebarOpen}
         className="hidden md:grid"
       >
-        <PanelLeft className="size-[18px]" />
+        <PanelLeft />
       </BarButton>
 
-      <button
-        type="button"
-        onClick={onSearch}
-        aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
+      {/* The pill: the text area opens search; the two icons at its end are their own buttons. */}
+      <div
         className={cn(
-          "flex h-9 w-full max-w-md min-w-0 items-center gap-2.5 rounded-full bg-pill px-3.5 text-left text-[13px] text-muted-foreground outline-none",
-          "ring-1 ring-border transition-colors hover:bg-row-active hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20 md:ml-1"
+          "flex h-9 w-full min-w-0 items-center rounded-full bg-pill pr-1 ring-1 ring-hairline transition-colors md:ml-1 md:w-[40%] md:max-w-xl",
+          "focus-within:ring-foreground/25 hover:bg-row-active"
         )}
       >
-        <Search className="size-4 shrink-0" />
-        <span className="truncate">Search people, channels and messages</span>
-        <Kbd className="ml-auto hidden bg-transparent sm:inline-flex">{isMac ? "⌘K" : "Ctrl K"}</Kbd>
-      </button>
+        <button
+          type="button"
+          onClick={onSearch}
+          aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
+          className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-full pl-4 text-left text-[13px] text-muted-foreground outline-none hover:text-foreground"
+        >
+          <span className="truncate">Search RelayX</span>
+          <Kbd className="ml-auto hidden bg-transparent lg:inline-flex">{isMac ? "⌘K" : "Ctrl K"}</Kbd>
+        </button>
+        <BarButton
+          label={unreadOnly ? "Show all rooms" : "Show unread rooms only"}
+          onClick={() => setFilter(unreadOnly ? "all" : "unread")}
+          pressed={unreadOnly}
+          className="size-7"
+        >
+          <SlidersHorizontal />
+        </BarButton>
+        <BarButton label="Search" onClick={onSearch} className="size-7">
+          <Search />
+        </BarButton>
+      </div>
+
+      <BarButton label="Recent conversations" onClick={onSearch} className="hidden sm:grid">
+        <History />
+      </BarButton>
 
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <BarButton label="Keyboard shortcuts" onClick={onShowShortcuts} className="hidden sm:grid">
-          <CircleHelp className="size-[18px]" />
+          <CircleHelp />
         </BarButton>
         <YouMenu onEditProfile={onEditProfile} onShowShortcuts={onShowShortcuts} compact />
       </div>
@@ -97,8 +124,8 @@ function BarButton({
           aria-label={label}
           aria-pressed={pressed}
           className={cn(
-            "grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors",
-            "hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30",
+            "grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors [&_svg]:size-icon",
+            "hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 aria-pressed:text-foreground",
             className
           )}
         >
