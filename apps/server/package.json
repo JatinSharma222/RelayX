@@ -15,7 +15,8 @@
     "zod": "^4.6.7"
   },
   "scripts": {
-    "dev": "bun --env-file=../../.env --watch src/index.ts"
+    "dev": "bun --env-file=../../.env --watch src/index.ts",
+    "seed:demo": "bun --env-file=../../.env scripts/seed-demo.ts"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
