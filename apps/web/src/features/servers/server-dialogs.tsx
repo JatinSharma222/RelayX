@@ -420,6 +420,52 @@ export function DeleteServerDialog({
   );
 }
 
+export function LeaveServerDialog({
+  server,
+  open,
+  onOpenChange,
+}: {
+  server: ServerDetail;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const leave = useMutation({
+    mutationFn: () => api.leaveServer(server.id),
+    onSuccess: async () => {
+      server.channels.forEach((c) => {
+        leaveRoom({ type: "CHANNEL", id: c.id });
+        queryClient.removeQueries({ queryKey: messagesKey({ type: "CHANNEL", id: c.id }) });
+      });
+      onOpenChange(false);
+      navigate("/", { replace: true });
+      queryClient.removeQueries({ queryKey: serverKey(server.id) });
+      queryClient.removeQueries({ queryKey: membersKey(server.id) });
+      await queryClient.invalidateQueries({ queryKey: serversKey });
+    },
+  });
+
+  useEffect(() => {
+    if (!open) leave.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  return (
+    <ConfirmDeleteDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Leave “${server.name}”?`}
+      description="You'll lose access to its channels. To come back you'll need a new invite."
+      confirmLabel="Leave Server"
+      pending={leave.isPending}
+      error={leave.error}
+      onConfirm={() => leave.mutate()}
+    />
+  );
+}
+
 export function DeleteChannelDialog({
   serverId,
   channel,

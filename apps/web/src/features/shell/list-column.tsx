@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { Hash, LogOut, MoreHorizontal, Plus, Search, SquarePen, Trash2, UserPlus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -20,11 +19,11 @@ import {
   DeleteChannelDialog,
   DeleteServerDialog,
   InviteDialog,
+  LeaveServerDialog,
 } from "@/features/servers/server-dialogs";
-import { api, type ServerDetail } from "@/lib/api";
-import { roomKey, serverKey, serversKey, useServer } from "@/lib/queries";
+import type { ServerDetail } from "@/lib/api";
+import { roomKey, useServer } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { leaveRoom } from "@/realtime/sync";
 import { useUnread } from "@/state/island";
 import { useTypists } from "@/state/live";
 
@@ -156,22 +155,11 @@ function ServerColumn({ serverId, activeChannelId }: { serverId: string; activeC
 }
 
 function ServerColumnContent({ server, activeChannelId }: { server: ServerDetail; activeChannelId?: string }) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [inviteOpen, setInviteOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
   const canManage = server.role === "OWNER" || server.role === "ADMIN";
-
-  const leave = useMutation({
-    mutationFn: () => api.leaveServer(server.id),
-    onSuccess: async () => {
-      server.channels.forEach((c) => leaveRoom({ type: "CHANNEL", id: c.id }));
-      queryClient.removeQueries({ queryKey: serverKey(server.id) });
-      await queryClient.invalidateQueries({ queryKey: serversKey });
-      navigate("/", { replace: true });
-    },
-  });
 
   return (
     <>
@@ -214,9 +202,9 @@ function ServerColumnContent({ server, activeChannelId }: { server: ServerDetail
               ) : (
                 <>
                   {canManage && <DropdownMenuSeparator />}
-                  <DropdownMenuItem variant="destructive" onSelect={() => leave.mutate()} disabled={leave.isPending}>
+                  <DropdownMenuItem variant="destructive" onSelect={() => setLeaveOpen(true)}>
                     <LogOut />
-                    Leave Server
+                    Leave Server…
                   </DropdownMenuItem>
                 </>
               )}
@@ -273,6 +261,7 @@ function ServerColumnContent({ server, activeChannelId }: { server: ServerDetail
       <InviteDialog server={server} open={inviteOpen} onOpenChange={setInviteOpen} />
       <CreateChannelDialog serverId={server.id} open={createOpen} onOpenChange={setCreateOpen} />
       <DeleteServerDialog server={server} open={deleteOpen} onOpenChange={setDeleteOpen} />
+      <LeaveServerDialog server={server} open={leaveOpen} onOpenChange={setLeaveOpen} />
     </>
   );
 }
