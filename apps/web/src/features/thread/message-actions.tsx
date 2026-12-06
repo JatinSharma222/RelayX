@@ -151,7 +151,7 @@ export function MessageActions({
 
   return (
     <div
-      className={cn("group/message flex max-w-full items-center gap-1", mine ? "flex-row-reverse" : "flex-row")}
+      className="group/message relative flex max-w-full"
       onContextMenu={(event) => {
         // Leave the native menu for links and selected text.
         if ((event.target as HTMLElement).closest("a") || window.getSelection()?.toString()) return;
@@ -168,7 +168,15 @@ export function MessageActions({
     >
       {children}
 
-      <div className={cn("flex shrink-0 items-center", mine ? "flex-row-reverse" : "flex-row")}>
+      {/* Overlaid beside the bubble so it never narrows it. On touch screens it stays
+          hidden (long-press opens the menu, which still anchors here). */}
+      <div
+        className={cn(
+          "absolute top-1/2 flex -translate-y-1/2 items-center",
+          mine ? "right-full flex-row-reverse pr-1" : "left-full pl-1",
+          "pointer-coarse:pointer-events-none pointer-coarse:opacity-0"
+        )}
+      >
         <Tooltip>
           <TooltipTrigger asChild>
             <button type="button" aria-label="Reply" onClick={reply} className={TOOL_BUTTON}>
