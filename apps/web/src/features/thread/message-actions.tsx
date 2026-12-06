@@ -106,19 +106,20 @@ export function MessageActionsProvider({
 const LONG_PRESS_MS = 450;
 
 /**
- * Wraps a bubble with its actions: a "…" menu that appears on hover/focus,
- * and opens on right-click or long-press too.
+ * A message row with its actions: a floating toolbar (react, reply, more) at
+ * the row's top-right on hover/focus; the "…" menu also opens on right-click
+ * or long-press.
  */
 export function MessageActions({
   message,
-  mine,
-  meta,
+  id,
+  className,
   children,
 }: {
   message: ActionableMessage;
-  mine: boolean;
-  /** Shown with the tools on hover (e.g. the message's time). */
-  meta?: ReactNode;
+  /** DOM id of the row (so replies and pins can scroll to it). */
+  id?: string;
+  className?: string;
   children: ReactNode;
 }) {
   const context = useContext(MessageActionsContext);
@@ -128,7 +129,13 @@ export function MessageActions({
   const [reactOpen, setReactOpen] = useState(false);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  if (!context) return children;
+  if (!context) {
+    return (
+      <div id={id} className={className}>
+        {children}
+      </div>
+    );
+  }
 
   const { room, myId } = context;
   const canEdit = message.senderId === myId;
@@ -152,7 +159,8 @@ export function MessageActions({
 
   return (
     <div
-      className="group/message relative flex max-w-full"
+      id={id}
+      className={cn("group/message relative", className)}
       onContextMenu={(event) => {
         // Leave the native menu for links and selected text.
         if ((event.target as HTMLElement).closest("a") || window.getSelection()?.toString()) return;
@@ -169,12 +177,12 @@ export function MessageActions({
     >
       {children}
 
-      {/* Overlaid beside the bubble so it never narrows it. On touch screens it stays
-          hidden (long-press opens the menu, which still anchors here). */}
+      {/* Floats over the row's top edge. On touch screens it stays hidden
+          (long-press opens the menu, which still anchors here). */}
       <div
         className={cn(
-          "absolute top-1/2 flex -translate-y-1/2 items-center",
-          mine ? "right-full flex-row-reverse pr-1" : "left-full pl-1",
+          "absolute -top-4 right-4 z-10 flex items-center gap-px rounded-xl bg-popover p-0.5 shadow-[0_4px_16px_rgb(0_0_0/0.12)] ring-1 ring-border backdrop-blur-xl",
+          "opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
           "pointer-coarse:pointer-events-none pointer-coarse:opacity-0"
         )}
       >
@@ -191,7 +199,7 @@ export function MessageActions({
           <PopoverTrigger aria-label="Add reaction" className={TOOL_BUTTON}>
             <SmilePlus className="size-4" />
           </PopoverTrigger>
-          <PopoverContent align={mine ? "end" : "start"} className="w-auto">
+          <PopoverContent align="end" className="w-auto">
             <div className="flex justify-between px-1" role="group" aria-label="Quick reactions">
               {QUICK_REACTIONS.map((emoji) => (
                 <button
@@ -221,7 +229,7 @@ export function MessageActions({
           <DropdownMenuTrigger aria-label="Message actions" className={TOOL_BUTTON}>
             <MoreHorizontal className="size-4" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align={mine ? "end" : "start"} className="w-52">
+          <DropdownMenuContent align="end" className="w-52">
             <QuickReactions onPick={react} />
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={reply}>
@@ -267,21 +275,15 @@ export function MessageActions({
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-
-        {meta && (
-          <span className="px-1 opacity-0 transition-opacity group-hover/message:opacity-100 group-has-[:focus-visible]/message:opacity-100">
-            {meta}
-          </span>
-        )}
       </div>
     </div>
   );
 }
 
 const TOOL_BUTTON = cn(
-  "grid size-7 shrink-0 place-items-center rounded-full text-subtle-foreground opacity-0 outline-none transition-opacity",
-  "group-hover/message:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/40",
-  "data-[state=open]:bg-muted data-[state=open]:opacity-100"
+  "grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none transition-colors",
+  "hover:bg-row-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40",
+  "data-[state=open]:bg-row-active data-[state=open]:text-foreground"
 );
 
 function QuickReactions({ onPick }: { onPick: (emoji: string) => void }) {
@@ -301,14 +303,14 @@ function QuickReactions({ onPick }: { onPick: (emoji: string) => void }) {
   );
 }
 
-/** Reaction pills under a bubble; tapping one toggles your reaction. */
-export function ReactionBar({ message, mine }: { message: ActionableMessage; mine: boolean }) {
+/** Reaction pills under a message; tapping one toggles your reaction. */
+export function ReactionBar({ message }: { message: ActionableMessage }) {
   const context = useContext(MessageActionsContext);
   if (!context || !message.reactions?.length) return null;
   const { room, myId, resolveName } = context;
 
   return (
-    <div className={cn("mt-1 flex flex-wrap gap-1", mine && "justify-end")}>
+    <div className="mt-1.5 flex flex-wrap gap-1">
       {message.reactions.map(({ emoji, userIds }) => {
         const reacted = userIds.includes(myId);
         const names = userIds.map((id) => (id === myId ? "You" : resolveName(id)));
@@ -321,11 +323,11 @@ export function ReactionBar({ message, mine }: { message: ActionableMessage; min
                 aria-pressed={reacted}
                 aria-label={`${emoji} ${userIds.length}, ${reacted ? "remove your reaction" : "add your reaction"}`}
                 className={cn(
-                  "flex h-6 items-center gap-1 rounded-full px-2 text-xs tabular-nums outline-none transition-colors",
+                  "flex h-6 items-center gap-1.5 rounded-full px-2 text-[12px] tabular-nums outline-none ring-1 transition-colors",
                   "focus-visible:ring-2 focus-visible:ring-ring/40",
                   reacted
-                    ? "bg-foreground/[0.08] font-semibold text-foreground ring-1 ring-foreground/40"
-                    : "bg-muted text-muted-foreground hover:bg-foreground/[0.08]"
+                    ? "bg-row-active font-semibold text-foreground ring-foreground/35"
+                    : "bg-pill text-muted-foreground ring-border hover:bg-row-active hover:text-foreground"
                 )}
               >
                 <span className="text-sm leading-none">{emoji}</span>
@@ -358,9 +360,9 @@ export function ReplyQuote({ reply }: { reply: ReplyPreview }) {
     <button
       type="button"
       onClick={jump}
-      className="mb-1 block w-full rounded-md border-l-2 border-current/40 py-0.5 pl-2 text-left text-[13px] leading-snug opacity-75 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-current/40"
+      className="mb-1 block max-w-xl rounded-r-md border-l-2 border-foreground/20 py-0.5 pl-2.5 text-left text-[13px] leading-snug text-muted-foreground outline-none transition-colors hover:border-foreground/45 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
     >
-      <span className="block font-semibold">{name}</span>
+      <span className="block font-semibold text-foreground">{name}</span>
       <span className="line-clamp-2 break-words whitespace-normal">
         {reply.deleted ? <em>Message deleted</em> : plainText(reply.content)}
       </span>
@@ -368,7 +370,7 @@ export function ReplyQuote({ reply }: { reply: ReplyPreview }) {
   );
 }
 
-/** DOM id of a message bubble (so replies can scroll to it). */
+/** DOM id of a message row (so replies can scroll to it). */
 export function messageElementId(messageId: string): string {
   return `message-${messageId}`;
 }

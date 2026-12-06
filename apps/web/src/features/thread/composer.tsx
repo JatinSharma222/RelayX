@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, AtSign, Bold, Check, Code, Pencil, Reply, Smile, X } from "lucide-react";
+import { ArrowUp, AtSign, Bold, Check, Code, Italic, List, Pencil, Reply, Smile, Strikethrough, X } from "lucide-react";
 import { Limits } from "@repo/shared";
 
 import { EmojiPicker } from "@/components/emoji-picker";
@@ -163,6 +163,25 @@ export function Composer({
 
   const insertAtCaret = (text: string) => wrapSelection(text);
 
+  /** Starts each selected line (or the caret's line) with "• ". */
+  function bulletLines() {
+    const textarea = textareaRef.current;
+    const start = textarea?.selectionStart ?? value.length;
+    const end = textarea?.selectionEnd ?? value.length;
+    const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+    const block = value.slice(lineStart, end);
+    const bulleted = block
+      .split("\n")
+      .map((line) => (line.startsWith("• ") ? line : `• ${line}`))
+      .join("\n");
+    update(value.slice(0, lineStart) + bulleted + value.slice(end));
+    const caret = lineStart + bulleted.length;
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(caret, caret);
+    });
+  }
+
   const mention = useMentionPicker({
     textareaRef,
     value,
@@ -194,12 +213,12 @@ export function Composer({
   };
 
   return (
-    <form onSubmit={submit} className="shrink-0 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8">
-      <div className="mx-auto max-w-3xl">
+    <form onSubmit={submit} className="shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5">
+      <div>
         <div
           className={cn(
-            "relative rounded-[22px] bg-glass-strong shadow-[0_1px_2px_rgb(0_0_0/0.05),0_8px_24px_rgb(0_0_0/0.06)] ring-1 ring-border backdrop-blur-xl transition-shadow",
-            "focus-within:ring-foreground/20",
+            "relative rounded-2xl bg-glass-strong shadow-[0_1px_2px_rgb(0_0_0/0.05),0_8px_24px_rgb(0_0_0/0.06)] ring-1 ring-input backdrop-blur-xl transition-shadow",
+            "focus-within:ring-foreground/30",
             tooLong && "ring-2 ring-destructive/60"
           )}
         >
@@ -235,22 +254,52 @@ export function Composer({
             placeholder={placeholder}
             aria-label={placeholder}
             aria-invalid={tooLong || undefined}
-            className="max-h-48 min-h-11 w-full resize-none border-0 bg-transparent px-4 pt-3 pb-1 text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
+            className="max-h-48 min-h-12 w-full resize-none border-0 bg-transparent px-4 pt-3.5 pb-1 text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
 
           <div className="flex items-center gap-0.5 px-2 pb-2">
+            <ToolButton label="Bold" onClick={() => wrapSelection("**", "**")}>
+              <Bold className="size-[17px]" />
+            </ToolButton>
+            <ToolButton label="Italic" onClick={() => wrapSelection("_", "_")}>
+              <Italic className="size-[17px]" />
+            </ToolButton>
+            <ToolButton label="Strikethrough" onClick={() => wrapSelection("~~", "~~")}>
+              <Strikethrough className="size-[17px]" />
+            </ToolButton>
+            <ToolButton
+              label="Code"
+              onClick={() => (selectionIsMultiline() ? wrapSelection("```\n", "\n```") : wrapSelection("`", "`"))}
+            >
+              <Code className="size-[17px]" />
+            </ToolButton>
+            <ToolButton label="Bulleted list" onClick={bulletLines} className="max-sm:hidden">
+              <List className="size-[17px]" />
+            </ToolButton>
+
+            <span className="ml-auto" />
+            <span className="hidden pr-2 text-[11px] text-subtle-foreground sm:inline">
+              {offline ? (
+                "Offline — will send when you reconnect"
+              ) : value.length >= COUNTER_FROM ? (
+                <span className={cn("tabular-nums", tooLong && "text-destructive")} aria-live="polite">
+                  {value.length.toLocaleString()} / {MAX.toLocaleString()}
+                </span>
+              ) : null}
+            </span>
+
             <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <PopoverTrigger type="button" aria-label="Insert emoji" className={TOOL}>
-                    <Smile className="size-[18px]" />
+                    <Smile className="size-[17px]" />
                   </PopoverTrigger>
                 </TooltipTrigger>
                 <TooltipContent>Emoji</TooltipContent>
               </Tooltip>
               <PopoverContent
                 side="top"
-                align="start"
+                align="end"
                 className="w-auto"
                 onCloseAutoFocus={(event) => event.preventDefault()}
               >
@@ -263,38 +312,14 @@ export function Composer({
               </PopoverContent>
             </Popover>
             <ToolButton label="Mention someone" onClick={() => wrapSelection("@", "", mention.sync)}>
-              <AtSign className="size-[18px]" />
+              <AtSign className="size-[17px]" />
             </ToolButton>
-            <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
-            <ToolButton label="Bold" onClick={() => wrapSelection("**", "**")}>
-              <Bold className="size-[18px]" />
-            </ToolButton>
-            <ToolButton
-              label="Code"
-              onClick={() => (selectionIsMultiline() ? wrapSelection("```\n", "\n```") : wrapSelection("`", "`"))}
-            >
-              <Code className="size-[18px]" />
-            </ToolButton>
-
-            <span className="ml-auto hidden pr-2 text-[11px] text-subtle-foreground sm:inline">
-              {offline ? (
-                "Offline — will send when you reconnect"
-              ) : value.length >= COUNTER_FROM ? (
-                <span className={cn("tabular-nums", tooLong && "text-destructive")} aria-live="polite">
-                  {value.length.toLocaleString()} / {MAX.toLocaleString()}
-                </span>
-              ) : (
-                <>
-                  <b className="font-medium">Enter</b> to send · <b className="font-medium">Shift + Enter</b> new line
-                </>
-              )}
-            </span>
             <button
               type="submit"
               disabled={!canSend}
               aria-label={editing ? "Save edit" : "Send message"}
               className={cn(
-                "grid size-9 shrink-0 place-items-center rounded-full transition-colors outline-none max-sm:ml-auto",
+                "ml-1 grid size-8 shrink-0 place-items-center rounded-[10px] transition-colors outline-none",
                 "focus-visible:ring-3 focus-visible:ring-ring/50",
                 canSend ? "bg-primary text-primary-foreground" : "bg-foreground/[0.06] text-subtle-foreground/60"
               )}
@@ -314,11 +339,21 @@ export function Composer({
 }
 
 const TOOL = cn(
-  "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors",
-  "hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 data-[state=open]:text-foreground"
+  "grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none transition-colors",
+  "hover:bg-row-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 data-[state=open]:bg-row-active data-[state=open]:text-foreground"
 );
 
-function ToolButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+function ToolButton({
+  label,
+  onClick,
+  className,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -328,7 +363,7 @@ function ToolButton({ label, onClick, children }: { label: string; onClick: () =
           // Keep the textarea's selection when clicking.
           onMouseDown={(event) => event.preventDefault()}
           onClick={onClick}
-          className={TOOL}
+          className={cn(TOOL, className)}
         >
           {children}
         </button>

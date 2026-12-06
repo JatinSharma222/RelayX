@@ -41,7 +41,7 @@ type DisplayMessage = {
 type Block =
   | { kind: "day"; key: string; label: string }
   | { kind: "unread"; key: string }
-  | { kind: "group"; key: string; senderId: string; mine: boolean; messages: DisplayMessage[] };
+  | { kind: "group"; key: string; senderId: string; messages: DisplayMessage[] };
 
 /**
  * @param readMarker  Your read position when the room was opened: a "New
@@ -84,7 +84,6 @@ function buildBlocks(messages: DisplayMessage[], myId: string, readMarker: strin
         kind: "group",
         key: `group-${message.key}`,
         senderId: message.senderId,
-        mine: message.senderId === myId,
         messages: [message],
       };
       blocks.push(group);
@@ -280,18 +279,16 @@ export function MessageList({
 
   if (history.isPending) {
     return (
-      <div className="flex flex-1 flex-col justify-end px-4 pb-6 sm:px-8" aria-busy="true">
-        <div className="mx-auto w-full max-w-3xl space-y-6">
-          {[60, 40, 50].map((width, i) => (
-            <div key={i} className={cn("flex gap-3", i === 1 && "justify-end")}>
-              {i !== 1 && <Skeleton className="size-9 shrink-0 rounded-full" />}
-              <div className="space-y-2" style={{ width: `${width}%` }}>
-                {i !== 1 && <Skeleton className="h-3 w-24" />}
-                <Skeleton className="h-10 w-full rounded-2xl" />
-              </div>
+      <div className="flex flex-1 flex-col justify-end space-y-6 px-5 pb-6" aria-busy="true">
+        {[60, 40, 50].map((width, i) => (
+          <div key={i} className="flex gap-3">
+            <Skeleton className="size-9 shrink-0 rounded-full" />
+            <div className="space-y-2" style={{ width: `${width}%` }}>
+              <Skeleton className="h-3 w-32" />
+              <Skeleton className="h-4 w-full" />
             </div>
-          ))}
-        </div>
+          </div>
+        ))}
       </div>
     );
   }
@@ -333,7 +330,7 @@ export function MessageList({
           aria-live="polite"
           aria-relevant="additions"
         >
-          <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-4 pt-6 pb-4 sm:px-8">
+          <div className="flex min-h-full w-full flex-col justify-end pt-6 pb-4">
             <div ref={topSentinelRef} aria-hidden="true" />
 
             {isFetchingNextPage && (
@@ -342,7 +339,7 @@ export function MessageList({
               </div>
             )}
 
-            {!hasNextPage && <div className="pt-10 pb-4">{intro(messages.length === 0)}</div>}
+            {!hasNextPage && <div className="px-5 pt-10 pb-4">{intro(messages.length === 0)}</div>}
 
             {blocks.map((block) =>
               block.kind === "day" ? (
@@ -352,7 +349,6 @@ export function MessageList({
               ) : (
                 <MessageGroup
                   key={block.key}
-                  mine={block.mine}
                   sender={resolveSender(block.senderId)}
                   messages={block.messages}
                   receipt={receipt}
@@ -379,124 +375,84 @@ export function MessageList({
   );
 }
 
+/** A centred date pill on a hairline. */
 function DaySeparator({ label }: { label: string }) {
   return (
-    <div className="my-5 text-center text-[11px] font-medium text-subtle-foreground" role="separator" aria-label={label}>
-      {label}
+    <div className="relative my-4 flex items-center justify-center px-5" role="separator" aria-label={label}>
+      <span className="absolute inset-x-0 top-1/2 h-px bg-border" aria-hidden="true" />
+      <span className="relative rounded-full bg-glass-strong px-3.5 py-1 text-[12px] font-medium text-muted-foreground ring-1 ring-border backdrop-blur-xl">
+        {label}
+      </span>
     </div>
   );
 }
 
 function UnreadSeparator({ ref }: { ref: React.Ref<HTMLDivElement> }) {
   return (
-    <div ref={ref} className="my-4 flex items-center gap-3" role="separator" aria-label="New messages">
-      <span className="h-px flex-1 bg-foreground/25" />
+    <div ref={ref} className="my-3 flex items-center gap-3 px-5" role="separator" aria-label="New messages">
+      <span className="h-px flex-1 bg-foreground/30" />
       <span className="text-[11px] font-semibold tracking-wide text-foreground uppercase">New messages</span>
-      <span className="h-px flex-1 bg-foreground/25" />
+      <span className="h-px w-6 bg-foreground/30" />
     </div>
   );
 }
 
+/** One sender's run of messages: avatar, name and time on the first row only. */
 function MessageGroup({
-  mine,
   sender,
   messages,
   receipt,
 }: {
-  mine: boolean;
   sender: Sender;
   messages: DisplayMessage[];
   receipt: { key: string; read: boolean } | null;
 }) {
-  const first = messages[0]!;
-
-  const stamp = (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <time dateTime={first.createdAt} className="text-[11px] text-subtle-foreground tabular-nums">
-          {timeOfDay(first.createdAt)}
-        </time>
-      </TooltipTrigger>
-      <TooltipContent>{fullTimestamp(first.createdAt)}</TooltipContent>
-    </Tooltip>
-  );
-
-  if (mine) {
-    return (
-      <div className="mt-3 flex flex-col items-end">
-        <div className="mb-0.5 px-3">{stamp}</div>
-        <div className="flex max-w-[min(36rem,80%)] flex-col items-end gap-0.5">
-          {messages.map((message, i) => (
-            <MessageBubble
-              key={message.key}
-              message={message}
-              mine
-              position={position(i, messages.length)}
-              read={receipt?.key === message.key ? receipt.read : undefined}
-            />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="mt-3 flex items-end gap-2">
-      <UserAvatar user={sender} size="sm" className="mb-0.5" />
-      <div className="flex min-w-0 max-w-[min(36rem,80%)] flex-col items-start">
-        <div className="mb-0.5 flex items-baseline gap-1.5 px-3">
-          <span className="text-[11px] text-subtle-foreground">{sender.displayName}</span>
-          <span className="text-[11px] text-subtle-foreground" aria-hidden="true">·</span>
-          {stamp}
-        </div>
-        <div className="flex flex-col items-start gap-0.5">
-          {messages.map((message, i) => (
-            <MessageBubble key={message.key} message={message} mine={false} position={position(i, messages.length)} />
-          ))}
-        </div>
-      </div>
+    <div className="mt-1.5">
+      {messages.map((message, i) => (
+        <MessageRow
+          key={message.key}
+          message={message}
+          sender={sender}
+          header={i === 0}
+          read={receipt?.key === message.key ? receipt.read : undefined}
+        />
+      ))}
     </div>
   );
 }
 
-type Position = "single" | "first" | "middle" | "last";
-
-function position(index: number, count: number): Position {
-  if (count === 1) return "single";
-  if (index === 0) return "first";
-  if (index === count - 1) return "last";
-  return "middle";
+function Stamp({ iso, className }: { iso: string; className?: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <time dateTime={iso} className={cn("text-[12px] whitespace-nowrap text-subtle-foreground tabular-nums", className)}>
+          {timeOfDay(iso)}
+        </time>
+      </TooltipTrigger>
+      <TooltipContent>{fullTimestamp(iso)}</TooltipContent>
+    </Tooltip>
+  );
 }
 
-// Tighter corners where bubbles in a group meet.
-const MINE_CORNERS: Record<Position, string> = {
-  single: "rounded-[18px]",
-  first: "rounded-[18px] rounded-br-[6px]",
-  middle: "rounded-[18px] rounded-r-[6px]",
-  last: "rounded-[18px] rounded-tr-[6px]",
-};
-const THEIR_CORNERS: Record<Position, string> = {
-  single: "rounded-[18px]",
-  first: "rounded-[18px] rounded-bl-[6px]",
-  middle: "rounded-[18px] rounded-l-[6px]",
-  last: "rounded-[18px] rounded-tl-[6px]",
-};
-
-function MessageBubble({
+function MessageRow({
   message,
-  mine,
-  position,
+  sender,
+  header,
   read,
 }: {
   message: DisplayMessage;
-  mine: boolean;
-  position: Position;
+  sender: Sender;
+  /** First of its group: show the avatar, name and time. */
+  header: boolean;
   /** DMs only, on your latest message: whether the other person has read it. */
   read?: boolean;
 }) {
   const me = useCurrentUser();
+  const mine = message.senderId === me.id;
   const failed = message.delivery === "failed";
   const pending = message.delivery === "queued" || message.delivery === "sending";
+  const delivered = message.delivery === "delivered";
 
   const actionable = {
     id: message.key,
@@ -506,66 +462,64 @@ function MessageBubble({
     pinned: message.pinned,
   };
 
-  const bubble = (
-    <div
-      id={message.delivery === "delivered" ? messageElementId(message.key) : undefined}
-      className={cn(
-        "transition-shadow duration-500 data-[highlight]:ring-3 data-[highlight]:ring-foreground/30",
-        "min-w-0 px-3 py-[7px] text-[15px] leading-[1.35] break-words whitespace-pre-wrap",
-        mine
-          ? cn(MINE_CORNERS[position], "bg-own-message text-own-message-foreground")
-          : cn(THEIR_CORNERS[position], "bg-their-message text-foreground"),
-        pending && "opacity-60",
-        failed && "ring-1 ring-destructive/60"
-      )}
-    >
-      {message.replyTo && <ReplyQuote reply={message.replyTo} />}
-      <RichText
-        text={message.content}
-        myUsername={me.username}
-        linkClassName={cn(
-          "underline underline-offset-2 [overflow-wrap:anywhere]",
-          mine ? "decoration-current/50 hover:decoration-current" : "text-link decoration-link/40 hover:decoration-link"
+  const row = (
+    <>
+      <div className="w-9 shrink-0">
+        {header ? (
+          <UserAvatar user={sender} size="row" className="mt-0.5" />
+        ) : (
+          <Stamp
+            iso={message.createdAt}
+            className="block pt-[3px] text-right text-[10px] opacity-0 transition-opacity group-hover/message:opacity-100"
+          />
         )}
-      />
-      {message.isEdited && <span className="ml-1.5 align-baseline text-[11px] opacity-55">(edited)</span>}
-    </div>
+      </div>
+
+      <div className="min-w-0 flex-1">
+        {header && (
+          <div className="flex items-baseline gap-2">
+            <span className="truncate text-[15px] font-semibold">{sender.displayName}</span>
+            <Stamp iso={message.createdAt} />
+          </div>
+        )}
+        {message.pinned && (
+          <span className="flex items-center gap-1 text-[11px] font-medium text-subtle-foreground">
+            <Pin className="size-3" />
+            Pinned
+          </span>
+        )}
+        {message.replyTo && <ReplyQuote reply={message.replyTo} />}
+        <div
+          className={cn(
+            "text-[15px] leading-[1.45] break-words whitespace-pre-wrap",
+            pending && "opacity-55",
+            failed && "text-destructive"
+          )}
+        >
+          <RichText
+            text={message.content}
+            myUsername={me.username}
+            linkClassName="text-link underline decoration-link/40 underline-offset-2 [overflow-wrap:anywhere] hover:decoration-link"
+          />
+          {message.isEdited && <span className="ml-1.5 align-baseline text-[11px] text-subtle-foreground">(edited)</span>}
+        </div>
+        {delivered && <ReactionBar message={actionable} />}
+        {mine && <DeliveryStatus message={message} read={read} />}
+      </div>
+    </>
   );
 
-  return (
-    <div className={cn("flex max-w-full flex-col", mine && "items-end")}>
-      {message.pinned && (
-        <span className="mb-0.5 flex items-center gap-1 px-2 text-[11px] font-medium text-subtle-foreground">
-          <Pin className="size-3" />
-          Pinned
-        </span>
-      )}
-      {message.delivery === "delivered" ? (
-        <>
-          <MessageActions
-            message={actionable}
-            mine={mine}
-            meta={
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <time dateTime={message.createdAt} className="text-[11px] whitespace-nowrap text-subtle-foreground tabular-nums">
-                    {timeOfDay(message.createdAt)}
-                  </time>
-                </TooltipTrigger>
-                <TooltipContent>{fullTimestamp(message.createdAt)}</TooltipContent>
-              </Tooltip>
-            }
-          >
-            {bubble}
-          </MessageActions>
-          <ReactionBar message={actionable} mine={mine} />
-        </>
-      ) : (
-        bubble
-      )}
+  const className = cn(
+    "flex gap-3 px-5 py-1 transition-colors duration-500 hover:bg-row-hover data-[highlight]:bg-row-active",
+    header && "pt-2"
+  );
 
-      {mine && <DeliveryStatus message={message} read={read} />}
-    </div>
+  return delivered ? (
+    <MessageActions message={actionable} id={messageElementId(message.key)} className={className}>
+      {row}
+    </MessageActions>
+  ) : (
+    <div className={className}>{row}</div>
   );
 }
 
@@ -573,7 +527,7 @@ function DeliveryStatus({ message, read }: { message: DisplayMessage; read?: boo
   if (message.delivery === "delivered") {
     if (read === undefined) return <span className="sr-only">Delivered</span>;
     return (
-      <span className="mt-1 px-1 text-[11px] font-medium text-subtle-foreground" aria-live="polite">
+      <span className="mt-0.5 block text-[11px] font-medium text-subtle-foreground" aria-live="polite">
         {read ? "Read" : "Delivered"}
       </span>
     );
@@ -607,7 +561,7 @@ function DeliveryStatus({ message, read }: { message: DisplayMessage; read?: boo
 
 function TypingIndicator({ label }: { label: string }) {
   return (
-    <div className="mt-4 flex items-center gap-2.5 pl-1 text-xs text-muted-foreground" aria-live="polite">
+    <div className="mt-3 flex items-center gap-2.5 px-5 text-xs text-muted-foreground" aria-live="polite">
       <span className="flex items-center gap-1 rounded-full bg-their-message px-3 py-2.5" aria-hidden="true">
         {[0, 1, 2].map((i) => (
           <span

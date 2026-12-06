@@ -19,6 +19,7 @@ const SIZES = {
   xs: "size-6 text-[10px]",
   sm: "size-7 text-[11px]",
   md: "size-8 text-[12px]",
+  row: "size-9 text-[13px]",
   lg: "size-10 text-[14px]",
   xl: "size-20 text-[28px]",
 };
