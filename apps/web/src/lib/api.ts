@@ -77,6 +77,7 @@ export type RoomReadSummary = {
   roomType: "CONVERSATION" | "CHANNEL";
   roomId: string;
   unreadCount: number;
+  mentionCount: number;
   lastReadMessageId: string | null;
   lastReadAt: string | null;
   pinnedAt: string | null;
@@ -85,6 +86,16 @@ export type RoomReadSummary = {
   peerLastReadMessageId?: string | null;
   peerLastReadAt?: string | null;
 };
+
+export type MentionItem = {
+  message: { id: string; content: string; createdAt: string; senderId: string };
+  sender: PublicUser;
+  room:
+    | { type: "CHANNEL"; id: string; name: string; serverId: string; serverName: string }
+    | { type: "CONVERSATION"; id: string };
+};
+
+export type MentionsPage = { items: MentionItem[]; nextCursor: string | null };
 
 // ---------------------------------------------------------------------------
 // Errors & session events
@@ -191,6 +202,11 @@ export const api = {
       method: "POST",
       body: { targetUserId },
     }).then((r) => r.conversation),
+
+  mentions: (before?: string) =>
+    request<{ data: MentionsPage }>(
+      `/api/mentions${before ? `?before=${encodeURIComponent(before)}` : ""}`
+    ).then((r) => r.data),
 
   reads: () => request<{ data: RoomReadSummary[] }>("/api/reads").then((r) => r.data),
 

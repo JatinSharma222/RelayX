@@ -416,7 +416,9 @@ export function startRealtime(
     const visible = document.visibilityState === "visible";
     if (island.activeRoom === key && visible) return;
 
-    island.markUnread(key);
+    const mentionsMe = mentions(message.content, currentUser.username);
+    island.markUnread(key, mentionsMe);
+    if (mentionsMe) void queryClient.invalidateQueries({ queryKey: ["mentions"] });
     if (room.type === "CHANNEL" && !island.channelServers[key]) refreshReadSummarySoon();
 
     if (room.type === "CHANNEL") {
@@ -428,15 +430,16 @@ export function startRealtime(
         }
       }
 
-      // Channels are quiet unless you're @mentioned.
-      if (!mentions(message.content, currentUser.username)) return;
+      // Channels are quiet unless you're @mentioned (which also breaks through mute).
+      if (!mentionsMe) return;
       if (usePresenceStore.getState().self === "DND") return;
       void announceMention(queryClient, room, key, message, openRoom);
       return;
     }
 
     if (usePresenceStore.getState().self === "DND") return;
-    if (island.prefs[key]?.muted) return; // muted DMs count as unread but stay quiet
+    // Muted DMs count as unread but stay quiet, unless they @mention you.
+    if (island.prefs[key]?.muted && !mentionsMe) return;
     announceDirectMessage(queryClient, room, key, message, openRoom);
   });
 

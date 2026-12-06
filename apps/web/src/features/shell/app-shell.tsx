@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { useParams } from "react-router";
+import { useMatch, useParams } from "react-router";
 import { ChevronRight, MessageCirclePlus, Plus, Search, Ticket } from "lucide-react";
 
 import { BrandGlyph } from "@/components/brand";
@@ -12,6 +12,7 @@ import { Island } from "@/features/island/island";
 import { ProfileSheet } from "@/features/profile/profile-sheet";
 import { ChannelView, ServerIndex } from "@/features/servers/channel-view";
 import { AddServerDialog } from "@/features/servers/server-dialogs";
+import { MentionsView } from "@/features/mentions/mentions-view";
 import { ThreadView } from "@/features/thread/thread-view";
 import { useConversations, useServers } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,7 @@ import { Rail } from "./rail";
 export function AppShell() {
   const me = useCurrentUser();
   const { conversationId, serverId, channelId } = useParams();
+  const mentionsOpen = useMatch("/mentions") !== null;
   const [commandOpen, setCommandOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -49,7 +51,7 @@ export function AppShell() {
   }, []);
 
   // On mobile the navigation and the open room are separate screens.
-  const roomOpen = Boolean(conversationId || channelId);
+  const roomOpen = Boolean(conversationId || channelId || mentionsOpen);
 
   return (
     // Soft backdrop; a floating rail capsule and one glass panel sit inset on it.
@@ -82,12 +84,15 @@ export function AppShell() {
               activeConversationId={conversationId}
               activeServerId={serverId}
               activeChannelId={channelId}
+              mentionsActive={mentionsOpen}
               onSearch={() => setCommandOpen(true)}
             />
           </div>
 
           <main ref={mainRef} className={cn("relative flex min-w-0 flex-1 flex-col", !roomOpen && "hidden md:flex")}>
-            {conversationId ? (
+            {mentionsOpen ? (
+              <MentionsView />
+            ) : conversationId ? (
               <ThreadView key={conversationId} conversationId={conversationId} />
             ) : serverId && channelId ? (
               <ChannelView key={channelId} serverId={serverId} channelId={channelId} />

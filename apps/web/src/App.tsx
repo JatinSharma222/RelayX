@@ -37,6 +37,7 @@ const router = createBrowserRouter([
           { path: "c/:conversationId" },
           { path: "s/:serverId" },
           { path: "s/:serverId/:channelId" },
+          { path: "mentions" },
         ],
       },
     ],

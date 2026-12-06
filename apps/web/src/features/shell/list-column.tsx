@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQueries } from "@tanstack/react-query";
-import { BellOff, ChevronDown, Hash, LogOut, Plus, Search, Trash2, UserPlus } from "lucide-react";
+import { AtSign, BellOff, ChevronDown, Hash, LogOut, Plus, Search, Trash2, UserPlus } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -25,7 +25,7 @@ import {
 import { api, type ServerDetail } from "@/lib/api";
 import { roomKey, serverKey, useConversations, useServer } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { useIslandStore, useRoomPrefs, useUnread } from "@/state/island";
+import { useIslandStore, useMentionCount, useRoomPrefs, useTotalMentions, useUnread } from "@/state/island";
 import { useTypists } from "@/state/live";
 
 import { RoomContextMenu, RoomMenuButton } from "./room-menu";
@@ -50,11 +50,14 @@ export function ListColumn({
   activeConversationId,
   activeServerId,
   activeChannelId,
+  mentionsActive = false,
   onSearch,
 }: {
   activeConversationId?: string;
   activeServerId?: string;
   activeChannelId?: string;
+  /** The Mentions view is open. */
+  mentionsActive?: boolean;
   onSearch: () => void;
 }) {
   const [filter, setFilter] = useListFilter();
@@ -80,6 +83,8 @@ export function ListColumn({
       </div>
 
       <nav aria-label="Conversations and channels" className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+        <MentionsRow active={mentionsActive} />
+
         <PinnedSection
           activeConversationId={activeConversationId}
           activeChannelId={activeChannelId}
@@ -108,6 +113,21 @@ export function ListColumn({
         </SidebarSection>
       </nav>
     </div>
+  );
+}
+
+function MentionsRow({ active }: { active: boolean }) {
+  const total = useTotalMentions();
+  return (
+    <Link
+      to="/mentions"
+      aria-current={active ? "page" : undefined}
+      className={cn("mt-1 h-10 px-3 text-[14px]", rowClassName(active), total > 0 || active ? "font-medium" : "text-muted-foreground hover:text-foreground")}
+    >
+      <AtSign className="size-4 shrink-0 opacity-70" />
+      <span className="flex-1">Mentions</span>
+      <CountBadge count={total} strong />
+    </Link>
   );
 }
 
@@ -381,11 +401,12 @@ export function ChannelRow({
   const key = roomKey(room);
   const unread = useUnread(key);
   const { muted } = useRoomPrefs(key);
+  const mentionCount = useMentionCount(key);
   const typing = useTypists(key).length > 0;
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   if (filter === "unread" && unread === 0 && !active) return null;
-  const emphasize = unread > 0 && !muted;
+  const emphasize = unread > 0 && (!muted || mentionCount > 0);
 
   return (
     <>
@@ -411,10 +432,10 @@ export function ChannelRow({
             <span className="ml-auto flex shrink-0 items-center">
               {typing && !active ? (
                 <span className="text-xs font-normal text-subtle-foreground italic">typing…</span>
-              ) : muted ? (
+              ) : muted && mentionCount === 0 ? (
                 <BellOff className="size-3.5 text-subtle-foreground" aria-label="Muted" />
               ) : (
-                <CountBadge count={unread} />
+                <CountBadge count={unread} strong={mentionCount > 0} />
               )}
             </span>
           </Link>

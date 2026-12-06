@@ -42,6 +42,8 @@ type IslandStore = {
   activeRoom: string | null;
   /** Unread messages per `roomKey` (seeded from the server, then counted live). */
   unread: Record<string, number>;
+  /** Of the unread messages, how many @mention you, per `roomKey`. */
+  mentions: Record<string, number>;
   /** How far *you* have read, per `roomKey`. */
   reads: Record<string, ReadMarker>;
   /** How far the other participant has read, per conversation `roomKey`. */
@@ -58,7 +60,7 @@ type IslandStore = {
   showFlash: (flash: { kind: "restored"; sent: number } | { kind: "rate-limited" }) => void;
   clearFlash: () => void;
   setActiveRoom: (roomKey: string | null) => void;
-  markUnread: (roomKey: string) => void;
+  markUnread: (roomKey: string, mentioned?: boolean) => void;
   applyReadSummary: (rooms: RoomReadSummary[]) => void;
   /** `force` lets the marker move back (mark as unread). */
   setRead: (roomKey: string, marker: ReadMarker, force?: boolean) => void;
@@ -74,6 +76,7 @@ export const useIslandStore = create<IslandStore>((set) => ({
   flash: null,
   activeRoom: null,
   unread: {},
+  mentions: {},
   reads: {},
   peerReads: {},
   readsLoaded: false,
@@ -97,10 +100,15 @@ export const useIslandStore = create<IslandStore>((set) => ({
   setActiveRoom: (roomKey) =>
     set((state) => {
       const unread = { ...state.unread };
-      if (roomKey) delete unread[roomKey];
+      const mentions = { ...state.mentions };
+      if (roomKey) {
+        delete unread[roomKey];
+        delete mentions[roomKey];
+      }
       return {
         activeRoom: roomKey,
         unread,
+        mentions,
         // Opening the conversation the Island is announcing resolves it.
         incoming:
           state.incoming && roomKey === state.incoming.roomKey
@@ -109,12 +117,16 @@ export const useIslandStore = create<IslandStore>((set) => ({
       };
     }),
 
-  markUnread: (roomKey) =>
-    set((state) => ({ unread: { ...state.unread, [roomKey]: (state.unread[roomKey] ?? 0) + 1 } })),
+  markUnread: (roomKey, mentioned = false) =>
+    set((state) => ({
+      unread: { ...state.unread, [roomKey]: (state.unread[roomKey] ?? 0) + 1 },
+      mentions: mentioned ? { ...state.mentions, [roomKey]: (state.mentions[roomKey] ?? 0) + 1 } : state.mentions,
+    })),
 
   applyReadSummary: (rooms) =>
     set((state) => {
       const unread: Record<string, number> = {};
+      const mentions: Record<string, number> = {};
       const reads: Record<string, ReadMarker> = { ...state.reads };
       const peerReads: Record<string, ReadMarker> = { ...state.peerReads };
       const channelServers: Record<string, string> = {};
@@ -123,6 +135,7 @@ export const useIslandStore = create<IslandStore>((set) => ({
       for (const room of rooms) {
         const key = `${room.roomType}:${room.roomId}`;
         if (room.unreadCount > 0 && key !== state.activeRoom) unread[key] = room.unreadCount;
+        if (room.mentionCount > 0 && key !== state.activeRoom) mentions[key] = room.mentionCount;
         if (room.serverId) channelServers[key] = room.serverId;
         if (room.pinnedAt || room.muted) prefs[key] = { pinnedAt: room.pinnedAt, muted: room.muted };
         if (isNewer(room.lastReadAt, reads[key]?.lastReadAt)) {
@@ -133,7 +146,7 @@ export const useIslandStore = create<IslandStore>((set) => ({
         }
       }
 
-      return { unread, reads, peerReads, channelServers, prefs, readsLoaded: true };
+      return { unread, mentions, reads, peerReads, channelServers, prefs, readsLoaded: true };
     }),
 
   setRead: (roomKey, marker, force = false) =>
@@ -141,8 +154,10 @@ export const useIslandStore = create<IslandStore>((set) => ({
       if (force) return { reads: { ...state.reads, [roomKey]: marker } };
       if (!isNewer(marker.lastReadAt, state.reads[roomKey]?.lastReadAt)) return state;
       const unread = { ...state.unread };
+      const mentions = { ...state.mentions };
       delete unread[roomKey];
-      return { reads: { ...state.reads, [roomKey]: marker }, unread };
+      delete mentions[roomKey];
+      return { reads: { ...state.reads, [roomKey]: marker }, unread, mentions };
     }),
 
   setPrefs: (roomKey, prefs) => set((state) => ({ prefs: { ...state.prefs, [roomKey]: prefs } })),
@@ -159,6 +174,7 @@ export const useIslandStore = create<IslandStore>((set) => ({
       incoming: null,
       flash: null,
       unread: {},
+      mentions: {},
       reads: {},
       peerReads: {},
       channelServers: {},
@@ -181,6 +197,14 @@ export function useServerHasUnread(serverId: string): boolean {
     }
     return false;
   });
+}
+
+export function useMentionCount(roomKey: string): number {
+  return useIslandStore((state) => state.mentions[roomKey] ?? 0);
+}
+
+export function useTotalMentions(): number {
+  return useIslandStore((state) => Object.values(state.mentions).reduce((sum, n) => sum + n, 0));
 }
 
 export function useRoomPrefs(roomKey: string): RoomPrefs {

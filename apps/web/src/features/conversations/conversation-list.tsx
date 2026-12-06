@@ -11,7 +11,7 @@ import { plainText } from "@/lib/rich-text";
 import { shortStamp } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { CountBadge, rowClassName, type ListFilter } from "@/features/shell/sidebar";
-import { useIslandStore, useRoomPrefs, useUnread } from "@/state/island";
+import { useIslandStore, useMentionCount, useRoomPrefs, useUnread } from "@/state/island";
 import { RoomContextMenu, RoomMenuButton } from "@/features/shell/room-menu";
 import { useOutboxStore, usePresence, useTypists } from "@/state/live";
 
@@ -107,13 +107,14 @@ export const ConversationRow = memo(function ConversationRow({
   const typing = useTypists(key).length > 0;
   const unread = useUnread(key);
   const { muted } = useRoomPrefs(key);
+  const mentionCount = useMentionCount(key);
   const hasFailed = useOutboxStore((state) =>
     Object.values(state.items).some((i) => roomKey(i.room) === key && i.status === "failed")
   );
 
   const last = conversation.lastMessage;
   const fromMe = last?.senderId === me.id;
-  const emphasize = unread > 0 && !muted;
+  const emphasize = unread > 0 && (!muted || mentionCount > 0);
   const name = conversation.participant.displayName;
 
   const preview = hasFailed ? (
@@ -131,10 +132,10 @@ export const ConversationRow = memo(function ConversationRow({
 
   const status = typing && !active && compact ? (
     <span className="text-xs text-subtle-foreground italic">typing…</span>
-  ) : muted ? (
+  ) : muted && mentionCount === 0 ? (
     <BellOff className="size-3.5 shrink-0 text-subtle-foreground" aria-label="Muted" />
   ) : (
-    <CountBadge count={unread} />
+    <CountBadge count={unread} strong={mentionCount > 0} />
   );
 
   const avatar = (
