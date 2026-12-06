@@ -103,7 +103,7 @@
   --text-nav: var(--rx-text-nav);
   --text-meta: var(--rx-text-meta);
   --color-hairline: var(--border);
-  --color-body: var(--body);
+  --color-body-foreground: var(--body);
   --color-mention-chip: var(--mention-chip);
   --color-mention-chip-foreground: var(--mention-chip-foreground);
 

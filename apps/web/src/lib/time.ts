@@ -25,19 +25,31 @@ export function shortStamp(iso: string, now = new Date()): string {
   return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-/** Day separator label: "Today", "Yesterday", "Tuesday", "12 March 2024". */
+/** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st. */
+export function ordinal(n: number): string {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
+}
+
+/** Day separator label: "Today, 9th June", "Yesterday, 8th June", "Friday, 6th June", "Friday, 6th June 2025". */
 export function dayLabel(iso: string, now = new Date()): string {
   const date = new Date(iso);
   const ago = daysAgo(date, now);
+  const prefix = ago === 0 ? "Today" : ago === 1 ? "Yesterday" : date.toLocaleDateString("en-GB", { weekday: "long" });
+  const month = date.toLocaleDateString("en-GB", { month: "long" });
+  const year = date.getFullYear() === now.getFullYear() ? "" : ` ${date.getFullYear()}`;
+  return `${prefix}, ${ordinal(date.getDate())} ${month}${year}`;
+}
 
-  if (ago === 0) return "Today";
+/** Coarse "when": "Today", "Yesterday", "3 days ago", then a date. */
+export function relativeDay(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  const ago = daysAgo(date, now);
+  if (ago <= 0) return "Today";
   if (ago === 1) return "Yesterday";
-  if (ago < 7) return date.toLocaleDateString(undefined, { weekday: "long" });
-  return date.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "long",
-    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
-  });
+  if (ago < 7) return `${ago} days ago`;
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
 export function timeOfDay(iso: string): string {

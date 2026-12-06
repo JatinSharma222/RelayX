@@ -19,7 +19,7 @@ export function RoomHeader({
 }: {
   /** Where the mobile back button goes. */
   backTo: string;
-  leading: ReactNode;
+  leading?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
   /** Highlight the subtitle (e.g. "typing…"). */
@@ -30,8 +30,8 @@ export function RoomHeader({
   const Title = onTitleClick ? "button" : "div";
 
   return (
-    <header className="sticky top-0 z-10 shrink-0 border-b border-border px-2 sm:px-3">
-      <div className="flex h-15 items-center gap-1">
+    <header className="sticky top-0 z-10 shrink-0 border-b border-hairline px-2 sm:px-3">
+      <div className="flex h-pane-header items-center gap-1">
         <Button asChild variant="ghost" size="icon" className="md:hidden" aria-label="Back">
           <Link to={backTo}>
             <ChevronLeft className="size-5" />
@@ -44,7 +44,7 @@ export function RoomHeader({
         >
           {leading}
           <span className="min-w-0">
-            <span className="block truncate text-[15px] font-semibold">{title}</span>
+            <span className="block truncate text-body font-semibold">{title}</span>
             {subtitle && (
               <span
                 className={
@@ -104,12 +104,12 @@ export function HeaderAction({
 export function AvatarStack({ people, total }: { people: { id: string; displayName: string; avatarUrl?: string | null }[]; total: number }) {
   return (
     <>
-      <span className="flex -space-x-1.5" aria-hidden="true">
+      <span className="flex -space-x-1" aria-hidden="true">
         {people.slice(0, 3).map((person) => (
-          <UserAvatar key={person.id} user={person} size="sm" className="rounded-full ring-2 ring-background" />
+          <UserAvatar key={person.id} user={person} size="xs" className="rounded-[6px] ring-2 ring-chrome" />
         ))}
       </span>
-      <span className="pl-0.5">{total.toLocaleString()}</span>
+      <span className="pl-1 text-[13px]">{total.toLocaleString()}</span>
     </>
   );
 }

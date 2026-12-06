@@ -1,5 +1,5 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
-import { CircleDot, Copy, CornerUpRight, MessagesSquare, MoreHorizontal, Pencil, Pin, PinOff, Reply, SmilePlus, Trash2 } from "lucide-react";
+import { CircleDot, Copy, CornerUpRight, MessagesSquare, MoreHorizontal, Pencil, Pin, PinOff, SmilePlus, Trash2 } from "lucide-react";
 import type { MessageReaction, ReplyPreview } from "@repo/shared";
 
 import {
@@ -109,7 +109,7 @@ export function MessageActionsProvider({
 const LONG_PRESS_MS = 450;
 
 /**
- * A message row with its actions: a floating toolbar (react, reply, more) at
+ * A message row with its actions: a floating toolbar (react, reply in thread, more) at
  * the row's top-right on hover/focus; the "…" menu also opens on right-click
  * or long-press.
  */
@@ -127,7 +127,6 @@ export function MessageActions({
 }) {
   const context = useContext(MessageActionsContext);
   const startEdit = useComposerStore((state) => state.startEdit);
-  const startReply = useComposerStore((state) => state.startReply);
   const openPanel = useSidePanelStore((state) => state.open);
   const [open, setOpen] = useState(false);
   const [reactOpen, setReactOpen] = useState(false);
@@ -143,13 +142,6 @@ export function MessageActions({
 
   const { room, myId } = context;
   const canEdit = message.senderId === myId;
-  const reply = () =>
-    startReply(roomKey(room), {
-      id: message.id,
-      senderId: message.senderId,
-      content: message.content.slice(0, 200),
-      deleted: false,
-    });
   const react = (emoji: string) => {
     const mine = message.reactions?.find((r) => r.emoji === emoji)?.userIds.includes(myId) ?? false;
     setReaction(room, message.id, myId, emoji, !mine);
@@ -192,15 +184,6 @@ export function MessageActions({
           "pointer-coarse:pointer-events-none pointer-coarse:opacity-0"
         )}
       >
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button type="button" aria-label="Reply" onClick={reply} className={TOOL_BUTTON}>
-              <Reply className="size-4" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>Reply</TooltipContent>
-        </Tooltip>
-
         {openThread && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -249,10 +232,6 @@ export function MessageActions({
           <DropdownMenuContent align="end" className="w-52">
             <QuickReactions onPick={react} />
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={reply}>
-              <Reply />
-              Reply
-            </DropdownMenuItem>
             {openThread && (
               <DropdownMenuItem onSelect={openThread}>
                 <MessagesSquare />
@@ -333,7 +312,7 @@ export function ReactionBar({ message }: { message: ActionableMessage }) {
   const { room, myId, resolveName } = context;
 
   return (
-    <div className="mt-1.5 flex flex-wrap gap-1">
+    <div className="mt-2 flex flex-wrap gap-1.5">
       {message.reactions.map(({ emoji, userIds }) => {
         const reacted = userIds.includes(myId);
         const names = userIds.map((id) => (id === myId ? "You" : resolveName(id)));
@@ -346,11 +325,11 @@ export function ReactionBar({ message }: { message: ActionableMessage }) {
                 aria-pressed={reacted}
                 aria-label={`${emoji} ${userIds.length}, ${reacted ? "remove your reaction" : "add your reaction"}`}
                 className={cn(
-                  "flex h-6 items-center gap-1.5 rounded-full px-2 text-[12px] tabular-nums outline-none ring-1 transition-colors",
+                  "flex h-6 items-center gap-1.5 rounded-full px-2 text-meta tabular-nums outline-none ring-1 backdrop-blur-sm transition-colors",
                   "focus-visible:ring-2 focus-visible:ring-ring/40",
                   reacted
-                    ? "bg-row-active font-semibold text-foreground ring-foreground/35"
-                    : "bg-pill text-muted-foreground ring-border hover:bg-row-active hover:text-foreground"
+                    ? "bg-row-active font-semibold text-foreground ring-foreground/30"
+                    : "bg-pill text-muted-foreground ring-hairline hover:bg-row-active hover:text-foreground"
                 )}
               >
                 <span className="text-sm leading-none">{emoji}</span>

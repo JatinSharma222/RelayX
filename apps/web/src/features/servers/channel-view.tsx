@@ -114,9 +114,8 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
       <div className="flex min-w-0 flex-1 flex-col">
         <RoomHeader
           backTo={`/s/${serverId}`}
-          leading={<Hash className="ml-1 size-[18px] text-subtle-foreground" />}
-          title={channel.name}
-          subtitle={typingNames.length ? typingLabel(typingNames) : (channel.topic ?? undefined)}
+          title={`# ${channel.name}`}
+          subtitle={typingNames.length ? typingLabel(typingNames) : undefined}
           subtitleAccent={typingNames.length > 0}
           actions={
             <>
@@ -164,7 +163,6 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
         <Composer
           room={room}
           placeholder={`Message #${channel.name}`}
-          resolveName={(userId) => resolveSender(userId).displayName}
           mentionCandidates={mentionCandidates}
         />
       </div>

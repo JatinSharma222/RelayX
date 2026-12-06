@@ -12,7 +12,7 @@ import type { MessagePage } from "@/lib/api";
 import { roomKey, useMessages, type Room } from "@/lib/queries";
 import { RichText } from "@/lib/rich-text";
 import { MessageActions, MessageActionsProvider, ReactionBar, ReplyQuote, messageElementId } from "./message-actions";
-import { dayLabel, fullTimestamp, sameDay, shortStamp, timeOfDay } from "@/lib/time";
+import { dayLabel, fullTimestamp, relativeDay, sameDay, timeOfDay } from "@/lib/time";
 import { buildThreadIndex, summarize, type ThreadSummary } from "@/lib/threads";
 import { cn } from "@/lib/utils";
 import { useDocumentVisible } from "@/lib/use-document-visible";
@@ -175,6 +175,15 @@ export function MessageList({
 
   const messages = useDisplayMessages(room, history.data);
   const threads = useMemo(() => buildThreadIndex(messages), [messages]);
+  // Thread replies live in the thread panel; the channel shows only the root and
+  // its "N replies" line. (A reply whose root isn't loaded stays inline, quoted.)
+  const visible = useMemo(() => {
+    const loaded = new Set(messages.map((m) => m.key));
+    return messages.filter((m) => {
+      const root = threads.rootOf.get(m.key);
+      return !root || !loaded.has(root);
+    });
+  }, [messages, threads]);
   const openPanel = useSidePanelStore((state) => state.open);
 
   // Capture your read position once per visit, before this view moves it.
@@ -187,19 +196,19 @@ export function MessageList({
     setReadMarker(useIslandStore.getState().reads[key]?.lastReadAt ?? null);
   }, [readMarker, readsLoaded, history.isPending, key]);
 
-  const blocks = useMemo(() => buildBlocks(messages, me.id, readMarker), [messages, me.id, readMarker]);
+  const blocks = useMemo(() => buildBlocks(visible, me.id, readMarker), [visible, me.id, readMarker]);
 
   // DMs: "Delivered" / "Read" under your latest message, while it's the last word.
   const receipt = useMemo(() => {
     if (peerReadAt === undefined) return null;
-    const last = messages[messages.length - 1];
+    const last = visible[visible.length - 1];
     if (!last || last.senderId !== me.id || last.delivery !== "delivered") return null;
     const read = peerReadAt !== null && new Date(peerReadAt).getTime() >= new Date(last.createdAt).getTime();
     return { key: last.key, read };
-  }, [messages, me.id, peerReadAt]);
+  }, [visible, me.id, peerReadAt]);
 
   // Mark the room read while you're looking at it.
-  const visible = useDocumentVisible();
+  const pageVisible = useDocumentVisible();
   const connection = useConnection();
   const lastDelivered = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -210,10 +219,10 @@ export function MessageList({
   }, [messages]);
 
   useEffect(() => {
-    if (readMarker === undefined || !visible || !lastDelivered || connection.status !== "open") return;
+    if (readMarker === undefined || !pageVisible || !lastDelivered || connection.status !== "open") return;
     markRoomRead(room, { id: lastDelivered.key, createdAt: lastDelivered.createdAt });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readMarker, visible, lastDelivered?.key, connection.status, key]);
+  }, [readMarker, pageVisible, lastDelivered?.key, connection.status, key]);
 
   // On arrival, bring the "New messages" line into view if it's above the fold.
   const hasUnreadLine = blocks.some((block) => block.kind === "unread");
@@ -229,9 +238,9 @@ export function MessageList({
     // Only when the marker is first captured.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readMarker, hasUnreadLine]);
-  const firstKey = messages[0]?.key;
-  const lastKey = messages[messages.length - 1]?.key;
-  const lastIsMine = messages[messages.length - 1]?.senderId === me.id;
+  const firstKey = visible[0]?.key;
+  const lastKey = visible[visible.length - 1]?.key;
+  const lastIsMine = visible[visible.length - 1]?.senderId === me.id;
 
   function onScroll() {
     const el = scrollRef.current;
@@ -351,7 +360,7 @@ export function MessageList({
               </div>
             )}
 
-            {!hasNextPage && <div className="px-5 pt-10 pb-4">{intro(messages.length === 0)}</div>}
+            {!hasNextPage && <div className="px-gutter pt-10 pb-4">{intro(messages.length === 0)}</div>}
 
             {blocks.map((block) =>
               block.kind === "day" ? (
@@ -396,9 +405,9 @@ export function MessageList({
 /** A centred date pill on a hairline. */
 function DaySeparator({ label }: { label: string }) {
   return (
-    <div className="relative my-4 flex items-center justify-center px-5" role="separator" aria-label={label}>
-      <span className="absolute inset-x-0 top-1/2 h-px bg-border" aria-hidden="true" />
-      <span className="relative rounded-full bg-glass-strong px-3.5 py-1 text-[12px] font-medium text-muted-foreground ring-1 ring-border backdrop-blur-xl">
+    <div className="relative my-5 flex items-center justify-center px-gutter" role="separator" aria-label={label}>
+      <span className="absolute inset-x-0 top-1/2 h-px bg-hairline" aria-hidden="true" />
+      <span className="relative rounded-full bg-glass-strong px-3.5 py-1 text-meta font-medium text-muted-foreground ring-1 ring-hairline backdrop-blur-xl">
         {label}
       </span>
     </div>
@@ -407,7 +416,7 @@ function DaySeparator({ label }: { label: string }) {
 
 function UnreadSeparator({ ref }: { ref: React.Ref<HTMLDivElement> }) {
   return (
-    <div ref={ref} className="my-3 flex items-center gap-3 px-5" role="separator" aria-label="New messages">
+    <div ref={ref} className="my-3 flex items-center gap-3 px-gutter" role="separator" aria-label="New messages">
       <span className="h-px flex-1 bg-foreground/30" />
       <span className="text-[11px] font-semibold tracking-wide text-foreground uppercase">New messages</span>
       <span className="h-px w-6 bg-foreground/30" />
@@ -428,7 +437,7 @@ function MessageGroup({
   rowProps: (message: DisplayMessage) => Partial<MessageRowProps>;
 }) {
   return (
-    <div className="mt-1.5">
+    <div className="mt-[calc(var(--rx-msg-gap)-8px)] first:mt-0">
       {messages.map((message, i) => (
         <MessageRow
           key={message.key}
@@ -447,7 +456,7 @@ function Stamp({ iso, className }: { iso: string; className?: string }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <time dateTime={iso} className={cn("text-[12px] whitespace-nowrap text-subtle-foreground tabular-nums", className)}>
+        <time dateTime={iso} className={cn("text-meta whitespace-nowrap text-subtle-foreground tabular-nums", className)}>
           {timeOfDay(iso)}
         </time>
       </TooltipTrigger>
@@ -505,13 +514,13 @@ export function MessageRow({
 
   const row = (
     <>
-      <div className="w-9 shrink-0">
+      <div className="w-avatar shrink-0">
         {header ? (
           <UserAvatar user={sender} size="row" className="mt-0.5" />
         ) : (
           <Stamp
             iso={message.createdAt}
-            className="block pt-[3px] text-right text-[10px] opacity-0 transition-opacity group-hover/message:opacity-100"
+            className="block pt-[4px] text-right text-[10px] opacity-0 transition-opacity group-hover/message:opacity-100"
           />
         )}
       </div>
@@ -519,7 +528,7 @@ export function MessageRow({
       <div className="min-w-0 flex-1">
         {header && (
           <div className="flex items-baseline gap-2">
-            <span className="truncate text-[15px] font-semibold">{sender.displayName}</span>
+            <span className="truncate text-body font-semibold text-foreground">{sender.displayName}</span>
             <Stamp iso={message.createdAt} />
           </div>
         )}
@@ -532,7 +541,7 @@ export function MessageRow({
         {message.replyTo && message.replyTo.id !== hideQuoteOf && <ReplyQuote reply={message.replyTo} />}
         <div
           className={cn(
-            "text-[15px] leading-[1.45] break-words whitespace-pre-wrap",
+            "text-body break-words whitespace-pre-wrap text-body-foreground",
             pending && "opacity-55",
             failed && "text-destructive"
           )}
@@ -552,8 +561,7 @@ export function MessageRow({
   );
 
   const className = cn(
-    "flex gap-3 px-5 py-0.5 transition-colors duration-500 hover:bg-row-hover data-[highlight]:bg-row-active",
-    header && "pt-2 pb-1"
+    "flex gap-3 px-gutter py-1 transition-colors duration-500 hover:bg-row-hover data-[highlight]:bg-row-active"
   );
 
   return delivered ? (
@@ -565,7 +573,7 @@ export function MessageRow({
   );
 }
 
-/** "[avatars] 3 replies  Last reply 5m" under a thread's first message. */
+/** "[avatars] 4 replies  Last reply 3 days ago" under a thread's first message. */
 function ThreadLink({
   thread,
   onOpen,
@@ -579,28 +587,24 @@ function ThreadLink({
     <button
       type="button"
       onClick={onOpen}
-      className="group/thread -ml-1 mt-1 flex items-center gap-2 rounded-lg py-1 pr-2.5 pl-1 text-[13px] outline-none ring-1 ring-transparent transition-colors hover:bg-glass-strong hover:ring-border focus-visible:ring-2 focus-visible:ring-ring/30"
+      className="group/thread -ml-1 mt-1.5 flex items-center gap-2.5 rounded-row py-1 pr-2.5 pl-1 outline-none ring-1 ring-transparent transition-colors hover:bg-glass-strong hover:ring-hairline focus-visible:ring-2 focus-visible:ring-ring/30"
     >
       {resolveSender && (
-        <span className="flex -space-x-1">
+        <span className="flex -space-x-0.5">
           {thread.senderIds.slice(0, 4).map((id) => (
-            <UserAvatar key={id} user={resolveSender(id)} size="xs" className="rounded-full ring-2 ring-background/80" />
+            <UserAvatar key={id} user={resolveSender(id)} size="tiny" className="rounded-[5px] ring-2 ring-chrome" />
           ))}
         </span>
       )}
-      <span className="font-semibold text-link">
+      <span className="text-[13px] font-medium text-link">
         {thread.count} {thread.count === 1 ? "reply" : "replies"}
       </span>
-      <span className="text-subtle-foreground group-hover/thread:hidden">Last reply {lastReplyLabel(thread.lastAt)}</span>
-      <span className="hidden text-subtle-foreground group-hover/thread:inline">View thread</span>
+      <span className="text-meta text-subtle-foreground group-hover/thread:hidden">
+        Last reply {relativeDay(thread.lastAt)}
+      </span>
+      <span className="hidden text-meta text-subtle-foreground group-hover/thread:inline">View thread</span>
     </button>
   );
-}
-
-function lastReplyLabel(iso: string): string {
-  const stamp = shortStamp(iso);
-  if (stamp === "now") return "just now";
-  return /^\d+[mh]$/.test(stamp) ? `${stamp} ago` : stamp;
 }
 
 function DeliveryStatus({ message, read }: { message: DisplayMessage; read?: boolean }) {

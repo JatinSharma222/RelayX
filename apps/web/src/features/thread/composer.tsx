@@ -1,15 +1,39 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, AtSign, Bold, Check, Code, Italic, List, Pencil, Reply, Smile, Strikethrough, X } from "lucide-react";
+import {
+  ArrowUp,
+  AtSign,
+  Bold,
+  Check,
+  Code,
+  CodeXml,
+  Ellipsis,
+  Italic,
+  Link2,
+  List,
+  Paperclip,
+  Pencil,
+  Smile,
+  Strikethrough,
+  Type,
+  X,
+  Zap,
+} from "lucide-react";
 import { Limits, type ReplyPreview } from "@repo/shared";
 
 import { EmojiPicker } from "@/components/emoji-picker";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCurrentUser } from "@/features/auth/session";
 import { messagesKey, roomKey, type MessagesData, type Room } from "@/lib/queries";
-import { plainText } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { editMessage, notifyTyping, sendMessage, stopTyping } from "@/realtime/sync";
 import { useComposerStore } from "@/state/composer";
@@ -21,25 +45,30 @@ import { useMentionPicker, type MentionCandidate } from "./mention-picker";
 const MAX = Limits.MESSAGE_MAX_LENGTH;
 const COUNTER_FROM = MAX - 500;
 const TYPING_IDLE_MS = 2_000;
+const FORMATTING_KEY = "relayx:composer-formatting";
 
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+const MOD = isMac ? "⌘" : "Ctrl";
 
+/**
+ * The message box: a card with the text area on top and a toolbar strip below.
+ * `thread` mode (the thread panel) replies into a thread, keeps its own draft
+ * and shows a compact toolbar.
+ */
 export function Composer({
   room,
   placeholder,
-  resolveName,
   mentionCandidates = [],
   thread,
   className,
 }: {
   room: Room;
-  /** Thread mode: every message replies to this root; a separate draft, no edit/reply modes. */
-  thread?: ReplyPreview;
-  className?: string;
   placeholder: string;
   /** People who can be @mentioned here. */
   mentionCandidates?: MentionCandidate[];
-  /** Display name for a user id (for "Replying to …"). */
-  resolveName: (userId: string) => string;
+  /** Thread mode: every message replies to this root; a separate draft, no edit mode. */
+  thread?: ReplyPreview;
+  className?: string;
 }) {
   const me = useCurrentUser();
   const connection = useConnection();
@@ -52,13 +81,7 @@ export function Composer({
   const editing = useComposerStore((state) => (thread ? undefined : state.editing[key]));
   const startEdit = useComposerStore((state) => state.startEdit);
   const cancelEdit = useComposerStore((state) => state.cancelEdit);
-  const replying = useComposerStore((state) => (thread ? undefined : state.replying[key]));
-  const cancelReply = useComposerStore((state) => state.cancelReply);
-
-  // Picking "Reply" puts the cursor in the composer.
-  useEffect(() => {
-    if (replying) textareaRef.current?.focus();
-  }, [replying?.id]);
+  const [showFormatting, setShowFormatting] = useFormattingToggle();
 
   // Entering edit mode swaps the draft out for the message; leaving brings it back.
   const editingId = editing?.messageId;
@@ -76,14 +99,12 @@ export function Composer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId]);
 
-  // Leaving the room abandons an unfinished edit or reply.
+  // Leaving the room abandons an unfinished edit.
   useEffect(
     () => () => {
-      if (thread) return;
-      cancelEdit(key);
-      cancelReply(key);
+      if (!thread) cancelEdit(key);
     },
-    [key, thread, cancelEdit, cancelReply]
+    [key, thread, cancelEdit]
   );
 
   useEffect(() => {
@@ -128,8 +149,7 @@ export function Composer({
     }
 
     if (idleTimer.current) clearTimeout(idleTimer.current);
-    sendMessage(room, me.id, trimmed, thread ?? replying);
-    if (!thread) cancelReply(key);
+    sendMessage(room, me.id, trimmed, thread);
     setValue("");
     setDraft(me.id, draftKey, "");
     textareaRef.current?.focus();
@@ -141,7 +161,7 @@ export function Composer({
     const latest = queryClient.getQueryData<MessagesData>(messagesKey(room))?.pages[0]?.messages ?? [];
     for (let i = latest.length - 1; i >= 0; i--) {
       const message = latest[i]!;
-      if (message.senderId === me.id) {
+      if (message.senderId === me.id && !message.replyTo) {
         startEdit(key, { messageId: message.id, content: message.content });
         return true;
       }
@@ -190,6 +210,23 @@ export function Composer({
     });
   }
 
+  const selectionIsMultiline = () => {
+    const textarea = textareaRef.current;
+    return Boolean(textarea && value.slice(textarea.selectionStart, textarea.selectionEnd).includes("\n"));
+  };
+
+  const format = {
+    bold: () => wrapSelection("**", "**"),
+    italic: () => wrapSelection("_", "_"),
+    strike: () => wrapSelection("~~", "~~"),
+    code: () => (selectionIsMultiline() ? wrapSelection("```\n", "\n```") : wrapSelection("`", "`")),
+    codeBlock: () => wrapSelection("```\n", "\n```"),
+    // Links are recognised automatically; this starts one at the caret.
+    link: () => wrapSelection("https://"),
+    list: bulletLines,
+    mention: () => wrapSelection("@", "", mention.sync),
+  };
+
   const mention = useMentionPicker({
     textareaRef,
     value,
@@ -201,13 +238,22 @@ export function Composer({
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return;
     if (mention.onKeyDown(event)) return;
+    const mod = event.metaKey || event.ctrlKey;
+    if (mod && !event.altKey) {
+      const k = event.key.toLowerCase();
+      const action = k === "b" ? format.bold : k === "i" ? format.italic : k === "x" && event.shiftKey ? format.strike : null;
+      if (action) {
+        event.preventDefault();
+        action();
+        return;
+      }
+    }
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       submit();
-    } else if (event.key === "Escape" && (editing || replying)) {
+    } else if (event.key === "Escape" && editing) {
       event.preventDefault();
-      if (editing) cancelEdit(key);
-      else cancelReply(key);
+      cancelEdit(key);
     } else if (event.key === "ArrowUp" && !value && !editing && editLastMessage()) {
       event.preventDefault();
     }
@@ -215,153 +261,233 @@ export function Composer({
 
   const offline = connection.status !== "open" && connection.status !== "idle";
 
-  const selectionIsMultiline = () => {
-    const textarea = textareaRef.current;
-    return Boolean(textarea && value.slice(textarea.selectionStart, textarea.selectionEnd).includes("\n"));
-  };
+  const status = offline ? (
+    "Offline — will send when you reconnect"
+  ) : value.length >= COUNTER_FROM ? (
+    <span className={cn("tabular-nums", tooLong && "text-destructive")} aria-live="polite">
+      {value.length.toLocaleString()} / {MAX.toLocaleString()}
+    </span>
+  ) : null;
+
+  const sendButton = (
+    <button
+      type="submit"
+      disabled={!canSend}
+      aria-label={editing ? "Save edit" : "Send message"}
+      className={cn(
+        "ml-1 grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground outline-none transition-[opacity,transform] duration-150",
+        "focus-visible:ring-3 focus-visible:ring-ring/50",
+        canSend ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
+      )}
+    >
+      {editing ? <Check className="size-4" strokeWidth={2.5} /> : <ArrowUp className="size-4" strokeWidth={2.5} />}
+    </button>
+  );
 
   return (
     <form
       onSubmit={submit}
-      className={cn("shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5", className)}
+      className={cn("shrink-0 px-gutter pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]", className)}
     >
-      <div>
-        <div
-          className={cn(
-            "relative rounded-2xl bg-glass-strong shadow-[0_1px_2px_rgb(0_0_0/0.05),0_8px_24px_rgb(0_0_0/0.06)] ring-1 ring-input backdrop-blur-xl transition-shadow",
-            "focus-within:ring-foreground/30",
-            tooLong && "ring-2 ring-destructive/60"
-          )}
-        >
-          {mention.popup}
+      <div
+        className={cn(
+          "relative overflow-visible rounded-composer bg-glass-strong ring-1 ring-input backdrop-blur-xl transition-shadow",
+          "focus-within:ring-foreground/30",
+          tooLong && "ring-2 ring-destructive/60"
+        )}
+      >
+        {mention.popup}
 
-          {editing && (
-            <ComposerBanner icon={<Pencil className="size-3.5" />} onCancel={() => cancelEdit(key)} cancelLabel="Cancel editing">
+        {editing && (
+          <div className="mx-2 mt-2 flex items-center gap-2 rounded-row bg-pill py-1.5 pr-1.5 pl-3 text-meta text-muted-foreground">
+            <Pencil className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">
               <span className="font-medium text-foreground">Editing message</span>
               <span className="hidden sm:inline"> · Esc to cancel</span>
-            </ComposerBanner>
-          )}
-          {replying && (
-            <ComposerBanner icon={<Reply className="size-3.5" />} onCancel={() => cancelReply(key)} cancelLabel="Cancel reply">
-              Replying to <span className="font-medium text-foreground">{resolveName(replying.senderId)}</span>
-              {replying.content && <span> · {plainText(replying.content)}</span>}
-            </ComposerBanner>
-          )}
-
-          <Textarea
-            ref={textareaRef}
-            value={value}
-            onChange={(e) => {
-              update(e.target.value);
-              mention.sync();
-            }}
-            onSelect={mention.sync}
-            aria-autocomplete="list"
-            aria-controls={mention.open ? "mention-suggestions" : undefined}
-            aria-expanded={mention.open}
-            onKeyDown={onKeyDown}
-            onBlur={() => stopTyping(room)}
-            rows={1}
-            placeholder={placeholder}
-            aria-label={placeholder}
-            aria-invalid={tooLong || undefined}
-            className="max-h-48 min-h-12 w-full resize-none border-0 bg-transparent px-4 pt-3.5 pb-1 text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
-          />
-
-          <div className="flex items-center gap-0.5 px-2 pb-2">
-            <ToolButton label="Bold" onClick={() => wrapSelection("**", "**")}>
-              <Bold className="size-[17px]" />
-            </ToolButton>
-            <ToolButton label="Italic" onClick={() => wrapSelection("_", "_")}>
-              <Italic className="size-[17px]" />
-            </ToolButton>
-            <ToolButton label="Strikethrough" onClick={() => wrapSelection("~~", "~~")}>
-              <Strikethrough className="size-[17px]" />
-            </ToolButton>
-            <ToolButton
-              label="Code"
-              onClick={() => (selectionIsMultiline() ? wrapSelection("```\n", "\n```") : wrapSelection("`", "`"))}
-            >
-              <Code className="size-[17px]" />
-            </ToolButton>
-            <ToolButton label="Bulleted list" onClick={bulletLines} className="max-sm:hidden">
-              <List className="size-[17px]" />
-            </ToolButton>
-
-            <span className="ml-auto" />
-            <span className="hidden pr-2 text-[11px] text-subtle-foreground sm:inline">
-              {offline ? (
-                "Offline — will send when you reconnect"
-              ) : value.length >= COUNTER_FROM ? (
-                <span className={cn("tabular-nums", tooLong && "text-destructive")} aria-live="polite">
-                  {value.length.toLocaleString()} / {MAX.toLocaleString()}
-                </span>
-              ) : null}
             </span>
-
-            <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <PopoverTrigger type="button" aria-label="Insert emoji" className={TOOL}>
-                    <Smile className="size-[17px]" />
-                  </PopoverTrigger>
-                </TooltipTrigger>
-                <TooltipContent>Emoji</TooltipContent>
-              </Tooltip>
-              <PopoverContent
-                side="top"
-                align="end"
-                className="w-auto"
-                onCloseAutoFocus={(event) => event.preventDefault()}
-              >
-                <EmojiPicker
-                  onPick={(emoji) => {
-                    setEmojiOpen(false);
-                    insertAtCaret(emoji);
-                  }}
-                />
-              </PopoverContent>
-            </Popover>
-            <ToolButton label="Mention someone" onClick={() => wrapSelection("@", "", mention.sync)}>
-              <AtSign className="size-[17px]" />
-            </ToolButton>
             <button
-              type="submit"
-              disabled={!canSend}
-              aria-label={editing ? "Save edit" : "Send message"}
-              className={cn(
-                "ml-1 grid size-8 shrink-0 place-items-center rounded-[10px] transition-colors outline-none",
-                "focus-visible:ring-3 focus-visible:ring-ring/50",
-                canSend ? "bg-primary text-primary-foreground" : "bg-foreground/[0.06] text-subtle-foreground/60"
-              )}
+              type="button"
+              onClick={() => cancelEdit(key)}
+              aria-label="Cancel editing"
+              className="grid size-6 shrink-0 place-items-center rounded-full outline-none hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
             >
-              {editing ? <Check className="size-4" strokeWidth={2.5} /> : <ArrowUp className="size-4" strokeWidth={2.5} />}
+              <X className="size-3.5" />
             </button>
           </div>
-        </div>
-        {offline && (
-          <p className="mt-1.5 px-3 text-[11px] text-subtle-foreground sm:hidden">
-            You're offline — messages will send when you reconnect.
-          </p>
         )}
+
+        <Textarea
+          ref={textareaRef}
+          value={value}
+          onChange={(e) => {
+            update(e.target.value);
+            mention.sync();
+          }}
+          onSelect={mention.sync}
+          aria-autocomplete="list"
+          aria-controls={mention.open ? "mention-suggestions" : undefined}
+          aria-expanded={mention.open}
+          onKeyDown={onKeyDown}
+          onBlur={() => stopTyping(room)}
+          rows={1}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          aria-invalid={tooLong || undefined}
+          className={cn(
+            "max-h-48 w-full resize-none border-0 bg-transparent px-4 text-body shadow-none placeholder:text-subtle-foreground focus-visible:ring-0 dark:bg-transparent",
+            thread ? "min-h-12 pt-3.5 pb-2" : "min-h-14 pt-4 pb-3"
+          )}
+        />
+
+        {/* Toolbar strip, a shade darker than the text area. */}
+        <div className="flex items-center gap-0.5 rounded-b-composer border-t border-hairline bg-foreground/[0.03] px-2 py-1.5">
+          {thread ? (
+            <>
+              <ToolButton label="Code" onClick={format.code}>
+                <CodeXml />
+              </ToolButton>
+              <ToolButton label="Link" onClick={format.link}>
+                <Link2 />
+              </ToolButton>
+              <ToolButton label="Bulleted list" onClick={format.list}>
+                <List />
+              </ToolButton>
+              <MoreFormatting
+                items={[
+                  { label: "Bold", hint: `${MOD} B`, icon: <Bold />, onSelect: format.bold },
+                  { label: "Italic", hint: `${MOD} I`, icon: <Italic />, onSelect: format.italic },
+                  { label: "Strikethrough", hint: `${MOD} ⇧ X`, icon: <Strikethrough />, onSelect: format.strike },
+                  { label: "Mention someone", icon: <AtSign />, onSelect: format.mention },
+                ]}
+              />
+              <span className="ml-auto truncate pr-1 text-meta text-subtle-foreground">{status}</span>
+              {sendButton}
+            </>
+          ) : (
+            <>
+              <ShortcutsButton />
+              {showFormatting && (
+                <>
+                  <span className="mx-1 h-4 w-px bg-hairline" aria-hidden="true" />
+                  <ToolButton label={`Bold (${MOD} B)`} onClick={format.bold}>
+                    <Bold />
+                  </ToolButton>
+                  <ToolButton label={`Italic (${MOD} I)`} onClick={format.italic}>
+                    <Italic />
+                  </ToolButton>
+                  <ToolButton label={`Strikethrough (${MOD} ⇧ X)`} onClick={format.strike}>
+                    <Strikethrough />
+                  </ToolButton>
+                  <ToolButton label="Code" onClick={format.code}>
+                    <CodeXml />
+                  </ToolButton>
+                  <ToolButton label="Link" onClick={format.link}>
+                    <Link2 />
+                  </ToolButton>
+                  <ToolButton label="Bulleted list" onClick={format.list} className="max-sm:hidden">
+                    <List />
+                  </ToolButton>
+                  <MoreFormatting items={[{ label: "Code block", icon: <Code />, onSelect: format.codeBlock }]} />
+                </>
+              )}
+
+              <span className="ml-auto hidden truncate pr-2 text-meta text-subtle-foreground sm:inline">{status}</span>
+
+              <ToolButton
+                label={showFormatting ? "Hide formatting" : "Show formatting"}
+                onClick={() => setShowFormatting(!showFormatting)}
+                pressed={showFormatting}
+                className="max-sm:ml-auto"
+              >
+                <Type />
+              </ToolButton>
+              <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <PopoverTrigger type="button" aria-label="Insert emoji" className={TOOL}>
+                      <Smile />
+                    </PopoverTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent>Emoji</TooltipContent>
+                </Tooltip>
+                <PopoverContent
+                  side="top"
+                  align="end"
+                  className="w-auto"
+                  onCloseAutoFocus={(event) => event.preventDefault()}
+                >
+                  <EmojiPicker
+                    onPick={(emoji) => {
+                      setEmojiOpen(false);
+                      insertAtCaret(emoji);
+                    }}
+                  />
+                </PopoverContent>
+              </Popover>
+              <ToolButton label="Mention someone" onClick={format.mention}>
+                <AtSign />
+              </ToolButton>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  {/* Attachments aren't supported by the backend yet. */}
+                  <span tabIndex={0} className={cn(TOOL, "cursor-not-allowed opacity-50 hover:bg-transparent")} aria-label="Attach a file (coming soon)">
+                    <Paperclip />
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>Attachments are coming soon</TooltipContent>
+              </Tooltip>
+              {sendButton}
+            </>
+          )}
+        </div>
       </div>
+      {offline && (
+        <p className="mt-1.5 px-3 text-[11px] text-subtle-foreground sm:hidden">
+          You're offline — messages will send when you reconnect.
+        </p>
+      )}
     </form>
   );
 }
 
+/** Aa: show or hide the formatting buttons, remembered across visits. */
+function useFormattingToggle(): [boolean, (show: boolean) => void] {
+  const [show, setShow] = useState(() => {
+    try {
+      return localStorage.getItem(FORMATTING_KEY) !== "hidden";
+    } catch {
+      return true;
+    }
+  });
+  return [
+    show,
+    (next) => {
+      setShow(next);
+      try {
+        localStorage.setItem(FORMATTING_KEY, next ? "shown" : "hidden");
+      } catch {
+        /* storage unavailable */
+      }
+    },
+  ];
+}
+
 const TOOL = cn(
-  "grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none transition-colors",
-  "hover:bg-row-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 data-[state=open]:bg-row-active data-[state=open]:text-foreground"
+  "grid size-8 shrink-0 place-items-center rounded-row text-subtle-foreground outline-none transition-colors [&_svg]:size-icon",
+  "hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40",
+  "aria-pressed:text-foreground data-[state=open]:bg-row-active data-[state=open]:text-foreground"
 );
 
 function ToolButton({
   label,
   onClick,
+  pressed,
   className,
   children,
 }: {
   label: string;
   onClick: () => void;
+  pressed?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -371,6 +497,7 @@ function ToolButton({
         <button
           type="button"
           aria-label={label}
+          aria-pressed={pressed}
           // Keep the textarea's selection when clicking.
           onMouseDown={(event) => event.preventDefault()}
           onClick={onClick}
@@ -384,29 +511,71 @@ function ToolButton({
   );
 }
 
-function ComposerBanner({
-  icon,
-  children,
-  onCancel,
-  cancelLabel,
+/** "…": the formatting that doesn't fit in the strip. */
+function MoreFormatting({
+  items,
 }: {
-  icon: ReactNode;
-  children: ReactNode;
-  onCancel: () => void;
-  cancelLabel: string;
+  items: { label: string; hint?: string; icon: ReactNode; onSelect: () => void }[];
 }) {
   return (
-    <div className="mx-2 mt-2 flex items-center gap-2 rounded-xl bg-foreground/[0.04] py-1.5 pr-1.5 pl-3 text-xs text-muted-foreground">
-      <span className="shrink-0">{icon}</span>
-      <span className="min-w-0 flex-1 truncate">{children}</span>
-      <button
-        type="button"
-        onClick={onCancel}
-        aria-label={cancelLabel}
-        className="grid size-6 shrink-0 place-items-center rounded-full outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
-      >
-        <X className="size-3.5" />
-      </button>
-    </div>
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger type="button" aria-label="More formatting" className={TOOL}>
+            <Ellipsis />
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>More formatting</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent side="top" align="start" className="w-52" onCloseAutoFocus={(event) => event.preventDefault()}>
+        {items.map((item) => (
+          <DropdownMenuItem key={item.label} onSelect={item.onSelect}>
+            {item.icon}
+            {item.label}
+            {item.hint && <span className="ml-auto text-xs text-subtle-foreground">{item.hint}</span>}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const SHORTCUTS: [string, string][] = [
+  ["Send", "Enter"],
+  ["New line", "⇧ Enter"],
+  ["Edit your last message", "↑"],
+  ["Cancel editing", "Esc"],
+  ["Bold", `${MOD} B`],
+  ["Italic", `${MOD} I`],
+  ["Strikethrough", `${MOD} ⇧ X`],
+  ["Search", `${MOD} K`],
+];
+
+/** ⚡: the composer's keyboard shortcuts. */
+function ShortcutsButton() {
+  return (
+    <Popover>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger type="button" aria-label="Shortcuts" className={TOOL}>
+            <Zap />
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Shortcuts</TooltipContent>
+      </Tooltip>
+      <PopoverContent side="top" align="start" className="w-64 p-3" onCloseAutoFocus={(event) => event.preventDefault()}>
+        <p className="mb-2 text-meta font-medium text-muted-foreground">Shortcuts</p>
+        <dl className="space-y-1.5 text-[13px]">
+          {SHORTCUTS.map(([label, keys]) => (
+            <div key={label} className="flex items-center justify-between gap-3">
+              <dt>{label}</dt>
+              <dd>
+                <Kbd>{keys}</Kbd>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </PopoverContent>
+    </Popover>
   );
 }

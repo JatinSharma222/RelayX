@@ -55,6 +55,9 @@ const INLINE = new RegExp(
   "g"
 );
 
+/** Mentions that address the whole room. */
+const ROOM_MENTIONS = new Set(["channel", "here", "everyone"]);
+
 type InlineOptions = { linkClassName?: string; myUsername?: string };
 
 function inline(text: string, options: InlineOptions, keyPrefix: string): ReactNode[] {
@@ -82,15 +85,23 @@ function inline(text: string, options: InlineOptions, keyPrefix: string): ReactN
     } else if (match[4] !== undefined || match[5] !== undefined) {
       node = <em key={key}>{inline((match[4] ?? match[5])!, options, key)}</em>;
     } else if (match[7] !== undefined) {
-      const isMe = match[7] === options.myUsername;
-      node = (
-        <span
-          key={key}
-          className={isMe ? "rounded-[5px] bg-current/15 px-1 font-semibold" : "font-semibold"}
-        >
-          @{match[7]}
-        </span>
-      );
+      const name = match[7];
+      if (ROOM_MENTIONS.has(name)) {
+        // @channel / @here / @everyone: a tinted chip.
+        node = (
+          <span key={key} className="rounded-chip bg-mention-chip px-1 py-px font-medium text-mention-chip-foreground">
+            @{name}
+          </span>
+        );
+      } else {
+        // @user: blue text; a faint tint when it's you.
+        const isMe = name === options.myUsername;
+        node = (
+          <span key={key} className={isMe ? "rounded-chip bg-link/15 px-0.5 text-link" : "text-link"}>
+            @{name}
+          </span>
+        );
+      }
     } else {
       const url = trimUrl(match[6]!);
       consumed = url;
