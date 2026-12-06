@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useParams } from "react-router";
 import { ChevronRight, MessageCirclePlus, Plus, Search, Ticket } from "lucide-react";
 
@@ -24,6 +24,7 @@ export function AppShell() {
   const me = useCurrentUser();
   const { conversationId, serverId, channelId } = useParams();
   const [commandOpen, setCommandOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [addServer, setAddServer] = useState<"create" | "join" | null>(null);
 
@@ -78,7 +79,7 @@ export function AppShell() {
             />
           </div>
 
-          <main className={cn("relative flex min-w-0 flex-1 flex-col", !roomOpen && "hidden md:flex")}>
+          <main ref={mainRef} className={cn("relative flex min-w-0 flex-1 flex-col", !roomOpen && "hidden md:flex")}>
             {conversationId ? (
               <ThreadView key={conversationId} conversationId={conversationId} />
             ) : serverId && channelId ? (
@@ -95,7 +96,7 @@ export function AppShell() {
           </main>
         </div>
 
-        <Island />
+        <Island anchorRef={mainRef} />
         <CommandBar open={commandOpen} onOpenChange={setCommandOpen} />
         <ProfileSheet open={profileOpen} onOpenChange={setProfileOpen} />
         <AddServerDialog

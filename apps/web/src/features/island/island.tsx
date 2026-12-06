@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useNavigate } from "react-router";
 import { AlertCircle, CloudOff, LogIn, RefreshCw, X } from "lucide-react";
 
@@ -101,8 +101,32 @@ function describe(activity: Activity): string {
   }
 }
 
-export function Island() {
+/**
+ * Horizontal centre of `anchor` (the content panel), tracked as it resizes;
+ * falls back to the viewport centre when the anchor is hidden (mobile lists).
+ */
+function useAnchorCenter(anchor: RefObject<HTMLElement | null>): number | null {
+  const [center, setCenter] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    const el = anchor.current;
+    const measure = () => {
+      const rect = el?.getBoundingClientRect();
+      setCenter(rect && rect.width > 0 ? rect.left + rect.width / 2 : null);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (el) observer.observe(el);
+    observer.observe(document.documentElement);
+    return () => observer.disconnect();
+  }, [anchor]);
+
+  return center;
+}
+
+export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null> }) {
   const activity = useActivity();
+  const center = useAnchorCenter(anchorRef);
   const navigate = useNavigate();
   const clearIncoming = useIslandStore((s) => s.clearIncoming);
   const clearFlash = useIslandStore((s) => s.clearFlash);
@@ -155,10 +179,8 @@ export function Island() {
       </div>
 
       <div
-        className={cn(
-          "pointer-events-none fixed top-[max(0.625rem,env(safe-area-inset-top))] z-40 flex -translate-x-1/2 justify-center md:top-[18px]",
-          "left-1/2 md:left-[calc(50%+173px)] lg:left-[calc(50%+189px)]"
-        )}
+        className="pointer-events-none fixed top-[max(0.625rem,env(safe-area-inset-top))] left-1/2 z-40 flex -translate-x-1/2 justify-center md:top-[18px]"
+        style={center !== null ? { left: center } : undefined}
       >
         <Morph
           className={cn(
