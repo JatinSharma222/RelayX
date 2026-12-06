@@ -9,6 +9,7 @@
     "dev:web": "bun --filter @app/web dev",
     "dev:server": "bun --filter @app/server dev",
     "dev:ws": "bun --filter @app/ws dev",
+    "dev:ws:cluster": "./scripts/ws-cluster.sh",
     "db:generate": "bun --filter @repo/database db:generate",
     "db:migrate": "bun --filter @repo/database db:migrate",
     "db:push": "bun --filter @repo/database db:push",

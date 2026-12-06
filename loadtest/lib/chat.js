@@ -6,7 +6,7 @@ import { Counter, Rate, Trend } from "k6/metrics";
 import { clearInterval, setInterval, setTimeout } from "k6/timers";
 import { WebSocket } from "k6/websockets";
 
-import { AUTH_COOKIE, BASE_URL, MSG_INTERVAL_MS, SESSION_SECONDS, WS_URL } from "./config.js";
+import { AUTH_COOKIE, BASE_URL, MSG_INTERVAL_MS, SESSION_SECONDS, WS_URLS } from "./config.js";
 import { authHeaders } from "./setup.js";
 
 // Custom metrics (exported to Prometheus as k6_relayx_*).
@@ -47,7 +47,7 @@ export function chatSession(user, room) {
   let authenticated = false;
   const openedAt = Date.now();
 
-  const ws = new WebSocket(WS_URL, null, {
+  const ws = new WebSocket(WS_URLS[(__VU - 1) % WS_URLS.length], null, {
     headers: { Cookie: `${AUTH_COOKIE}=${user.token}` },
     tags: { room_type: room.type },
   });
