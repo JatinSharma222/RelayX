@@ -1,4 +1,4 @@
-import { Bell, BellOff, Check, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
+import { Bell, BellOff, Check, Keyboard, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
 
 import { PRESENCE_LABEL, PresenceDot } from "@/components/presence";
 import { UserAvatar } from "@/components/user-avatar";
@@ -11,6 +11,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -38,9 +39,11 @@ const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
 
 export function YouMenu({
   onEditProfile,
+  onShowShortcuts,
   compact = false,
 }: {
   onEditProfile: () => void;
+  onShowShortcuts?: () => void;
   /** Avatar-only trigger (for the icon rail). */
   compact?: boolean;
 }) {
@@ -138,6 +141,13 @@ export function YouMenu({
                 )}
               </span>
               {notifications === "on" && <Check className="ml-auto" />}
+            </DropdownMenuItem>
+          )}
+          {onShowShortcuts && (
+            <DropdownMenuItem onSelect={onShowShortcuts}>
+              <Keyboard />
+              Keyboard shortcuts
+              <DropdownMenuShortcut>?</DropdownMenuShortcut>
             </DropdownMenuItem>
           )}
         </DropdownMenuGroup>

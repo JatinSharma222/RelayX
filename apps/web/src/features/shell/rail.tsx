@@ -19,12 +19,14 @@ export function Rail({
   onSearch,
   onAddServer,
   onEditProfile,
+  onShowShortcuts,
   className,
 }: {
   activeServerId: string | undefined;
   onSearch: () => void;
   onAddServer: () => void;
   onEditProfile: () => void;
+  onShowShortcuts: () => void;
   className?: string;
 }) {
   const servers = useServers();
@@ -69,7 +71,7 @@ export function Rail({
         <RailButton label="Search" onClick={onSearch}>
           <Search className="size-5" />
         </RailButton>
-        <YouMenu compact onEditProfile={onEditProfile} />
+        <YouMenu compact onEditProfile={onEditProfile} onShowShortcuts={onShowShortcuts} />
       </div>
     </nav>
   );

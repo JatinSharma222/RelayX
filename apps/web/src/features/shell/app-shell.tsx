@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useParams } from "react-router";
 import { ChevronRight, MessageCirclePlus, Plus, Search, Ticket } from "lucide-react";
 
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { useUnreadTitle } from "@/lib/use-unread-title";
 import { useRealtime } from "@/realtime/use-realtime";
 
+import { ShortcutsDialog, useRoomShortcuts } from "./keyboard";
 import { ListColumn } from "./list-column";
 import { Rail } from "./rail";
 
@@ -25,11 +26,14 @@ export function AppShell() {
   const { conversationId, serverId, channelId } = useParams();
   const [commandOpen, setCommandOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const showShortcuts = useCallback(() => setShortcutsOpen(true), []);
   const [profileOpen, setProfileOpen] = useState(false);
   const [addServer, setAddServer] = useState<"create" | "join" | null>(null);
 
   useRealtime(me);
   useUnreadTitle();
+  useRoomShortcuts({ serverId, activeId: conversationId ?? channelId, onShowHelp: showShortcuts });
 
   // ⌘K / Ctrl+K opens search from anywhere.
   useEffect(() => {
@@ -55,6 +59,7 @@ export function AppShell() {
           onSearch={() => setCommandOpen(true)}
           onAddServer={() => setAddServer("create")}
           onEditProfile={() => setProfileOpen(true)}
+          onShowShortcuts={showShortcuts}
           className={cn(roomOpen && "hidden md:flex")}
         />
 
@@ -98,6 +103,7 @@ export function AppShell() {
 
         <Island anchorRef={mainRef} />
         <CommandBar open={commandOpen} onOpenChange={setCommandOpen} />
+        <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <ProfileSheet open={profileOpen} onOpenChange={setProfileOpen} />
         <AddServerDialog
           open={addServer !== null}
