@@ -228,7 +228,8 @@ export class RelayClient {
   /** Close politely when the page goes away, instead of letting the browser drop the TCP connection. */
   private handlePageHide = (event: PageTransitionEvent) => {
     if (event.persisted) return; // kept in the back/forward cache; resumes later
-    this.socket?.close(1001, "Page unloaded");
+    // Browsers only let pages send 1000 or 3000–4999 (1001 throws).
+    this.socket?.close(1000, "Page unloaded");
   };
 
   private emit(event: ServerWsEvent): void {
