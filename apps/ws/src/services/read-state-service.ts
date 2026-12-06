@@ -31,8 +31,12 @@ export class ReadStateService {
 
     if (!message) return null;
 
-    // Use the stored timestamp itself: JS Dates drop Postgres' microseconds.
-    const createdAt = sql<Date>`(SELECT ${messages.createdAt} FROM ${messages} WHERE ${messages.id} = ${message.id})`;
+    // Clients only see millisecond timestamps, so "read up to this message"
+    // covers its whole millisecond (Postgres stores microseconds).
+    const createdAt = sql<Date>`(
+      SELECT date_trunc('milliseconds', ${messages.createdAt}) + interval '999 microseconds'
+      FROM ${messages} WHERE ${messages.id} = ${message.id}
+    )`;
 
     const target = roomType === "CHANNEL"
       ? { channelId: roomId, conversationId: null }
