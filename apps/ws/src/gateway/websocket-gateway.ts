@@ -20,6 +20,7 @@ import { ConnectionManager } from "../managers/connection-manager";
 import { RoomManager, type RoomKey } from "../managers/room-manager";
 import { AuthAdapter, readTokenFromCookieHeader } from "../auth/auth-adapter";
 import { MessageService } from "../services/message-service";
+import { ReadStateService } from "../services/read-state-service";
 import { RoomAuthorizationService } from "../services/room-authorization-service";
 import { PresenceManager } from "../managers/presence-manager";
 import { RateLimiter } from "../managers/rate-limit-manager";
@@ -64,6 +65,7 @@ export class WebSocketGateway {
   private authenticatedSockets = new Map<WebSocket, PublicUser>();
 
   private messageService: MessageService;
+  private readStateService: ReadStateService;
 
   private roomAuthorizationService: RoomAuthorizationService;
   private presenceManager: PresenceManager;
@@ -79,6 +81,7 @@ export class WebSocketGateway {
     ROOM_JOIN: { limit: 10 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
     TYPING_UPDATE: { limit: 20 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
     PRESENCE_SET: { limit: 5 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
+    ROOM_READ: { limit: 30 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
   } as const;
 
   private typingManager: TypingManager;
@@ -91,6 +94,7 @@ export class WebSocketGateway {
     this.roomManager = new RoomManager();
     this.authAdapter = new AuthAdapter();
     this.messageService = new MessageService();
+    this.readStateService = new ReadStateService();
     this.roomAuthorizationService = new RoomAuthorizationService();
     this.presenceManager = new PresenceManager();
     this.rateLimiter = new RateLimiter();
@@ -316,6 +320,11 @@ export class WebSocketGateway {
 
     if (event.type === "PRESENCE_SET") {
       this.handlePresenceSet(ws, event);
+      return;
+    }
+
+    if (event.type === "ROOM_READ") {
+      await this.handleRoomRead(ws, event);
       return;
     }
   }
@@ -915,6 +924,48 @@ export class WebSocketGateway {
     }
   }
 
+  private async handleRoomRead(
+    ws: WebSocket,
+    event: Extract<ClientWsEvent, { type: "ROOM_READ" }>
+  ): Promise<void> {
+    const user = this.authenticatedSockets.get(ws);
+    if (!user) return;
+
+    // Read markers are best-effort: drop silently instead of erroring the client.
+    if (!this.checkRateLimit(user.id, "ROOM_READ")) return;
+
+    const { roomId, roomType, messageId } = event.payload;
+    let recipientIds: UserId[] = [user.id];
+
+    if (roomType === "CHANNEL") {
+      if (!(await this.roomAuthorizationService.canAccessChannel(user.id, roomId))) return;
+    } else {
+      const participants = await this.roomAuthorizationService.getConversationParticipants(roomId);
+      if (!participants || !participants.includes(user.id)) return;
+      recipientIds = participants;
+    }
+
+    const state = await this.readStateService.markRead(user.id, roomId, roomType, messageId);
+    if (!state) return;
+
+    try {
+      await this.publishRedisEvent({
+        type: "READ_UPDATE",
+        roomId,
+        roomType,
+        recipientIds,
+        payload: {
+          userId: user.id,
+          lastReadMessageId: state.lastReadMessageId,
+          lastReadAt: state.lastReadAt.toISOString(),
+        },
+      });
+    } catch (error) {
+      redisPublishFailures.inc();
+      logger.error({ err: error, roomId }, "failed to publish read update to Redis");
+    }
+  }
+
   // Presence goes only to the user's DM partners and server co-members that are
   // connected to this instance — never to every socket.
   private broadcastPresence(userId: UserId): void {
@@ -1145,6 +1196,19 @@ export class WebSocketGateway {
   }
 
   private broadcastRedisEvent(event: RedisRoomEvent): void {
+    if (event.type === "READ_UPDATE") {
+      const serverEvent: ServerWsEvent = {
+        type: "READ_UPDATE",
+        payload: { roomId: event.roomId, roomType: event.roomType, ...event.payload },
+      };
+      for (const recipientId of event.recipientIds) {
+        for (const socket of this.connectionManager.getConnections(recipientId)) {
+          this.send(socket, serverEvent);
+        }
+      }
+      return;
+    }
+
     const roomKey: RoomKey =
       event.roomType === "CHANNEL"
         ? `channel:${event.roomId}`

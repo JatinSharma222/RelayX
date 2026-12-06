@@ -10,8 +10,10 @@ import { useCurrentUser } from "@/features/auth/session";
 import { roomKey, useMessages, type Room } from "@/lib/queries";
 import { dayLabel, fullTimestamp, sameDay, timeOfDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { discardMessage, retryMessage } from "@/realtime/sync";
-import { useOutboxStore, useTypists, type OutboxItem } from "@/state/live";
+import { useDocumentVisible } from "@/lib/use-document-visible";
+import { discardMessage, markRoomRead, retryMessage } from "@/realtime/sync";
+import { useIslandStore } from "@/state/island";
+import { useConnection, useOutboxStore, useTypists, type OutboxItem } from "@/state/live";
 
 /** Consecutive messages from one sender within this window share a header. */
 const GROUP_WINDOW_MS = 5 * 60_000;
@@ -31,17 +33,35 @@ type DisplayMessage = {
 
 type Block =
   | { kind: "day"; key: string; label: string }
+  | { kind: "unread"; key: string }
   | { kind: "group"; key: string; senderId: string; mine: boolean; messages: DisplayMessage[] };
 
-function buildBlocks(messages: DisplayMessage[], myId: string): Block[] {
+/**
+ * @param readMarker  Your read position when the room was opened: a "New
+ *   messages" line goes before the first later message from someone else.
+ */
+function buildBlocks(messages: DisplayMessage[], myId: string, readMarker: string | null | undefined): Block[] {
   const blocks: Block[] = [];
   let group: Extract<Block, { kind: "group" }> | null = null;
   let previous: DisplayMessage | null = null;
+  let unreadPlaced = readMarker === undefined;
+  const markerTime = readMarker ? new Date(readMarker).getTime() : -Infinity;
 
   for (const message of messages) {
     if (!previous || !sameDay(previous.createdAt, message.createdAt)) {
       blocks.push({ kind: "day", key: `day-${message.key}`, label: dayLabel(message.createdAt) });
       group = null;
+    }
+
+    if (
+      !unreadPlaced &&
+      message.delivery === "delivered" &&
+      message.senderId !== myId &&
+      new Date(message.createdAt).getTime() > markerTime
+    ) {
+      blocks.push({ kind: "unread", key: `unread-${message.key}` });
+      group = null;
+      unreadPlaced = true;
     }
 
     const continues =
@@ -126,7 +146,49 @@ export function MessageList({
     return [...delivered, ...pending];
   }, [history.data, outboxItems, key]);
 
-  const blocks = useMemo(() => buildBlocks(messages, me.id), [messages, me.id]);
+  // Capture your read position once per visit, before this view moves it.
+  const readsLoaded = useIslandStore((state) => state.readsLoaded);
+  const [readMarker, setReadMarker] = useState<string | null | undefined>(undefined);
+  const unreadRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (readMarker !== undefined || !readsLoaded || history.isPending) return;
+    setReadMarker(useIslandStore.getState().reads[key]?.lastReadAt ?? null);
+  }, [readMarker, readsLoaded, history.isPending, key]);
+
+  const blocks = useMemo(() => buildBlocks(messages, me.id, readMarker), [messages, me.id, readMarker]);
+
+  // Mark the room read while you're looking at it.
+  const visible = useDocumentVisible();
+  const connection = useConnection();
+  const lastDelivered = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const message = messages[i]!;
+      if (message.delivery === "delivered") return message;
+    }
+    return undefined;
+  }, [messages]);
+
+  useEffect(() => {
+    if (readMarker === undefined || !visible || !lastDelivered || connection.status !== "open") return;
+    markRoomRead(room, { id: lastDelivered.key, createdAt: lastDelivered.createdAt });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readMarker, visible, lastDelivered?.key, connection.status, key]);
+
+  // On arrival, bring the "New messages" line into view if it's above the fold.
+  const hasUnreadLine = blocks.some((block) => block.kind === "unread");
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const line = unreadRef.current;
+    if (!el || !line || readMarker === undefined) return;
+    if (line.offsetTop < el.scrollTop) {
+      el.scrollTop = Math.max(0, line.offsetTop - 24);
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+      stickToBottom.current = distance < STICKY_THRESHOLD_PX;
+    }
+    // Only when the marker is first captured.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readMarker, hasUnreadLine]);
   const firstKey = messages[0]?.key;
   const lastKey = messages[messages.length - 1]?.key;
   const lastIsMine = messages[messages.length - 1]?.senderId === me.id;
@@ -250,6 +312,8 @@ export function MessageList({
           {blocks.map((block) =>
             block.kind === "day" ? (
               <DaySeparator key={block.key} label={block.label} />
+            ) : block.kind === "unread" ? (
+              <UnreadSeparator key={block.key} ref={unreadRef} />
             ) : (
               <MessageGroup
                 key={block.key}
@@ -282,6 +346,16 @@ function DaySeparator({ label }: { label: string }) {
   return (
     <div className="my-5 text-center text-[11px] font-medium text-subtle-foreground" role="separator" aria-label={label}>
       {label}
+    </div>
+  );
+}
+
+function UnreadSeparator({ ref }: { ref: React.Ref<HTMLDivElement> }) {
+  return (
+    <div ref={ref} className="my-4 flex items-center gap-3" role="separator" aria-label="New messages">
+      <span className="h-px flex-1 bg-foreground/25" />
+      <span className="text-[11px] font-semibold tracking-wide text-foreground uppercase">New messages</span>
+      <span className="h-px flex-1 bg-foreground/25" />
     </div>
   );
 }

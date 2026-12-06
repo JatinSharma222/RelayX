@@ -6,10 +6,12 @@ const RedisMessageSchema = MessageSchema.extend({
   updatedAt: z.coerce.date(),
 });
 
-export const RedisRoomEventSchema = z.object({
+const RoomTypeSchema = z.enum(["CHANNEL", "CONVERSATION"]);
+
+export const RedisMessageNewEventSchema = z.object({
   type: z.literal("MESSAGE_NEW"),
   roomId: z.string().min(1),
-  roomType: z.enum(["CHANNEL", "CONVERSATION"]),
+  roomType: RoomTypeSchema,
   // For conversations: both participants, so every instance can deliver
   // to sockets that haven't joined the room yet (e.g. a brand-new DM).
   participantIds: z.array(z.string().min(1)).optional(),
@@ -18,5 +20,24 @@ export const RedisRoomEventSchema = z.object({
     clientTempId: z.string().min(1),
   }),
 });
+
+// Delivered to the reader's own sockets and, in a conversation, to the
+// other participant's — never to a whole channel.
+export const RedisReadUpdateEventSchema = z.object({
+  type: z.literal("READ_UPDATE"),
+  roomId: z.string().min(1),
+  roomType: RoomTypeSchema,
+  recipientIds: z.array(z.string().min(1)),
+  payload: z.object({
+    userId: z.string().min(1),
+    lastReadMessageId: z.string().min(1),
+    lastReadAt: z.string().min(1),
+  }),
+});
+
+export const RedisRoomEventSchema = z.discriminatedUnion("type", [
+  RedisMessageNewEventSchema,
+  RedisReadUpdateEventSchema,
+]);
 
 export type RedisRoomEvent = z.infer<typeof RedisRoomEventSchema>;

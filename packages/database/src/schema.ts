@@ -110,3 +110,23 @@ export const messages = pgTable('messages', {
   uniqueIndex('messages_sender_client_temp_idx')
     .on(table.senderId, table.clientTempId),
 ]);
+
+// --------------------------------------------------------------------------
+// 7. Read States (how far each user has read in each room)
+// --------------------------------------------------------------------------
+export const readStates = pgTable('read_states', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  channelId: text('channel_id').references(() => channels.id, { onDelete: 'cascade' }),
+  conversationId: text('conversation_id').references(() => conversations.id, { onDelete: 'cascade' }),
+  lastReadMessageId: text('last_read_message_id').notNull(),
+  lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('read_states_user_channel_idx').on(table.userId, table.channelId),
+  uniqueIndex('read_states_user_conversation_idx').on(table.userId, table.conversationId),
+  check(
+    'read_state_target_check',
+    sql`(${table.channelId} IS NOT NULL AND ${table.conversationId} IS NULL) OR (${table.channelId} IS NULL AND ${table.conversationId} IS NOT NULL)`
+  ),
+]);

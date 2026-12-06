@@ -1,0 +1,71 @@
+import { db, messages, readStates } from "@repo/database";
+import { createId } from "@paralleldrive/cuid2";
+import { and, eq, lt, sql } from "drizzle-orm";
+
+import type { RoomType, UserId } from "@repo/shared";
+
+export type ReadState = {
+  lastReadMessageId: string;
+  lastReadAt: Date;
+};
+
+export class ReadStateService {
+  /**
+   * Moves the user's read marker forward to `messageId` (never backwards).
+   * Returns the new marker, or null if the message isn't in the room or the
+   * marker was already at or past it.
+   */
+  public async markRead(
+    userId: UserId,
+    roomId: string,
+    roomType: RoomType,
+    messageId: string
+  ): Promise<ReadState | null> {
+    const roomColumn = roomType === "CHANNEL" ? messages.channelId : messages.conversationId;
+
+    const [message] = await db
+      .select({ id: messages.id, createdAt: messages.createdAt })
+      .from(messages)
+      .where(and(eq(messages.id, messageId), eq(roomColumn, roomId)))
+      .limit(1);
+
+    if (!message) return null;
+
+    // Use the stored timestamp itself: JS Dates drop Postgres' microseconds.
+    const createdAt = sql<Date>`(SELECT ${messages.createdAt} FROM ${messages} WHERE ${messages.id} = ${message.id})`;
+
+    const target = roomType === "CHANNEL"
+      ? { channelId: roomId, conversationId: null }
+      : { channelId: null, conversationId: roomId };
+
+    const conflictTarget = roomType === "CHANNEL"
+      ? [readStates.userId, readStates.channelId]
+      : [readStates.userId, readStates.conversationId];
+
+    const [row] = await db
+      .insert(readStates)
+      .values({
+        id: createId(),
+        userId,
+        ...target,
+        lastReadMessageId: message.id,
+        lastReadAt: createdAt,
+      })
+      .onConflictDoUpdate({
+        target: conflictTarget,
+        set: {
+          lastReadMessageId: message.id,
+          lastReadAt: createdAt,
+          updatedAt: sql`now()`,
+        },
+        // Only ever move forward.
+        setWhere: lt(readStates.lastReadAt, createdAt),
+      })
+      .returning({
+        lastReadMessageId: readStates.lastReadMessageId,
+        lastReadAt: readStates.lastReadAt,
+      });
+
+    return row ?? null;
+  }
+}

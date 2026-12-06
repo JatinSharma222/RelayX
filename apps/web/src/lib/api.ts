@@ -73,6 +73,16 @@ export type ServerMember = PublicUser & {
   joinedAt: string;
 };
 
+export type RoomReadSummary = {
+  roomType: "CONVERSATION" | "CHANNEL";
+  roomId: string;
+  unreadCount: number;
+  lastReadMessageId: string | null;
+  lastReadAt: string | null;
+  peerLastReadMessageId?: string | null;
+  peerLastReadAt?: string | null;
+};
+
 // ---------------------------------------------------------------------------
 // Errors & session events
 // ---------------------------------------------------------------------------
@@ -178,6 +188,8 @@ export const api = {
       method: "POST",
       body: { targetUserId },
     }).then((r) => r.conversation),
+
+  reads: () => request<{ data: RoomReadSummary[] }>("/api/reads").then((r) => r.data),
 
   servers: () => request<{ data: ServerSummary[] }>("/api/servers").then((r) => r.data),
 

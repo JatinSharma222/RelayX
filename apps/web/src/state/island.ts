@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import type { RoomReadSummary } from "@/lib/api";
+
 /**
  * The Island shows one live activity at a time. Connection and failed-send
  * states are derived from the connection / outbox stores; this store holds
@@ -23,13 +25,21 @@ export type FlashActivity =
   | { kind: "restored"; sent: number; version: number }
   | { kind: "rate-limited"; version: number };
 
+export type ReadMarker = { lastReadMessageId: string | null; lastReadAt: string | null };
+
 type IslandStore = {
   incoming: IncomingActivity | null;
   flash: FlashActivity | null;
   /** `roomKey` of the room currently open, if any. */
   activeRoom: string | null;
-  /** Unread messages per `roomKey`, counted since this session connected. */
+  /** Unread messages per `roomKey` (seeded from the server, then counted live). */
   unread: Record<string, number>;
+  /** How far *you* have read, per `roomKey`. */
+  reads: Record<string, ReadMarker>;
+  /** How far the other participant has read, per conversation `roomKey`. */
+  peerReads: Record<string, ReadMarker>;
+  /** True once the server's read summary has arrived. */
+  readsLoaded: boolean;
 
   pushIncoming: (activity: Omit<IncomingActivity, "count" | "version">) => void;
   clearIncoming: () => void;
@@ -37,6 +47,9 @@ type IslandStore = {
   clearFlash: () => void;
   setActiveRoom: (roomKey: string | null) => void;
   markUnread: (roomKey: string) => void;
+  applyReadSummary: (rooms: RoomReadSummary[]) => void;
+  setRead: (roomKey: string, marker: ReadMarker) => void;
+  setPeerRead: (roomKey: string, marker: ReadMarker) => void;
   reset: () => void;
 };
 
@@ -47,6 +60,9 @@ export const useIslandStore = create<IslandStore>((set) => ({
   flash: null,
   activeRoom: null,
   unread: {},
+  reads: {},
+  peerReads: {},
+  readsLoaded: false,
 
   pushIncoming: (activity) =>
     set((state) => ({
@@ -79,8 +95,49 @@ export const useIslandStore = create<IslandStore>((set) => ({
   markUnread: (roomKey) =>
     set((state) => ({ unread: { ...state.unread, [roomKey]: (state.unread[roomKey] ?? 0) + 1 } })),
 
-  reset: () => set({ incoming: null, flash: null, unread: {} }),
+  applyReadSummary: (rooms) =>
+    set((state) => {
+      const unread: Record<string, number> = {};
+      const reads: Record<string, ReadMarker> = { ...state.reads };
+      const peerReads: Record<string, ReadMarker> = { ...state.peerReads };
+
+      for (const room of rooms) {
+        const key = `${room.roomType}:${room.roomId}`;
+        if (room.unreadCount > 0 && key !== state.activeRoom) unread[key] = room.unreadCount;
+        if (isNewer(room.lastReadAt, reads[key]?.lastReadAt)) {
+          reads[key] = { lastReadMessageId: room.lastReadMessageId, lastReadAt: room.lastReadAt };
+        }
+        if (room.peerLastReadAt && isNewer(room.peerLastReadAt, peerReads[key]?.lastReadAt)) {
+          peerReads[key] = { lastReadMessageId: room.peerLastReadMessageId ?? null, lastReadAt: room.peerLastReadAt };
+        }
+      }
+
+      return { unread, reads, peerReads, readsLoaded: true };
+    }),
+
+  setRead: (roomKey, marker) =>
+    set((state) => {
+      if (!isNewer(marker.lastReadAt, state.reads[roomKey]?.lastReadAt)) return state;
+      const unread = { ...state.unread };
+      delete unread[roomKey];
+      return { reads: { ...state.reads, [roomKey]: marker }, unread };
+    }),
+
+  setPeerRead: (roomKey, marker) =>
+    set((state) =>
+      isNewer(marker.lastReadAt, state.peerReads[roomKey]?.lastReadAt)
+        ? { peerReads: { ...state.peerReads, [roomKey]: marker } }
+        : state
+    ),
+
+  reset: () => set({ incoming: null, flash: null, unread: {}, reads: {}, peerReads: {}, readsLoaded: false }),
 }));
+
+function isNewer(next: string | null | undefined, current: string | null | undefined): boolean {
+  if (!next) return false;
+  if (!current) return true;
+  return new Date(next).getTime() > new Date(current).getTime();
+}
 
 export function useUnread(roomKey: string): number {
   return useIslandStore((state) => state.unread[roomKey] ?? 0);

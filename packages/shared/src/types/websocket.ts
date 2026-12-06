@@ -78,6 +78,16 @@ export const HistoryRequestEventSchema = z.object({
   }),
 });
 
+export const RoomReadEventSchema = z.object({
+  type: z.literal('ROOM_READ'),
+  payload: z.object({
+    roomId: z.string().min(1),
+    roomType: RoomTypeSchema,
+    // The newest message the user has seen in the room.
+    messageId: z.string().min(1),
+  }),
+});
+
 // ==========================================
 // Client -> Server Event Union
 // ==========================================
@@ -90,6 +100,7 @@ export const ClientWsEventSchema = z.discriminatedUnion('type', [
   TypingUpdateEventSchema,
   PresenceSetEventSchema,
   HistoryRequestEventSchema,
+  RoomReadEventSchema,
 ]);
 
 export type ClientWsEvent = z.infer<typeof ClientWsEventSchema>;
@@ -141,6 +152,17 @@ export type ServerWsEvent =
     type: 'PRESENCE_SNAPSHOT';
     payload: {
       presences: UserPresence[];
+    };
+  }
+  | {
+    // Someone (you, on any device, or a DM partner) read up to a message.
+    type: 'READ_UPDATE';
+    payload: {
+      roomId: string;
+      roomType: RoomType;
+      userId: UserId;
+      lastReadMessageId: string;
+      lastReadAt: string;
     };
   }
   | {

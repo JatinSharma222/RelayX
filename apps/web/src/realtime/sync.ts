@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import type { ConversationSummary, WireMessage } from "@/lib/api";
+import { api, type ConversationSummary, type WireMessage } from "@/lib/api";
 import {
   conversationsKey,
   insertMessage,
@@ -139,6 +139,29 @@ export function joinRoom(room: Room): void {
   relay.send({ type: "ROOM_JOIN", payload: { roomId: room.id, roomType: room.type } });
 }
 
+/**
+ * Moves your read marker in a room up to `message` (no-op if it's already
+ * there). Updated locally right away; the server confirms to your other tabs.
+ */
+export function markRoomRead(room: Room, message: { id: string; createdAt: string }): void {
+  const key = roomKey(room);
+  const island = useIslandStore.getState();
+  const current = island.reads[key]?.lastReadAt;
+  if (current && new Date(current).getTime() >= new Date(message.createdAt).getTime()) return;
+
+  island.setRead(key, { lastReadMessageId: message.id, lastReadAt: message.createdAt });
+  relay.send({ type: "ROOM_READ", payload: { roomId: room.id, roomType: room.type, messageId: message.id } });
+}
+
+function loadReadSummary(): void {
+  api
+    .reads()
+    .then((rooms) => useIslandStore.getState().applyReadSummary(rooms))
+    .catch(() => {
+      // Unread badges just stay session-local until the next reconnect.
+    });
+}
+
 export function leaveRoom(room: Room): void {
   relay.send({ type: "ROOM_LEAVE", payload: { roomId: room.id, roomType: room.type } });
 }
@@ -163,6 +186,14 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
     if (event.payload.userId === currentUserId) return;
     const key = roomKey({ type: event.payload.roomType, id: event.payload.roomId });
     useTypingStore.getState().set(key, event.payload.userId, event.payload.username, event.payload.isTyping);
+  });
+
+  on("READ_UPDATE", (event) => {
+    const key = roomKey({ type: event.payload.roomType, id: event.payload.roomId });
+    const marker = { lastReadMessageId: event.payload.lastReadMessageId, lastReadAt: event.payload.lastReadAt };
+    const island = useIslandStore.getState();
+    if (event.payload.userId === currentUserId) island.setRead(key, marker);
+    else island.setPeerRead(key, marker);
   });
 
   on("MESSAGE_ACK", (event) => {
@@ -248,6 +279,9 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
       const [activeType, activeId] = active ? (active.split(":") as [Room["type"], string]) : [];
       const activeRoom = activeType && activeId ? { type: activeType, id: activeId } : null;
       if (activeRoom) joinRoom(activeRoom);
+
+      // Unread counts and read markers live on the server; refresh them on every connect.
+      loadReadSummary();
 
       // Flush anything written while disconnected (same clientTempId ⇒ no duplicates).
       const pending = Object.values(useOutboxStore.getState().items).filter(
