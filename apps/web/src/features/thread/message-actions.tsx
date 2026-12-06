@@ -1,5 +1,5 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
-import { CircleDot, Copy, MoreHorizontal, Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
+import { CircleDot, Copy, MoreHorizontal, Pencil, Pin, PinOff, Reply, SmilePlus, Trash2 } from "lucide-react";
 import type { MessageReaction, ReplyPreview } from "@repo/shared";
 
 import {
@@ -25,7 +25,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { plainText } from "@/lib/rich-text";
 import { roomKey, type Room } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { deleteMessage, markRoomUnread, setReaction } from "@/realtime/sync";
+import { deleteMessage, markRoomUnread, setPin, setReaction } from "@/realtime/sync";
 import { useComposerStore } from "@/state/composer";
 
 export type ActionableMessage = {
@@ -33,6 +33,7 @@ export type ActionableMessage = {
   senderId: string;
   content: string;
   reactions?: MessageReaction[];
+  pinned?: boolean;
 };
 
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
@@ -226,6 +227,10 @@ export function MessageActions({
             <DropdownMenuItem onSelect={reply}>
               <Reply />
               Reply
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setPin(room, message.id, !message.pinned)}>
+              {message.pinned ? <PinOff /> : <Pin />}
+              {message.pinned ? "Unpin" : "Pin to room"}
             </DropdownMenuItem>
             {!canEdit && (
               <DropdownMenuItem onSelect={() => markRoomUnread(room, message.id)}>

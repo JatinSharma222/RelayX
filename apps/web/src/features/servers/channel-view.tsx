@@ -16,7 +16,8 @@ import { useTypists } from "@/state/live";
 
 import { MembersPanel } from "./members-panel";
 import { PinsPanel } from "@/features/thread/pins-panel";
-import { RoomTabs, type RoomTab } from "@/features/thread/room-tabs";
+import { RoomTabs } from "@/features/thread/room-tabs";
+import { useRoomTabs } from "@/features/thread/use-room-tabs";
 
 const MEMBERS_PANEL_KEY = "relayx:members-panel";
 
@@ -58,9 +59,9 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
     }
   });
   const [membersSheetOpen, setMembersSheetOpen] = useState(false);
-  const [tab, setTab] = useState<RoomTab>("chat");
 
   const room: Room = { type: "CHANNEL", id: channelId };
+  const tabs = useRoomTabs(room);
   const key = roomKey(room);
   const typists = useTypists(key);
   const channel = server.data?.channels.find((c) => c.id === channelId);
@@ -145,7 +146,7 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
           title={channel.name}
           subtitle={typingNames.length ? typingLabel(typingNames) : (channel.topic ?? server.data?.name)}
           subtitleAccent={typingNames.length > 0}
-          tabs={<RoomTabs value={tab} onChange={setTab} />}
+          tabs={<RoomTabs value={tabs.tab} onChange={tabs.setTab} pinCount={tabs.pinCount} />}
           actions={
             <Tooltip>
               <TooltipTrigger asChild>
@@ -165,8 +166,8 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
           }
         />
 
-        {tab === "pins" ? (
-          <PinsPanel room={room} />
+        {tabs.tab === "pins" ? (
+          <PinsPanel room={room} resolveSender={resolveSender} onJump={tabs.jump} />
         ) : (
           <>
             <MessageList

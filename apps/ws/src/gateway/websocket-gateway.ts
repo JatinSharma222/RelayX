@@ -86,6 +86,7 @@ export class WebSocketGateway {
     MESSAGE_EDIT: { limit: 10 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
     MESSAGE_DELETE: { limit: 10 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
     REACTION_SET: { limit: 20 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
+    PIN_SET: { limit: 10 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
   } as const;
 
   private typingManager: TypingManager;
@@ -344,6 +345,11 @@ export class WebSocketGateway {
 
     if (event.type === "REACTION_SET") {
       await this.handleReactionSet(ws, event);
+      return;
+    }
+
+    if (event.type === "PIN_SET") {
+      await this.handlePinSet(ws, event);
       return;
     }
   }
@@ -1078,6 +1084,49 @@ export class WebSocketGateway {
     }
   }
 
+  private async handlePinSet(
+    ws: WebSocket,
+    event: Extract<ClientWsEvent, { type: "PIN_SET" }>
+  ): Promise<void> {
+    const user = this.authenticatedSockets.get(ws);
+    if (!user) return;
+
+    if (!this.checkRateLimit(user.id, "PIN_SET")) {
+      this.send(ws, { type: "ERROR", payload: { code: "RATE_LIMITED", message: "Too many pins. Please try again later." } });
+      return;
+    }
+
+    const message = await this.messageService.getMessage(event.payload.messageId);
+    const roomId = message?.channelId ?? message?.conversationId;
+    const roomType: RoomType = message?.channelId ? "CHANNEL" : "CONVERSATION";
+    const hasAccess =
+      message && roomId
+        ? roomType === "CHANNEL"
+          ? await this.roomAuthorizationService.canAccessChannel(user.id, roomId)
+          : await this.roomAuthorizationService.canAccessConversation(user.id, roomId)
+        : false;
+
+    if (!message || !roomId || !hasAccess) {
+      this.send(ws, { type: "ERROR", payload: { code: "NOT_FOUND", message: "Message not found" } });
+      return;
+    }
+
+    const changed = await this.messageService.setPin(user.id, message, event.payload.pinned);
+    if (!changed) return;
+
+    try {
+      await this.publishRedisEvent({
+        type: "PIN_UPDATE",
+        roomId,
+        roomType,
+        payload: { messageId: message.id, userId: user.id, pinned: event.payload.pinned },
+      });
+    } catch (error) {
+      redisPublishFailures.inc();
+      logger.error({ err: error, roomId }, "failed to publish pin to Redis");
+    }
+  }
+
   private async handleReactionSet(
     ws: WebSocket,
     event: Extract<ClientWsEvent, { type: "REACTION_SET" }>
@@ -1373,6 +1422,15 @@ export class WebSocketGateway {
       event.roomType === "CHANNEL"
         ? `channel:${event.roomId}`
         : `conversation:${event.roomId}`;
+
+    if (event.type === "PIN_UPDATE") {
+      const serverEvent: ServerWsEvent = {
+        type: "PIN_UPDATE",
+        payload: { roomId: event.roomId, roomType: event.roomType, ...event.payload },
+      };
+      for (const socket of this.roomManager.getRoomMembers(roomKey)) this.send(socket, serverEvent);
+      return;
+    }
 
     if (event.type === "REACTION_UPDATE") {
       const serverEvent: ServerWsEvent = {

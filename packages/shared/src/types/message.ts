@@ -41,6 +41,7 @@ export const MessageSchema = z.object({
   reactions: z.array(MessageReactionSchema).optional(),
   replyToId: MessageIdSchema.nullable().optional(),
   replyTo: ReplyPreviewSchema.nullable().optional(),
+  pinned: z.boolean().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

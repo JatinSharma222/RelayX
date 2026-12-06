@@ -4,6 +4,7 @@ import type { ReplyPreview } from "@repo/shared";
 
 import { api, type ConversationSummary, type ServerDetail, type WireMessage } from "@/lib/api";
 import {
+  applyPin,
   applyReaction,
   conversationsKey,
   insertMessage,
@@ -282,6 +283,11 @@ export async function setRoomPrefs(room: Room, patch: { pinned?: boolean; muted?
   }
 }
 
+export function setPin(room: Room, messageId: string, pinned: boolean): void {
+  if (queryClientRef) applyPin(queryClientRef, room, messageId, pinned);
+  relay.send({ type: "PIN_SET", payload: { messageId, pinned } });
+}
+
 /** Make sure the socket is subscribed to a room (e.g. a brand-new DM or channel). */
 export function joinRoom(room: Room): void {
   relay.send({ type: "ROOM_JOIN", payload: { roomId: room.id, roomType: room.type } });
@@ -375,6 +381,11 @@ export function startRealtime(
 
   on("MESSAGE_UPDATED", (event) => {
     replaceMessage(queryClient, event.payload.message as unknown as WireMessage);
+  });
+
+  on("PIN_UPDATE", (event) => {
+    const { roomType, roomId, messageId, pinned } = event.payload;
+    applyPin(queryClient, { type: roomType, id: roomId }, messageId, pinned);
   });
 
   on("REACTION_UPDATE", (event) => {

@@ -36,6 +36,7 @@ export const serversKey = ["servers"] as const;
 export const serverKey = (serverId: string) => ["server", serverId] as const;
 export const membersKey = (serverId: string) => ["members", serverId] as const;
 export const messagesKey = (room: Room) => ["messages", room.type, room.id] as const;
+export const pinsKey = (room: Room) => ["pins", room.type, room.id] as const;
 
 export type MessagesData = InfiniteData<MessagePage, string | undefined>;
 
@@ -153,6 +154,16 @@ function patchReplies(queryClient: QueryClient, room: Room, messageId: string, p
     }));
     return changed ? { ...data, pages } : data;
   });
+}
+
+export function usePins(room: Room) {
+  return useQuery({ queryKey: pinsKey(room), queryFn: () => api.pins(room.type, room.id), staleTime: 30_000 });
+}
+
+/** Flags a cached message as pinned or not, and refreshes the room's pin list. */
+export function applyPin(queryClient: QueryClient, room: Room, messageId: string, pinned: boolean): void {
+  patchMessage(queryClient, room, messageId, (message) => ({ ...message, pinned }));
+  void queryClient.invalidateQueries({ queryKey: pinsKey(room) });
 }
 
 /** Adds or removes one user's reaction in the cache (idempotent). */

@@ -1,4 +1,4 @@
-import { db, messages, messageReactions } from '@repo/database';
+import { db, messages, messagePins, messageReactions } from '@repo/database';
 import { createId } from '@paralleldrive/cuid2';
 import { and, asc, countDistinct, eq, inArray, lt, desc, or, isNull, sql } from 'drizzle-orm';
 
@@ -221,6 +221,36 @@ export class MessageService {
     return inserted.length > 0;
   }
 
+  /** Pins or unpins a message for its room. Returns whether anything changed. */
+  public async setPin(userId: UserId, message: StoredMessage, pinned: boolean): Promise<boolean> {
+    if (!pinned) {
+      const removed = await db
+        .delete(messagePins)
+        .where(eq(messagePins.messageId, message.id))
+        .returning({ id: messagePins.messageId });
+      return removed.length > 0;
+    }
+    const inserted = await db
+      .insert(messagePins)
+      .values({ messageId: message.id, pinnedBy: userId })
+      .onConflictDoNothing()
+      .returning({ id: messagePins.messageId });
+    return inserted.length > 0;
+  }
+
+  /** Pinned, live messages of a room, most recently pinned first. */
+  public async getPinnedMessages(roomType: RoomType, roomId: string) {
+    const roomCondition = roomType === 'CHANNEL' ? eq(messages.channelId, roomId) : eq(messages.conversationId, roomId);
+    const rows = await db
+      .select({ message: messages, pinnedBy: messagePins.pinnedBy, pinnedAt: messagePins.pinnedAt })
+      .from(messagePins)
+      .innerJoin(messages, eq(messages.id, messagePins.messageId))
+      .where(and(roomCondition, isNull(messages.deletedAt)))
+      .orderBy(desc(messagePins.pinnedAt))
+      .limit(100);
+    return rows.map((row) => ({ ...row.message, pinned: true, pinnedBy: row.pinnedBy, pinnedAt: row.pinnedAt }));
+  }
+
   /** Short previews of the given messages (deleted ones are flagged, not dropped). */
   public async getReplyPreviews(messageIds: string[]): Promise<Map<string, ReplyPreview>> {
     const previews = new Map<string, ReplyPreview>();
@@ -333,14 +363,20 @@ export class MessageService {
 
     const page = rows.slice(0, limit);
     const replyIds = [...new Set(page.flatMap((m) => (m.replyToId ? [m.replyToId] : [])))];
-    const [reactions, replies] = await Promise.all([
-      this.getReactions(page.map((m) => m.id)),
+    const pageIds = page.map((m) => m.id);
+    const [reactions, replies, pins] = await Promise.all([
+      this.getReactions(pageIds),
       this.getReplyPreviews(replyIds),
+      pageIds.length
+        ? db.select({ id: messagePins.messageId }).from(messagePins).where(inArray(messagePins.messageId, pageIds))
+        : Promise.resolve([]),
     ]);
+    const pinnedIds = new Set(pins.map((p) => p.id));
     const chronologicalMessages = page.reverse().map((m) => ({
       ...m,
       reactions: reactions.get(m.id) ?? [],
       replyTo: m.replyToId ? (replies.get(m.replyToId) ?? null) : null,
+      pinned: pinnedIds.has(m.id),
     }));
     const nextCursor =
       chronologicalMessages.length > 0

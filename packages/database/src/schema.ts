@@ -165,3 +165,12 @@ export const roomPrefs = pgTable('room_prefs', {
     sql`(${table.channelId} IS NOT NULL AND ${table.conversationId} IS NULL) OR (${table.channelId} IS NULL AND ${table.conversationId} IS NOT NULL)`
   ),
 ]);
+
+// --------------------------------------------------------------------------
+// 10. Pinned Messages (shared by everyone in the room)
+// --------------------------------------------------------------------------
+export const messagePins = pgTable('message_pins', {
+  messageId: text('message_id').primaryKey().references(() => messages.id, { onDelete: 'cascade' }),
+  pinnedBy: text('pinned_by').references(() => users.id, { onDelete: 'set null' }),
+  pinnedAt: timestamp('pinned_at', { withTimezone: true }).defaultNow().notNull(),
+});

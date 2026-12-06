@@ -125,6 +125,14 @@ export const ReactionSetEventSchema = z.object({
   }),
 });
 
+export const PinSetEventSchema = z.object({
+  type: z.literal('PIN_SET'),
+  payload: z.object({
+    messageId: z.string().min(1),
+    pinned: z.boolean(),
+  }),
+});
+
 // ==========================================
 // Client -> Server Event Union
 // ==========================================
@@ -142,6 +150,7 @@ export const ClientWsEventSchema = z.discriminatedUnion('type', [
   MessageEditEventSchema,
   MessageDeleteEventSchema,
   ReactionSetEventSchema,
+  PinSetEventSchema,
 ]);
 
 export type ClientWsEvent = z.infer<typeof ClientWsEventSchema>;
@@ -209,6 +218,16 @@ export type ServerWsEvent =
       messageId: string;
       roomId: string;
       roomType: RoomType;
+    };
+  }
+  | {
+    type: 'PIN_UPDATE';
+    payload: {
+      messageId: string;
+      roomId: string;
+      roomType: RoomType;
+      userId: UserId;
+      pinned: boolean;
     };
   }
   | {

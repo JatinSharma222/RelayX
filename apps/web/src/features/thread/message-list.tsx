@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertCircle, ArrowDown, Clock } from "lucide-react";
+import { AlertCircle, ArrowDown, Clock, Pin } from "lucide-react";
 import type { MessageReaction, ReplyPreview } from "@repo/shared";
 
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,7 @@ type DisplayMessage = {
   isEdited?: boolean;
   reactions?: MessageReaction[];
   replyTo?: ReplyPreview | null;
+  pinned?: boolean;
 };
 
 type Block =
@@ -144,6 +145,7 @@ export function MessageList({
         isEdited: m.isEdited,
         reactions: m.reactions,
         replyTo: m.replyTo,
+        pinned: m.pinned,
       }));
 
     const pending: DisplayMessage[] = Object.values(outboxItems)
@@ -499,6 +501,7 @@ function MessageBubble({
     senderId: message.senderId,
     content: message.content,
     reactions: message.reactions,
+    pinned: message.pinned,
   };
 
   const bubble = (
@@ -529,6 +532,12 @@ function MessageBubble({
 
   return (
     <div className={cn("flex max-w-full flex-col", mine && "items-end")}>
+      {message.pinned && (
+        <span className="mb-0.5 flex items-center gap-1 px-2 text-[11px] font-medium text-subtle-foreground">
+          <Pin className="size-3" />
+          Pinned
+        </span>
+      )}
       {message.delivery === "delivered" ? (
         <>
           <MessageActions

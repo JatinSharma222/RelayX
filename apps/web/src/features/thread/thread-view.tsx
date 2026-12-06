@@ -17,16 +17,17 @@ import { Composer } from "./composer";
 import { MessageList, type Sender } from "./message-list";
 import { PinsPanel } from "./pins-panel";
 import { RoomHeader } from "./room-header";
-import { RoomTabs, type RoomTab } from "./room-tabs";
+import { RoomTabs } from "./room-tabs";
+import { useRoomTabs } from "./use-room-tabs";
 
 export function ThreadView({ conversationId }: { conversationId: string }) {
   const me = useCurrentUser();
   const { conversation, isPending, isError } = useConversation(conversationId);
   const setActiveRoom = useIslandStore((state) => state.setActiveRoom);
   const [infoOpen, setInfoOpen] = useState(false);
-  const [tab, setTab] = useState<RoomTab>("chat");
 
   const room: Room = { type: "CONVERSATION", id: conversationId };
+  const tabs = useRoomTabs(room);
   const key = roomKey(room);
   const person = conversation?.participant;
   const presence = usePresence(person?.id);
@@ -70,7 +71,7 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
         title={person.displayName}
         subtitle={typing ? "typing…" : (presenceDescription(presence) ?? `@${person.username}`)}
         subtitleAccent={typing}
-        tabs={<RoomTabs value={tab} onChange={setTab} />}
+        tabs={<RoomTabs value={tabs.tab} onChange={tabs.setTab} pinCount={tabs.pinCount} />}
         actions={
           <Tooltip>
             <TooltipTrigger asChild>
@@ -83,8 +84,8 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
         }
       />
 
-      {tab === "pins" ? (
-        <PinsPanel room={room} />
+      {tabs.tab === "pins" ? (
+        <PinsPanel room={room} resolveSender={resolveSender} onJump={tabs.jump} />
       ) : (
         <>
           <MessageList

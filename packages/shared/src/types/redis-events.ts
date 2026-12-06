@@ -64,7 +64,19 @@ export const RedisReactionUpdateEventSchema = z.object({
   }),
 });
 
+export const RedisPinUpdateEventSchema = z.object({
+  type: z.literal("PIN_UPDATE"),
+  roomId: z.string().min(1),
+  roomType: RoomTypeSchema,
+  payload: z.object({
+    messageId: z.string().min(1),
+    userId: z.string().min(1),
+    pinned: z.boolean(),
+  }),
+});
+
 export const RedisRoomEventSchema = z.discriminatedUnion("type", [
+  RedisPinUpdateEventSchema,
   RedisReactionUpdateEventSchema,
   RedisMessageNewEventSchema,
   RedisReadUpdateEventSchema,

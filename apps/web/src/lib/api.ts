@@ -87,6 +87,8 @@ export type RoomReadSummary = {
   peerLastReadAt?: string | null;
 };
 
+export type PinnedMessage = WireMessage & { pinnedBy: string | null; pinnedAt: string };
+
 export type MentionItem = {
   message: { id: string; content: string; createdAt: string; senderId: string };
   sender: PublicUser;
@@ -202,6 +204,11 @@ export const api = {
       method: "POST",
       body: { targetUserId },
     }).then((r) => r.conversation),
+
+  pins: (roomType: "CONVERSATION" | "CHANNEL", roomId: string) =>
+    request<{ data: PinnedMessage[] }>(`/api/rooms/${roomType}/${encodeURIComponent(roomId)}/pins`).then(
+      (r) => r.data
+    ),
 
   mentions: (before?: string) =>
     request<{ data: MentionsPage }>(
