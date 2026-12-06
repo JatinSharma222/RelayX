@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useNavigate } from "react-router";
-import { AlertCircle, ArrowRight, CloudOff, LogIn, RefreshCw, X } from "lucide-react";
+import { AlertCircle, ArrowRight, ArrowUp, CloudOff, LogIn, RefreshCw, Reply, X } from "lucide-react";
 
 import { Spinner } from "@/components/ui/spinner";
 import { UserAvatar } from "@/components/user-avatar";
 import { cn } from "@/lib/utils";
 import { relay } from "@/realtime/relay-client";
-import { retryAllFailed } from "@/realtime/sync";
+import { useCurrentUser } from "@/features/auth/session";
+import type { Room } from "@/lib/queries";
+import { retryAllFailed, sendMessage } from "@/realtime/sync";
 import { useIslandStore, type FlashActivity, type IncomingActivity } from "@/state/island";
 import { nextUnreadPath, useUnreadDigest } from "@/state/unread-digest";
 import { useConnection, useOutboxStore } from "@/state/live";
@@ -135,6 +137,10 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
 
   const [paused, setPaused] = useState(false);
   const [hoverRest, setHoverRest] = useState(false);
+  // Quick reply: frozen to the message you chose, so a newer arrival can't redirect it.
+  const [replyTarget, setReplyTarget] = useState<IncomingActivity | null>(null);
+  const replying =
+    replyTarget !== null && (activity.kind === "rest" || activity.kind === "incoming" || activity.kind === "flash");
 
   // Auto-dismiss transient activities; hovering or focusing pauses the timer.
   const transientKey =
@@ -145,7 +151,7 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
         : null;
 
   useEffect(() => {
-    if (!transientKey || paused) return;
+    if (!transientKey || paused || replying) return;
     const duration =
       activity.kind === "incoming"
         ? INCOMING_MS
@@ -169,7 +175,7 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
 
   const description = describe(activity);
   const urgent = activity.kind === "offline" || activity.kind === "session";
-  const resting = activity.kind === "rest";
+  const resting = activity.kind === "rest" && !replying;
 
   return (
     <>
@@ -186,7 +192,8 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
       >
         <Morph
           className={cn(
-            "pointer-events-auto rounded-full bg-island text-island-foreground",
+            "pointer-events-auto bg-island text-island-foreground",
+            replying ? "rounded-[26px]" : "rounded-full",
             resting ? "opacity-90 shadow-sm" : "shadow-[0_10px_30px_rgb(0_0_0/0.22),0_1px_3px_rgb(0_0_0/0.18)]"
           )}
           onMouseEnter={() => {
@@ -200,17 +207,32 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
           onFocusCapture={() => setPaused(true)}
           onBlurCapture={() => setPaused(false)}
           onKeyDown={(event) => {
-            if (event.key === "Escape" && dismissible) dismiss();
+            if (event.key !== "Escape") return;
+            if (replying) setReplyTarget(null);
+            else if (dismissible) dismiss();
           }}
           contentKey={
-            activity.kind === "rest"
+            replying
+              ? `reply-${replyTarget.roomKey}`
+              : activity.kind === "rest"
               ? digest.messages > 0
                 ? "rest-digest" // stays mounted on hover so clicks land
                 : `rest-${hoverRest}`
               : (transientKey ?? activity.kind)
           }
         >
-          {activity.kind === "rest" && <Rest connected={activity.connected} expanded={hoverRest} />}
+          {replying && (
+            <QuickReply
+              target={replyTarget}
+              onClose={() => setReplyTarget(null)}
+              onSent={() => {
+                setReplyTarget(null);
+                clearIncoming();
+              }}
+            />
+          )}
+
+          {!replying && activity.kind === "rest" && <Rest connected={activity.connected} expanded={hoverRest} />}
 
           {activity.kind === "session" && (
             <Row icon={<LogIn className="size-4 text-island-muted" />}>
@@ -253,8 +275,9 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
             </Row>
           )}
 
-          {activity.kind === "incoming" && (
+          {!replying && activity.kind === "incoming" && (
             <IncomingCard
+              onReply={() => setReplyTarget(activity.activity)}
               activity={activity.activity}
               onOpen={() => {
                 clearIncoming();
@@ -264,7 +287,7 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
             />
           )}
 
-          {activity.kind === "flash" && (
+          {!replying && activity.kind === "flash" && (
             <Row
               icon={
                 <span
@@ -415,10 +438,12 @@ function IslandAction({ children, onClick }: { children: ReactNode; onClick: () 
 function IncomingCard({
   activity,
   onOpen,
+  onReply,
   onDismiss,
 }: {
   activity: IncomingActivity;
   onOpen: () => void;
+  onReply: () => void;
   onDismiss: () => void;
 }) {
   const more = activity.count - 1;
@@ -447,6 +472,10 @@ function IncomingCard({
           <span className="block truncate text-[13px] text-island-muted">{activity.preview}</span>
         </span>
       </button>
+      <IslandAction onClick={onReply}>
+        <Reply className="size-3.5" />
+        Reply
+      </IslandAction>
       <button
         onClick={onDismiss}
         className="grid size-8 shrink-0 place-items-center rounded-full text-island-muted outline-none hover:bg-island-foreground/12 hover:text-island-foreground focus-visible:ring-2 focus-visible:ring-island-muted"
@@ -454,6 +483,81 @@ function IncomingCard({
       >
         <X className="size-4" />
       </button>
+    </div>
+  );
+}
+
+/** Answer an incoming message from the Island without leaving the room you're in. */
+function QuickReply({
+  target,
+  onClose,
+  onSent,
+}: {
+  target: IncomingActivity;
+  onClose: () => void;
+  onSent: () => void;
+}) {
+  const me = useCurrentUser();
+  const [text, setText] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => inputRef.current?.focus(), []);
+
+  function send() {
+    const content = text.trim();
+    if (!content) return;
+    const [type, id] = target.roomKey.split(":") as [Room["type"], string];
+    sendMessage({ type, id }, me.id, content);
+    onSent();
+  }
+
+  return (
+    <div className="w-[min(26rem,calc(100vw-2rem))] p-2">
+      <div className="flex items-center gap-2.5 px-1 pb-2">
+        <UserAvatar
+          user={{ id: target.senderId, displayName: target.senderName, avatarUrl: target.senderAvatarUrl }}
+          size="sm"
+        />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-medium">
+            {target.senderName} {target.context && <span className="font-normal text-island-muted">{target.context}</span>}
+          </span>
+          <span className="block truncate text-xs text-island-muted">{target.preview}</span>
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close reply"
+          className="grid size-7 shrink-0 place-items-center rounded-full text-island-muted outline-none hover:bg-island-foreground/12 hover:text-island-foreground focus-visible:ring-2 focus-visible:ring-island-muted"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          send();
+        }}
+        className="flex items-center gap-1.5 rounded-full bg-island-foreground/10 py-1 pr-1 pl-4"
+      >
+        <input
+          ref={inputRef}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder={`Reply to ${target.senderName}…`}
+          aria-label={`Reply to ${target.senderName}`}
+          maxLength={4000}
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-island-muted"
+        />
+        <button
+          type="submit"
+          disabled={!text.trim()}
+          aria-label="Send reply"
+          className="grid size-8 shrink-0 place-items-center rounded-full bg-island-foreground text-island outline-none transition-opacity disabled:opacity-30 focus-visible:ring-2 focus-visible:ring-island-muted"
+        >
+          <ArrowUp className="size-4" strokeWidth={2.5} />
+        </button>
+      </form>
     </div>
   );
 }
