@@ -698,6 +698,7 @@ export class WebSocketGateway {
       roomType: event.payload.roomType,
       clientTempId: event.payload.clientTempId,
       content: event.payload.content,
+      replyToId: event.payload.replyToId,
     });
     stopPersistTimer();
     messagesPersisted.inc({

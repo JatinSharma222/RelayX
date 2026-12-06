@@ -5,6 +5,8 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
+import type { ReplyPreview } from "@repo/shared";
+
 import { api, type ConversationSummary, type MessagePage, type WireMessage } from "./api";
 
 // ---------------------------------------------------------------------------
@@ -136,6 +138,23 @@ export function patchMessage(
   });
 }
 
+/** Keeps reply previews that quote `messageId` in step with the original. */
+function patchReplies(queryClient: QueryClient, room: Room, messageId: string, patch: Partial<ReplyPreview>): void {
+  queryClient.setQueryData<MessagesData>(messagesKey(room), (data) => {
+    if (!data) return data;
+    let changed = false;
+    const pages = data.pages.map((page) => ({
+      ...page,
+      messages: page.messages.map((m) => {
+        if (m.replyTo?.id !== messageId) return m;
+        changed = true;
+        return { ...m, replyTo: { ...m.replyTo, ...patch } };
+      }),
+    }));
+    return changed ? { ...data, pages } : data;
+  });
+}
+
 /** Adds or removes one user's reaction in the cache (idempotent). */
 export function applyReaction(
   queryClient: QueryClient,
@@ -167,6 +186,7 @@ export function replaceMessage(queryClient: QueryClient, message: WireMessage): 
   const room = roomOfMessage(message);
   if (!room) return;
   patchMessage(queryClient, room, message.id, (current) => ({ ...current, ...message }));
+  patchReplies(queryClient, room, message.id, { content: message.content });
 
   if (room.type !== "CONVERSATION") return;
   queryClient.setQueryData<ConversationSummary[]>(conversationsKey, (list) =>
@@ -185,6 +205,7 @@ export function removeMessage(queryClient: QueryClient, room: Room, messageId: s
     removed = message;
     return null;
   });
+  patchReplies(queryClient, room, messageId, { content: "", deleted: true });
 
   if (room.type !== "CONVERSATION") return;
   const conversation = queryClient

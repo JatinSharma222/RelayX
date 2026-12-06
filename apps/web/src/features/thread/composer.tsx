@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Check, Pencil, X } from "lucide-react";
+import { ArrowUp, Check, Pencil, Reply, X } from "lucide-react";
 import { Limits } from "@repo/shared";
 
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/features/auth/session";
 import { messagesKey, roomKey, type MessagesData, type Room } from "@/lib/queries";
+import { plainText } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { editMessage, notifyTyping, sendMessage, stopTyping } from "@/realtime/sync";
 import { useComposerStore } from "@/state/composer";
@@ -18,7 +19,16 @@ const TYPING_IDLE_MS = 2_000;
 /** Drafts survive switching rooms within the session. */
 const drafts = new Map<string, string>();
 
-export function Composer({ room, placeholder }: { room: Room; placeholder: string }) {
+export function Composer({
+  room,
+  placeholder,
+  resolveName,
+}: {
+  room: Room;
+  placeholder: string;
+  /** Display name for a user id (for "Replying to …"). */
+  resolveName: (userId: string) => string;
+}) {
   const me = useCurrentUser();
   const connection = useConnection();
   const key = roomKey(room);
@@ -29,6 +39,13 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
   const editing = useComposerStore((state) => state.editing[key]);
   const startEdit = useComposerStore((state) => state.startEdit);
   const cancelEdit = useComposerStore((state) => state.cancelEdit);
+  const replying = useComposerStore((state) => state.replying[key]);
+  const cancelReply = useComposerStore((state) => state.cancelReply);
+
+  // Picking "Reply" puts the cursor in the composer.
+  useEffect(() => {
+    if (replying) textareaRef.current?.focus();
+  }, [replying?.id]);
 
   // Entering edit mode swaps the draft out for the message; leaving brings it back.
   const editingId = editing?.messageId;
@@ -46,8 +63,14 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId]);
 
-  // Leaving the room abandons an unfinished edit.
-  useEffect(() => () => cancelEdit(key), [key, cancelEdit]);
+  // Leaving the room abandons an unfinished edit or reply.
+  useEffect(
+    () => () => {
+      cancelEdit(key);
+      cancelReply(key);
+    },
+    [key, cancelEdit, cancelReply]
+  );
 
   useEffect(() => {
     setValue(drafts.get(key) ?? "");
@@ -91,7 +114,8 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
     }
 
     if (idleTimer.current) clearTimeout(idleTimer.current);
-    sendMessage(room, me.id, trimmed);
+    sendMessage(room, me.id, trimmed, replying);
+    cancelReply(key);
     setValue("");
     drafts.delete(key);
     textareaRef.current?.focus();
@@ -115,9 +139,10 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       submit();
-    } else if (event.key === "Escape" && editing) {
+    } else if (event.key === "Escape" && (editing || replying)) {
       event.preventDefault();
-      cancelEdit(key);
+      if (editing) cancelEdit(key);
+      else cancelReply(key);
     } else if (event.key === "ArrowUp" && !value && !editing && editLastMessage()) {
       event.preventDefault();
     }
@@ -138,6 +163,23 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
               onClick={() => cancelEdit(key)}
               aria-label="Cancel editing"
               className="ml-auto grid size-6 place-items-center rounded-full outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        )}
+        {replying && (
+          <div className="mb-1.5 flex items-center gap-2 px-4 text-xs text-muted-foreground">
+            <Reply className="size-3.5 shrink-0" />
+            <span className="min-w-0 truncate">
+              Replying to <span className="font-medium text-foreground">{resolveName(replying.senderId)}</span>
+              {replying.content && <span> · {plainText(replying.content)}</span>}
+            </span>
+            <button
+              type="button"
+              onClick={() => cancelReply(key)}
+              aria-label="Cancel reply"
+              className="ml-auto grid size-6 shrink-0 place-items-center rounded-full outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               <X className="size-3.5" />
             </button>

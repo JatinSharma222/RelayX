@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
-import type { PresenceStatus, UserPresence } from "@repo/shared";
+import type { PresenceStatus, ReplyPreview, UserPresence } from "@repo/shared";
 
 import type { Room } from "@/lib/queries";
 import { relay, type ConnectionState } from "@/realtime/relay-client";
@@ -132,6 +132,7 @@ export type OutboxItem = {
   senderId: string;
   content: string;
   createdAt: string;
+  replyTo?: ReplyPreview | null;
   /** queued: waiting for a connection · sending: sent, awaiting ACK · failed: needs retry */
   status: "queued" | "sending" | "failed";
 };

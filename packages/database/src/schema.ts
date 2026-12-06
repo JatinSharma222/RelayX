@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, boolean, integer, uniqueIndex, index, check, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, boolean, integer, uniqueIndex, index, check, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 // --------------------------------------------------------------------------
@@ -97,6 +97,7 @@ export const messages = pgTable('messages', {
   conversationId: text('conversation_id').references(() => conversations.id, { onDelete: 'cascade' }),
   content: text('content').notNull(),
   clientTempId: text('client_temp_id').notNull(),
+  replyToId: text('reply_to_id').references((): AnyPgColumn => messages.id, { onDelete: 'set null' }),
   isEdited: boolean('is_edited').notNull().default(false),
   // Soft delete keeps the row so pagination cursors stay valid; content is wiped.
   deletedAt: timestamp('deleted_at', { withTimezone: true }),

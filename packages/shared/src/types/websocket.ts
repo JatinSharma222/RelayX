@@ -49,6 +49,8 @@ export const MessageSendEventSchema = z.object({
     roomId: z.string().min(1),
     roomType: RoomTypeSchema,
     content: z.string().min(1).max(4000),
+    // A message in the same room this one replies to.
+    replyToId: z.string().min(1).optional(),
   }),
 });
 

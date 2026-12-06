@@ -19,6 +19,15 @@ export const MessageReactionSchema = z.object({
 });
 export type MessageReaction = z.infer<typeof MessageReactionSchema>;
 
+// A short copy of the message being replied to, embedded in the reply.
+export const ReplyPreviewSchema = z.object({
+  id: MessageIdSchema,
+  senderId: UserIdSchema,
+  content: z.string(),
+  deleted: z.boolean(),
+});
+export type ReplyPreview = z.infer<typeof ReplyPreviewSchema>;
+
 export const MessageSchema = z.object({
   id: MessageIdSchema,
   senderId: UserIdSchema,
@@ -30,6 +39,8 @@ export const MessageSchema = z.object({
   isEdited: z.boolean().default(false),
   deletedAt: z.date().nullable().optional(),
   reactions: z.array(MessageReactionSchema).optional(),
+  replyToId: MessageIdSchema.nullable().optional(),
+  replyTo: ReplyPreviewSchema.nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

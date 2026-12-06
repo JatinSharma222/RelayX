@@ -97,7 +97,11 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
         )}
       />
 
-      <Composer room={room} placeholder={`Message ${person.displayName}`} />
+      <Composer
+        room={room}
+        placeholder={`Message ${person.displayName}`}
+        resolveName={(userId) => resolveSender(userId).displayName}
+      />
 
       <Sheet open={infoOpen} onOpenChange={setInfoOpen}>
         <SheetContent className="w-full sm:max-w-sm">

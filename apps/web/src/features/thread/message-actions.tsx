@@ -1,6 +1,6 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
-import { Copy, MoreHorizontal, Pencil, SmilePlus, Trash2 } from "lucide-react";
-import type { MessageReaction } from "@repo/shared";
+import { Copy, MoreHorizontal, Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
+import type { MessageReaction, ReplyPreview } from "@repo/shared";
 
 import {
   AlertDialog,
@@ -117,6 +117,7 @@ export function MessageActions({
 }) {
   const context = useContext(MessageActionsContext);
   const startEdit = useComposerStore((state) => state.startEdit);
+  const startReply = useComposerStore((state) => state.startReply);
   const [open, setOpen] = useState(false);
   const [reactOpen, setReactOpen] = useState(false);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -125,6 +126,13 @@ export function MessageActions({
 
   const { room, myId } = context;
   const canEdit = message.senderId === myId;
+  const reply = () =>
+    startReply(roomKey(room), {
+      id: message.id,
+      senderId: message.senderId,
+      content: message.content.slice(0, 200),
+      deleted: false,
+    });
   const react = (emoji: string) => {
     const mine = message.reactions?.find((r) => r.emoji === emoji)?.userIds.includes(myId) ?? false;
     setReaction(room, message.id, myId, emoji, !mine);
@@ -156,6 +164,15 @@ export function MessageActions({
       {children}
 
       <div className={cn("flex shrink-0 items-center", mine ? "flex-row-reverse" : "flex-row")}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button" aria-label="Reply" onClick={reply} className={TOOL_BUTTON}>
+              <Reply className="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Reply</TooltipContent>
+        </Tooltip>
+
         <DropdownMenu open={reactOpen} onOpenChange={setReactOpen}>
           <DropdownMenuTrigger aria-label="Add reaction" className={TOOL_BUTTON}>
             <SmilePlus className="size-4" />
@@ -172,6 +189,10 @@ export function MessageActions({
           <DropdownMenuContent align={mine ? "end" : "start"} className="w-52">
             <QuickReactions onPick={react} />
             <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={reply}>
+              <Reply />
+              Reply
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void navigator.clipboard?.writeText(message.content)}>
               <Copy />
               Copy text
@@ -260,6 +281,39 @@ export function ReactionBar({ message, mine }: { message: ActionableMessage; min
       })}
     </div>
   );
+}
+
+/** The quoted message at the top of a reply; clicking it jumps to the original. */
+export function ReplyQuote({ reply }: { reply: ReplyPreview }) {
+  const context = useContext(MessageActionsContext);
+  const name = context ? (reply.senderId === context.myId ? "You" : context.resolveName(reply.senderId)) : "";
+
+  function jump() {
+    const target = document.getElementById(messageElementId(reply.id));
+    if (!target) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    target.dataset.highlight = "true";
+    setTimeout(() => delete target.dataset.highlight, 1600);
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={jump}
+      className="mb-1 block w-full rounded-md border-l-2 border-current/40 py-0.5 pl-2 text-left text-[13px] leading-snug opacity-75 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-current/40"
+    >
+      <span className="block font-semibold">{name}</span>
+      <span className="line-clamp-2 break-words whitespace-normal">
+        {reply.deleted ? <em>Message deleted</em> : plainText(reply.content)}
+      </span>
+    </button>
+  );
+}
+
+/** DOM id of a message bubble (so replies can scroll to it). */
+export function messageElementId(messageId: string): string {
+  return `message-${messageId}`;
 }
 
 function formatNames(names: string[]): string {

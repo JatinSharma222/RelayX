@@ -2,7 +2,7 @@ import { db, messages, messageReactions } from '@repo/database';
 import { createId } from '@paralleldrive/cuid2';
 import { and, asc, countDistinct, eq, inArray, lt, desc, or, isNull, sql } from 'drizzle-orm';
 
-import { Limits, type MessageReaction, type UserId, type RoomType } from '@repo/shared';
+import { Limits, type MessageReaction, type ReplyPreview, type UserId, type RoomType } from '@repo/shared';
 
 type CreateMessageInput = {
   senderId: UserId;
@@ -10,7 +10,11 @@ type CreateMessageInput = {
   roomType: RoomType;
   clientTempId: string;
   content: string;
+  replyToId?: string;
 };
+
+/** Reply previews carry at most this much of the original. */
+const REPLY_PREVIEW_LENGTH = 200;
 
 export type StoredMessage = typeof messages.$inferSelect;
 
@@ -45,6 +49,22 @@ export class MessageService {
       conversationId = input.roomId;
     }
 
+    // A reply must point at a message in the same room; otherwise it's sent as a plain message.
+    let replyToId: string | null = null;
+    if (input.replyToId) {
+      const [target] = await db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.id, input.replyToId),
+            channelId ? eq(messages.channelId, channelId) : eq(messages.conversationId, conversationId!)
+          )
+        )
+        .limit(1);
+      replyToId = target?.id ?? null;
+    }
+
     // Attempt to insert a new message
     const [insertedMessage] = await db
       .insert(messages)
@@ -55,6 +75,7 @@ export class MessageService {
         conversationId,
         content: input.content,
         clientTempId: input.clientTempId,
+        replyToId,
       })
       .onConflictDoNothing({
         target: [messages.senderId, messages.clientTempId],
@@ -64,7 +85,7 @@ export class MessageService {
     // New message successfully inserted
     if (insertedMessage) {
       return {
-        message: insertedMessage,
+        message: await this.withReplyPreview(insertedMessage),
         isDuplicate: false,
       };
     }
@@ -94,7 +115,7 @@ export class MessageService {
     }
 
     return {
-      message: existingMessage,
+      message: await this.withReplyPreview(existingMessage),
       isDuplicate: true,
     };
 
@@ -200,6 +221,38 @@ export class MessageService {
     return inserted.length > 0;
   }
 
+  /** Short previews of the given messages (deleted ones are flagged, not dropped). */
+  public async getReplyPreviews(messageIds: string[]): Promise<Map<string, ReplyPreview>> {
+    const previews = new Map<string, ReplyPreview>();
+    if (messageIds.length === 0) return previews;
+
+    const rows = await db
+      .select({
+        id: messages.id,
+        senderId: messages.senderId,
+        content: sql<string>`left(${messages.content}, ${REPLY_PREVIEW_LENGTH})`,
+        deletedAt: messages.deletedAt,
+      })
+      .from(messages)
+      .where(inArray(messages.id, messageIds));
+
+    for (const row of rows) {
+      previews.set(row.id, {
+        id: row.id,
+        senderId: row.senderId,
+        content: row.deletedAt ? '' : row.content,
+        deleted: row.deletedAt !== null,
+      });
+    }
+    return previews;
+  }
+
+  private async withReplyPreview<T extends StoredMessage>(message: T): Promise<T & { replyTo: ReplyPreview | null }> {
+    if (!message.replyToId) return { ...message, replyTo: null };
+    const previews = await this.getReplyPreviews([message.replyToId]);
+    return { ...message, replyTo: previews.get(message.replyToId) ?? null };
+  }
+
   /** Reactions for a set of messages, grouped by emoji in first-used order. */
   public async getReactions(messageIds: string[]): Promise<Map<string, MessageReaction[]>> {
     const byMessage = new Map<string, MessageReaction[]>();
@@ -279,10 +332,16 @@ export class MessageService {
     const hasMore = rows.length > limit;
 
     const page = rows.slice(0, limit);
-    const reactions = await this.getReactions(page.map((m) => m.id));
-    const chronologicalMessages = page
-      .reverse()
-      .map((m) => ({ ...m, reactions: reactions.get(m.id) ?? [] }));
+    const replyIds = [...new Set(page.flatMap((m) => (m.replyToId ? [m.replyToId] : [])))];
+    const [reactions, replies] = await Promise.all([
+      this.getReactions(page.map((m) => m.id)),
+      this.getReplyPreviews(replyIds),
+    ]);
+    const chronologicalMessages = page.reverse().map((m) => ({
+      ...m,
+      reactions: reactions.get(m.id) ?? [],
+      replyTo: m.replyToId ? (replies.get(m.replyToId) ?? null) : null,
+    }));
     const nextCursor =
       chronologicalMessages.length > 0
         ? chronologicalMessages[0]!.id

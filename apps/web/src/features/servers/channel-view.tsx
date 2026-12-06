@@ -172,7 +172,11 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
           )}
         />
 
-        <Composer room={room} placeholder={`Message #${channel.name}`} />
+        <Composer
+          room={room}
+          placeholder={`Message #${channel.name}`}
+          resolveName={(userId) => resolveSender(userId).displayName}
+        />
       </div>
 
       {membersOpen && (

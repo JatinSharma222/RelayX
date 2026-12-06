@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertCircle, ArrowDown, Clock } from "lucide-react";
-import type { MessageReaction } from "@repo/shared";
+import type { MessageReaction, ReplyPreview } from "@repo/shared";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,7 +10,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/features/auth/session";
 import { roomKey, useMessages, type Room } from "@/lib/queries";
 import { RichText } from "@/lib/rich-text";
-import { MessageActions, MessageActionsProvider, ReactionBar } from "./message-actions";
+import { MessageActions, MessageActionsProvider, ReactionBar, ReplyQuote, messageElementId } from "./message-actions";
 import { dayLabel, fullTimestamp, sameDay, timeOfDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useDocumentVisible } from "@/lib/use-document-visible";
@@ -34,6 +34,7 @@ type DisplayMessage = {
   clientTempId?: string;
   isEdited?: boolean;
   reactions?: MessageReaction[];
+  replyTo?: ReplyPreview | null;
 };
 
 type Block =
@@ -139,6 +140,7 @@ export function MessageList({
         delivery: "delivered" as const,
         isEdited: m.isEdited,
         reactions: m.reactions,
+        replyTo: m.replyTo,
       }));
 
     const pending: DisplayMessage[] = Object.values(outboxItems)
@@ -151,6 +153,7 @@ export function MessageList({
         createdAt: item.createdAt,
         delivery: item.status,
         clientTempId: item.clientTempId,
+        replyTo: item.replyTo,
       }));
 
     return [...delivered, ...pending];
@@ -475,7 +478,9 @@ function MessageBubble({
 
   const bubble = (
     <div
+      id={message.delivery === "delivered" ? messageElementId(message.key) : undefined}
       className={cn(
+        "transition-shadow duration-500 data-[highlight]:ring-3 data-[highlight]:ring-foreground/30",
         "min-w-0 px-3 py-[7px] text-[15px] leading-[1.35] break-words whitespace-pre-wrap",
         mine
           ? cn(MINE_CORNERS[position], "bg-own-message text-own-message-foreground")
@@ -484,10 +489,11 @@ function MessageBubble({
         failed && "ring-1 ring-destructive/60"
       )}
     >
+      {message.replyTo && <ReplyQuote reply={message.replyTo} />}
       <RichText
         text={message.content}
         linkClassName={cn(
-          "underline underline-offset-2 break-all",
+          "underline underline-offset-2 [overflow-wrap:anywhere]",
           mine ? "decoration-current/50 hover:decoration-current" : "text-link decoration-link/40 hover:decoration-link"
         )}
       />

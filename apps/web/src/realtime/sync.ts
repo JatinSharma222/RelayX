@@ -1,5 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
+import type { ReplyPreview } from "@repo/shared";
+
 import { api, type ConversationSummary, type WireMessage } from "@/lib/api";
 import {
   applyReaction,
@@ -47,6 +49,7 @@ function transmit(item: OutboxItem): void {
       roomId: item.room.id,
       roomType: item.room.type,
       content: item.content,
+      ...(item.replyTo ? { replyToId: item.replyTo.id } : {}),
     },
   });
 
@@ -70,13 +73,14 @@ function transmit(item: OutboxItem): void {
 // Actions used by the UI
 // ---------------------------------------------------------------------------
 
-export function sendMessage(room: Room, senderId: string, content: string): void {
+export function sendMessage(room: Room, senderId: string, content: string, replyTo?: ReplyPreview): void {
   const item: OutboxItem = {
     clientTempId: crypto.randomUUID(),
     room,
     senderId,
     content,
     createdAt: new Date().toISOString(),
+    replyTo: replyTo ?? null,
     status: "queued",
   };
 

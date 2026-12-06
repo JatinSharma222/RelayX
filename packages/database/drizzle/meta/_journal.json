@@ -43,6 +43,13 @@
       "when": 1796539101539,
       "tag": "0005_message_reactions",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796539208632,
+      "tag": "0006_message_replies",
+      "breakpoints": true
     }
   ]
 }
