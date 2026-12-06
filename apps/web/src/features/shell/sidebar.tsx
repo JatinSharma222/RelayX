@@ -14,15 +14,6 @@ import { cn } from "@/lib/utils";
 export type ListFilter = "all" | "unread";
 
 const FILTER_KEY = "relayx:list-filter";
-const COLLAPSED_KEY = "relayx:collapsed-sections";
-
-function readCollapsed(): Record<string, boolean> {
-  try {
-    return JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "{}") as Record<string, boolean>;
-  } catch {
-    return {};
-  }
-}
 
 function readFilter(): ListFilter {
   try {
@@ -49,7 +40,7 @@ export function useListFilter(): [ListFilter, (filter: ListFilter) => void] {
   return [useFilterStore((state) => state.filter), useFilterStore((state) => state.setFilter)];
 }
 
-/** A titled, collapsible group of rows; open/closed is remembered per `id`. */
+/** A titled, collapsible group of rows; always starts open. */
 export function SidebarSection({
   id,
   title,
@@ -62,22 +53,10 @@ export function SidebarSection({
   action?: ReactNode;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(() => !readCollapsed()[id]);
-
-  function toggle(next: boolean) {
-    setOpen(next);
-    try {
-      const collapsed = readCollapsed();
-      if (next) delete collapsed[id];
-      else collapsed[id] = true;
-      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed));
-    } catch {
-      /* storage unavailable */
-    }
-  }
+  const [open, setOpen] = useState(true);
 
   return (
-    <Collapsible open={open} onOpenChange={toggle} className="mt-5 first:mt-3">
+    <Collapsible open={open} onOpenChange={setOpen} data-section={id} className="mt-5 first:mt-3">
       <div className="group/heading flex items-center gap-1 pr-1.5">
         <CollapsibleTrigger className="group/section flex h-row min-w-0 flex-1 items-center gap-2 rounded-row px-2.5 text-nav text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30">
           <ChevronRight className="size-3.5 fill-current text-subtle-foreground transition-transform group-data-[state=open]/section:rotate-90" />
