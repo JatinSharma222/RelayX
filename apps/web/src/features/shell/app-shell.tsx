@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useParams } from "react-router";
-import { Search } from "lucide-react";
+import { ChevronRight, MessageCirclePlus, Plus, Search, Ticket } from "lucide-react";
+
+import { BrandGlyph } from "@/components/brand";
+import { Kbd } from "@/components/ui/kbd";
 
 import { useCurrentUser } from "@/features/auth/session";
 import { CommandBar } from "@/features/command-bar/command-bar";
@@ -9,6 +12,7 @@ import { ProfileSheet } from "@/features/profile/profile-sheet";
 import { ChannelView, ServerIndex } from "@/features/servers/channel-view";
 import { AddServerDialog } from "@/features/servers/server-dialogs";
 import { ThreadView } from "@/features/thread/thread-view";
+import { useConversations, useServers } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useUnreadTitle } from "@/lib/use-unread-title";
 import { useRealtime } from "@/realtime/use-realtime";
@@ -21,7 +25,7 @@ export function AppShell() {
   const { conversationId, serverId, channelId } = useParams();
   const [commandOpen, setCommandOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [addServerOpen, setAddServerOpen] = useState(false);
+  const [addServer, setAddServer] = useState<"create" | "join" | null>(null);
 
   useRealtime(me);
   useUnreadTitle();
@@ -48,7 +52,7 @@ export function AppShell() {
         <Rail
           activeServerId={serverId}
           onSearch={() => setCommandOpen(true)}
-          onAddServer={() => setAddServerOpen(true)}
+          onAddServer={() => setAddServer("create")}
           onEditProfile={() => setProfileOpen(true)}
           className={cn(roomOpen && "hidden md:flex")}
         />
@@ -82,7 +86,11 @@ export function AppShell() {
             ) : serverId ? (
               <ServerIndex serverId={serverId} />
             ) : (
-              <Home onSearch={() => setCommandOpen(true)} />
+              <Home
+                onSearch={() => setCommandOpen(true)}
+                onCreateServer={() => setAddServer("create")}
+                onJoinServer={() => setAddServer("join")}
+              />
             )}
           </main>
         </div>
@@ -90,7 +98,11 @@ export function AppShell() {
         <Island />
         <CommandBar open={commandOpen} onOpenChange={setCommandOpen} />
         <ProfileSheet open={profileOpen} onOpenChange={setProfileOpen} />
-        <AddServerDialog open={addServerOpen} onOpenChange={setAddServerOpen} />
+        <AddServerDialog
+          open={addServer !== null}
+          onOpenChange={(open) => !open && setAddServer(null)}
+          initialTab={addServer ?? "create"}
+        />
       </div>
     </div>
   );
@@ -113,8 +125,105 @@ function useMinuteClock(): Date {
   return now;
 }
 
+function Home({
+  onSearch,
+  onCreateServer,
+  onJoinServer,
+}: {
+  onSearch: () => void;
+  onCreateServer: () => void;
+  onJoinServer: () => void;
+}) {
+  const conversations = useConversations();
+  const servers = useServers();
+  const isNew = conversations.data?.length === 0 && servers.data?.length === 0;
+
+  if (isNew) return <Welcome onSearch={onSearch} onCreateServer={onCreateServer} onJoinServer={onJoinServer} />;
+  return <Clock onSearch={onSearch} />;
+}
+
+/** First run: nothing to show yet, so offer the three ways in. */
+function Welcome({
+  onSearch,
+  onCreateServer,
+  onJoinServer,
+}: {
+  onSearch: () => void;
+  onCreateServer: () => void;
+  onJoinServer: () => void;
+}) {
+  const me = useCurrentUser();
+  const firstName = me.displayName.split(/\s+/)[0];
+
+  return (
+    <div className="grid flex-1 place-items-center overflow-y-auto p-8">
+      <div className="w-full max-w-md">
+        <BrandGlyph className="size-10" />
+        <h2 className="mt-6 text-3xl font-semibold tracking-tight">Welcome, {firstName}</h2>
+        <p className="mt-2 text-muted-foreground">RelayX is quiet until you bring people in. Pick a way to start.</p>
+
+        <div className="mt-8 space-y-2">
+          <WelcomeAction
+            icon={<MessageCirclePlus className="size-5" />}
+            title="Message someone"
+            description="Find a person by name or @username."
+            onClick={onSearch}
+          />
+          <WelcomeAction
+            icon={<Ticket className="size-5" />}
+            title="Join a server"
+            description="Got an invite code? Jump straight in."
+            onClick={onJoinServer}
+          />
+          <WelcomeAction
+            icon={<Plus className="size-5" />}
+            title="Create a server"
+            description="A shared space with channels for your group."
+            onClick={onCreateServer}
+          />
+        </div>
+
+        <p className="mt-8 text-sm text-subtle-foreground">
+          Tip: press <Kbd>{isMac ? "⌘K" : "Ctrl K"}</Kbd> anytime to search.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function WelcomeAction({
+  icon,
+  title,
+  description,
+  onClick,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group flex w-full items-center gap-4 rounded-2xl bg-pill p-4 text-left outline-none transition-colors hover:bg-foreground/[0.07] focus-visible:ring-3 focus-visible:ring-ring/20"
+    >
+      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-background text-foreground shadow-sm">
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{title}</span>
+        <span className="block text-sm text-muted-foreground">{description}</span>
+      </span>
+      <ChevronRight className="size-4 text-subtle-foreground transition-transform group-hover:translate-x-0.5" />
+    </button>
+  );
+}
+
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
 /** Nothing open: a quiet clock and a way to find someone. */
-function Home({ onSearch }: { onSearch: () => void }) {
+function Clock({ onSearch }: { onSearch: () => void }) {
   const now = useMinuteClock();
   const time = now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
   const day = now.getDate();

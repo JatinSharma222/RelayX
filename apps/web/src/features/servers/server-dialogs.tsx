@@ -41,10 +41,18 @@ function errorMessage(error: unknown): string | null {
 // Create or join a server
 // ---------------------------------------------------------------------------
 
-export function AddServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function AddServerDialog({
+  open,
+  onOpenChange,
+  initialTab = "create",
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  initialTab?: "create" | "join";
+}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<"create" | "join">("create");
+  const [tab, setTab] = useState<"create" | "join">(initialTab);
   const [name, setName] = useState("");
   const [inviteCode, setInviteCode] = useState("");
 
@@ -74,7 +82,10 @@ export function AddServerDialog({ open, onOpenChange }: { open: boolean; onOpenC
   });
 
   useEffect(() => {
-    if (open) return;
+    if (open) {
+      setTab(initialTab);
+      return;
+    }
     setName("");
     setInviteCode("");
     create.reset();
