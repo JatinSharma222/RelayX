@@ -19,6 +19,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { EmojiPicker } from "@/components/emoji-picker";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { plainText } from "@/lib/rich-text";
 import { roomKey, type Room } from "@/lib/queries";
@@ -176,14 +178,35 @@ export function MessageActions({
           <TooltipContent>Reply</TooltipContent>
         </Tooltip>
 
-        <DropdownMenu open={reactOpen} onOpenChange={setReactOpen}>
-          <DropdownMenuTrigger aria-label="Add reaction" className={TOOL_BUTTON}>
+        <Popover open={reactOpen} onOpenChange={setReactOpen}>
+          <PopoverTrigger aria-label="Add reaction" className={TOOL_BUTTON}>
             <SmilePlus className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align={mine ? "end" : "start"} className="w-auto p-1">
-            <QuickReactions onPick={react} />
-          </DropdownMenuContent>
-        </DropdownMenu>
+          </PopoverTrigger>
+          <PopoverContent align={mine ? "end" : "start"} className="w-auto">
+            <div className="flex justify-between px-1" role="group" aria-label="Quick reactions">
+              {QUICK_REACTIONS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => {
+                    react(emoji);
+                    setReactOpen(false);
+                  }}
+                  aria-label={`React with ${emoji}`}
+                  className="grid size-9 place-items-center rounded-full text-xl outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+            <EmojiPicker
+              onPick={(emoji) => {
+                react(emoji);
+                setReactOpen(false);
+              }}
+            />
+          </PopoverContent>
+        </Popover>
 
         <DropdownMenu open={open} onOpenChange={setOpen}>
           <DropdownMenuTrigger aria-label="Message actions" className={TOOL_BUTTON}>
@@ -221,7 +244,7 @@ export function MessageActions({
         </DropdownMenu>
 
         {meta && (
-          <span className="px-1 opacity-0 transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100">
+          <span className="px-1 opacity-0 transition-opacity group-hover/message:opacity-100 group-has-[:focus-visible]/message:opacity-100">
             {meta}
           </span>
         )}

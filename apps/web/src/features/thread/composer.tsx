@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Check, Pencil, Reply, X } from "lucide-react";
+import { ArrowUp, Check, Pencil, Reply, Smile, X } from "lucide-react";
 import { Limits } from "@repo/shared";
 
+import { EmojiPicker } from "@/components/emoji-picker";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/features/auth/session";
 import { messagesKey, roomKey, type MessagesData, type Room } from "@/lib/queries";
@@ -138,6 +140,20 @@ export function Composer({
     return false;
   }
 
+  const [emojiOpen, setEmojiOpen] = useState(false);
+
+  /** Inserts text at the caret (replacing any selection) and puts the caret after it. */
+  function insertAtCaret(text: string) {
+    const textarea = textareaRef.current;
+    const start = textarea?.selectionStart ?? value.length;
+    const end = textarea?.selectionEnd ?? value.length;
+    update(value.slice(0, start) + text + value.slice(end));
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(start + text.length, start + text.length);
+    });
+  }
+
   const mention = useMentionPicker({
     textareaRef,
     value,
@@ -200,12 +216,34 @@ export function Composer({
         )}
         <div
           className={cn(
-            "relative flex items-end gap-2 rounded-[24px] bg-pill py-1.5 pr-1.5 pl-5 transition-shadow",
+            "relative flex items-end gap-1 rounded-[24px] bg-pill py-1.5 pr-1.5 pl-1.5 transition-shadow",
             "focus-within:ring-3 focus-within:ring-ring/15",
             tooLong && "ring-2 ring-destructive/60"
           )}
         >
           {mention.popup}
+          <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
+            <PopoverTrigger
+              type="button"
+              aria-label="Insert emoji"
+              className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-black/[0.06] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:text-foreground dark:hover:bg-white/[0.08]"
+            >
+              <Smile className="size-5" />
+            </PopoverTrigger>
+            <PopoverContent
+              side="top"
+              align="start"
+              className="w-auto"
+              onCloseAutoFocus={(event) => event.preventDefault()}
+            >
+              <EmojiPicker
+                onPick={(emoji) => {
+                  setEmojiOpen(false);
+                  insertAtCaret(emoji);
+                }}
+              />
+            </PopoverContent>
+          </Popover>
           <Textarea
             ref={textareaRef}
             value={value}
