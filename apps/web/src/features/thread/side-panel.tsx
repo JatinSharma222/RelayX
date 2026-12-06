@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { SquareArrowOutUpRight, X } from "lucide-react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCurrentUser } from "@/features/auth/session";
@@ -10,7 +10,7 @@ import { useSidePanelStore } from "@/state/side-panel";
 
 import { Composer } from "./composer";
 import type { MentionCandidate } from "./mention-picker";
-import { MessageActionsProvider } from "./message-actions";
+import { jumpToMessage, MessageActionsProvider } from "./message-actions";
 import { MessageRow, useDisplayMessages, type Sender } from "./message-list";
 
 /**
@@ -21,11 +21,14 @@ export function SidePanelFrame({
   room,
   title,
   subtitle,
+  actions,
   children,
 }: {
   room: Room;
   title: string;
   subtitle?: ReactNode;
+  /** Extra header buttons, before Close. */
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const close = useSidePanelStore((state) => state.close);
@@ -34,27 +37,30 @@ export function SidePanelFrame({
     <aside
       aria-label={title}
       className={cn(
-        "flex w-full shrink-0 flex-col border-l border-border sm:w-96 lg:w-[22rem] xl:w-96",
+        "flex w-full shrink-0 flex-col border-l border-hairline sm:w-panel",
         "max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:bg-background/95 max-lg:shadow-[-16px_0_48px_rgb(0_0_0/0.18)] max-lg:backdrop-blur-2xl",
         "animate-in fade-in slide-in-from-right-4 duration-200 motion-reduce:animate-none"
       )}
     >
-      <header className="flex h-15 shrink-0 items-center gap-2 border-b border-border pr-3 pl-5">
-        <h2 className="shrink-0 text-[15px] font-semibold">{title}</h2>
+      <header className="flex h-pane-header shrink-0 items-center gap-2.5 border-b border-hairline pr-3 pl-gutter">
+        <h2 className="shrink-0 text-body font-semibold">{title}</h2>
         {subtitle && <span className="min-w-0 truncate text-[13px] text-subtle-foreground">{subtitle}</span>}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={() => close(roomKey(room))}
-              aria-label={`Close ${title.toLowerCase()}`}
-              className="ml-auto grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground ring-1 ring-border outline-none transition-colors hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
-            >
-              <X className="size-4" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>Close</TooltipContent>
-        </Tooltip>
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {actions}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => close(roomKey(room))}
+                aria-label={`Close ${title.toLowerCase()}`}
+                className="grid size-8 place-items-center rounded-full bg-pill text-muted-foreground outline-none transition-colors hover:bg-row-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+              >
+                <X className="size-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Close</TooltipContent>
+          </Tooltip>
+        </span>
       </header>
       {children}
     </aside>
@@ -102,42 +108,56 @@ export function ThreadPanel({
   }
 
   return (
-    <SidePanelFrame room={room} title="Thread" subtitle={roomLabel}>
+    <SidePanelFrame
+      room={room}
+      title="Thread"
+      subtitle={roomLabel}
+      actions={
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={() => jumpToMessage(rootId)}
+              aria-label="Show in channel"
+              className="grid size-8 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-icon"
+            >
+              <SquareArrowOutUpRight />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Show in channel</TooltipContent>
+        </Tooltip>
+      }
+    >
       <MessageActionsProvider
         room={room}
         myId={me.id}
         canModerate={canModerate}
         resolveName={(userId) => resolveSender(userId).displayName}
       >
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-3 pb-4" role="log" aria-label="Thread">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-4 pb-4" role="log" aria-label="Thread">
           <MessageRow message={root} sender={resolveSender(root.senderId)} header anchor={false} />
 
-          <div className="my-2 flex items-center gap-3 px-5" role="separator">
-            <span className="shrink-0 text-[12px] font-medium text-subtle-foreground">
+          <div className="mt-4 mb-1 flex items-center gap-3 px-gutter" role="separator">
+            <span className="shrink-0 text-meta text-subtle-foreground">
               {replies.length === 0 ? "No replies yet" : `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}
             </span>
-            <span className="h-px flex-1 bg-border" />
+            <span className="h-px flex-1 bg-hairline" />
           </div>
 
-          {replies.map((message, i) => (
-            <MessageRow
-              key={message.key}
-              message={message}
-              sender={resolveSender(message.senderId)}
-              header={i === 0 || replies[i - 1]!.senderId !== message.senderId}
-              anchor={false}
-              hideQuoteOf={rootId}
-            />
+          {/* Every reply gets its own name line, a little tighter than the room. */}
+          {replies.map((message) => (
+            <div key={message.key} className="mt-[calc(var(--rx-reply-gap)-8px)]">
+              <MessageRow message={message} sender={resolveSender(message.senderId)} header anchor={false} hideQuoteOf={rootId} />
+            </div>
           ))}
         </div>
 
         <Composer
           room={room}
           thread={{ id: root.key, senderId: root.senderId, content: root.content.slice(0, 200), deleted: false }}
-          placeholder="Reply…"
-          resolveName={(userId) => resolveSender(userId).displayName}
+          placeholder="Reply"
           mentionCandidates={mentionCandidates}
-          className="px-3 sm:px-3"
+          className="px-4"
         />
       </MessageActionsProvider>
     </SidePanelFrame>
