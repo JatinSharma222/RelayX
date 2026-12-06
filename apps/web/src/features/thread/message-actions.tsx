@@ -109,10 +109,13 @@ const LONG_PRESS_MS = 450;
 export function MessageActions({
   message,
   mine,
+  meta,
   children,
 }: {
   message: ActionableMessage;
   mine: boolean;
+  /** Shown with the tools on hover (e.g. the message's time). */
+  meta?: ReactNode;
   children: ReactNode;
 }) {
   const context = useContext(MessageActionsContext);
@@ -216,6 +219,12 @@ export function MessageActions({
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+
+        {meta && (
+          <span className="px-1 opacity-0 transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100">
+            {meta}
+          </span>
+        )}
       </div>
     </div>
   );

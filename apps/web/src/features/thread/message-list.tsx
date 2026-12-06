@@ -507,7 +507,20 @@ function MessageBubble({
     <div className={cn("flex max-w-full flex-col", mine && "items-end")}>
       {message.delivery === "delivered" ? (
         <>
-          <MessageActions message={actionable} mine={mine}>
+          <MessageActions
+            message={actionable}
+            mine={mine}
+            meta={
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <time dateTime={message.createdAt} className="text-[11px] whitespace-nowrap text-subtle-foreground tabular-nums">
+                    {timeOfDay(message.createdAt)}
+                  </time>
+                </TooltipTrigger>
+                <TooltipContent>{fullTimestamp(message.createdAt)}</TooltipContent>
+              </Tooltip>
+            }
+          >
             {bubble}
           </MessageActions>
           <ReactionBar message={actionable} mine={mine} />
