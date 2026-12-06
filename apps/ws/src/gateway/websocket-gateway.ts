@@ -915,22 +915,28 @@ export class WebSocketGateway {
     }
   }
 
+  // Presence goes only to the user's DM partners and server co-members that are
+  // connected to this instance — never to every socket.
   private broadcastPresence(userId: UserId): void {
-    const presence = this.presenceManager.getUserPresence(
-      userId,
-      this.connectionManager
-    );
+    this.roomAuthorizationService
+      .getPresencePeerIds(userId)
+      .then((peerIds) => {
+        // Read presence after the lookup so a quick reconnect isn't overwritten
+        // by a stale offline update.
+        const event: ServerWsEvent = {
+          type: "PRESENCE_UPDATE",
+          payload: this.presenceManager.getUserPresence(userId, this.connectionManager),
+        };
 
-    const event: ServerWsEvent = {
-      type: "PRESENCE_UPDATE",
-      payload: presence,
-    };
-
-    for (const [socket, user] of this.authenticatedSockets) {
-      if (user.id === userId) continue;
-
-      this.send(socket, event);
-    }
+        for (const peerId of peerIds) {
+          for (const socket of this.connectionManager.getConnections(peerId)) {
+            this.send(socket, event);
+          }
+        }
+      })
+      .catch((error) => {
+        logger.error({ err: error, userId }, "failed to broadcast presence");
+      });
   }
 
   private handlePresenceSet(

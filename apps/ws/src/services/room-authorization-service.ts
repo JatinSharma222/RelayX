@@ -83,20 +83,33 @@ export class RoomAuthorizationService {
     return rows.map((row) => row.id);
   }
 
-  // People who share at least one server with the user (capped).
-  public async getServerPeerIds(userId: UserId, limit = 500): Promise<UserId[]> {
+  // People who share at least one server with the user (capped unless limit is null).
+  public async getServerPeerIds(userId: UserId, limit: number | null = 500): Promise<UserId[]> {
     const myServers = db
       .select({ serverId: serverMembers.serverId })
       .from(serverMembers)
       .where(eq(serverMembers.userId, userId));
 
-    const rows = await db
+    const query = db
       .selectDistinct({ userId: serverMembers.userId })
       .from(serverMembers)
-      .where(and(inArray(serverMembers.serverId, myServers), ne(serverMembers.userId, userId)))
-      .limit(limit);
+      .where(and(inArray(serverMembers.serverId, myServers), ne(serverMembers.userId, userId)));
+
+    const rows = limit === null ? await query : await query.limit(limit);
 
     return rows.map((row) => row.userId);
+  }
+
+  // Everyone allowed to see the user's presence: DM partners and server co-members.
+  public async getPresencePeerIds(userId: UserId): Promise<Set<UserId>> {
+    const [userConversations, serverPeerIds] = await Promise.all([
+      this.getUserConversations(userId),
+      this.getServerPeerIds(userId, null),
+    ]);
+
+    const peerIds = new Set<UserId>(serverPeerIds);
+    for (const { peerId } of userConversations) peerIds.add(peerId);
+    return peerIds;
   }
 
   public async canAccessConversation(
