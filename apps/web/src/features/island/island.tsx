@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useNavigate } from "react-router";
-import { AlertCircle, CloudOff, LogIn, RefreshCw, X } from "lucide-react";
+import { AlertCircle, ArrowRight, CloudOff, LogIn, RefreshCw, X } from "lucide-react";
 
 import { Spinner } from "@/components/ui/spinner";
 import { UserAvatar } from "@/components/user-avatar";
@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { relay } from "@/realtime/relay-client";
 import { retryAllFailed } from "@/realtime/sync";
 import { useIslandStore, type FlashActivity, type IncomingActivity } from "@/state/island";
+import { nextUnreadPath, useUnreadDigest } from "@/state/unread-digest";
 import { useConnection, useOutboxStore } from "@/state/live";
 
 /**
@@ -127,6 +128,7 @@ function useAnchorCenter(anchor: RefObject<HTMLElement | null>): number | null {
 export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null> }) {
   const activity = useActivity();
   const center = useAnchorCenter(anchorRef);
+  const digest = useUnreadDigest();
   const navigate = useNavigate();
   const clearIncoming = useIslandStore((s) => s.clearIncoming);
   const clearFlash = useIslandStore((s) => s.clearFlash);
@@ -200,7 +202,13 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
           onKeyDown={(event) => {
             if (event.key === "Escape" && dismissible) dismiss();
           }}
-          contentKey={activity.kind === "rest" ? `rest-${hoverRest}` : (transientKey ?? activity.kind)}
+          contentKey={
+            activity.kind === "rest"
+              ? digest.messages > 0
+                ? "rest-digest" // stays mounted on hover so clicks land
+                : `rest-${hoverRest}`
+              : (transientKey ?? activity.kind)
+          }
         >
           {activity.kind === "rest" && <Rest connected={activity.connected} expanded={hoverRest} />}
 
@@ -340,6 +348,33 @@ function Morph({
 }
 
 function Rest({ connected, expanded }: { connected: boolean; expanded: boolean }) {
+  const digest = useUnreadDigest();
+  const navigate = useNavigate();
+
+  // Something to catch up on: say how much, and jump to it on click.
+  if (digest.messages > 0) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          const path = nextUnreadPath(useIslandStore.getState());
+          if (path) navigate(path);
+        }}
+        aria-label={`${plural(digest.messages, "unread message")}${digest.mentions ? `, ${plural(digest.mentions, "mention")}` : ""}. Open the next one.`}
+        className="flex h-8 items-center gap-2 rounded-full px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-island-muted"
+      >
+        <span className={cn("size-1.5 rounded-full", connected ? "bg-status-online" : "bg-status-offline")} />
+        <span className="font-medium tabular-nums">{digest.messages > 99 ? "99+" : digest.messages} unread</span>
+        {digest.mentions > 0 && (
+          <span className="flex items-center gap-0.5 rounded-full bg-island-foreground px-1.5 py-px text-[11px] font-semibold text-island tabular-nums">
+            @{digest.mentions}
+          </span>
+        )}
+        <ArrowRight className={cn("size-3.5 text-island-muted transition-all", expanded ? "w-3.5 opacity-100" : "w-0 opacity-0")} />
+      </button>
+    );
+  }
+
   return (
     <div className="flex h-7 items-center gap-2 px-3 text-xs" aria-hidden={!expanded}>
       <span
