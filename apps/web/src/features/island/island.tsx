@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useNavigate } from "react-router";
-import { AlertCircle, ArrowRight, ArrowUp, CloudOff, LogIn, RefreshCw, Reply, X } from "lucide-react";
+import { AlertCircle, ArrowRight, ArrowUp, Check, CloudOff, LogIn, RefreshCw, Reply, Trash2, Undo2, X } from "lucide-react";
 
 import { Spinner } from "@/components/ui/spinner";
 import { UserAvatar } from "@/components/user-avatar";
@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 import { relay } from "@/realtime/relay-client";
 import { useCurrentUser } from "@/features/auth/session";
 import type { Room } from "@/lib/queries";
-import { retryAllFailed, sendMessage } from "@/realtime/sync";
-import { useIslandStore, type FlashActivity, type IncomingActivity } from "@/state/island";
+import { retryAllFailed, runUndo, sendMessageWithUndo } from "@/realtime/sync";
+import { useIslandStore, type FlashActivity, type IncomingActivity, type UndoActivity } from "@/state/island";
 import { nextUnreadPath, useUnreadDigest } from "@/state/unread-digest";
 import { useConnection, useOutboxStore } from "@/state/live";
 
@@ -20,6 +20,8 @@ import { useConnection, useOutboxStore } from "@/state/live";
  */
 
 const INCOMING_MS = 5_000;
+/** Matches the delay before an undoable delete is sent. */
+const UNDO_MS = 5_000;
 const RESTORED_MS = 2_500;
 const RATE_LIMITED_MS = 3_000;
 /** Don't flash "Reconnecting" for blips shorter than this. */
@@ -33,6 +35,7 @@ type Activity =
   | { kind: "offline"; queued: number }
   | { kind: "reconnecting"; queued: number }
   | { kind: "failed"; count: number }
+  | { kind: "undo"; undo: UndoActivity }
   | { kind: "incoming"; activity: IncomingActivity }
   | { kind: "flash"; flash: FlashActivity };
 
@@ -53,6 +56,7 @@ function useActivity(): Activity {
   const connection = useConnection();
   const incoming = useIslandStore((s) => s.incoming);
   const flash = useIslandStore((s) => s.flash);
+  const undo = useIslandStore((s) => s.undo);
   const outbox = useOutboxStore((s) => s.items);
 
   const items = Object.values(outbox);
@@ -68,6 +72,7 @@ function useActivity(): Activity {
   }
   if (disconnected && showDisconnected) return { kind: "reconnecting", queued };
   if (failed > 0) return { kind: "failed", count: failed };
+  if (undo) return { kind: "undo", undo };
   if (flash?.kind === "restored") return { kind: "flash", flash };
   if (incoming) return { kind: "incoming", activity: incoming };
   if (flash) return { kind: "flash", flash };
@@ -93,6 +98,8 @@ function describe(activity: Activity): string {
       return "Connection lost. Reconnecting.";
     case "failed":
       return `${plural(activity.count, "message")} didn't send.`;
+    case "undo":
+      return `${activity.undo.label}. Undo is available for a few seconds.`;
     case "incoming":
       return `New message from ${activity.activity.senderName}: ${activity.activity.preview}`;
     case "flash":
@@ -134,6 +141,7 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
   const navigate = useNavigate();
   const clearIncoming = useIslandStore((s) => s.clearIncoming);
   const clearFlash = useIslandStore((s) => s.clearFlash);
+  const clearUndo = useIslandStore((s) => s.clearUndo);
 
   const [paused, setPaused] = useState(false);
   const [hoverRest, setHoverRest] = useState(false);
@@ -148,18 +156,23 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
       ? `incoming-${activity.activity.version}`
       : activity.kind === "flash"
         ? `flash-${activity.flash.version}`
-        : null;
+        : activity.kind === "undo"
+          ? `undo-${activity.undo.version}`
+          : null;
 
   useEffect(() => {
     if (!transientKey || paused || replying) return;
     const duration =
-      activity.kind === "incoming"
+      activity.kind === "undo"
+        ? UNDO_MS
+        : activity.kind === "incoming"
         ? INCOMING_MS
         : activity.kind === "flash" && activity.flash.kind === "restored"
           ? RESTORED_MS
           : RATE_LIMITED_MS;
     const timer = setTimeout(() => {
       if (activity.kind === "incoming") clearIncoming();
+      else if (activity.kind === "undo") clearUndo(activity.undo.token);
       else clearFlash();
     }, duration);
     return () => clearTimeout(timer);
@@ -271,6 +284,24 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
               <IslandAction onClick={retryAllFailed}>
                 <RefreshCw className="size-3.5" />
                 Retry
+              </IslandAction>
+            </Row>
+          )}
+
+          {activity.kind === "undo" && (
+            <Row
+              icon={
+                activity.undo.kind === "deleted" ? (
+                  <Trash2 className="size-4 text-island-muted" />
+                ) : (
+                  <Check className="size-4 text-island-muted" />
+                )
+              }
+            >
+              <span className="max-w-56 truncate">{activity.undo.label}</span>
+              <IslandAction onClick={() => runUndo(activity.undo.token)}>
+                <Undo2 className="size-3.5" />
+                Undo
               </IslandAction>
             </Row>
           )}
@@ -507,7 +538,7 @@ function QuickReply({
     const content = text.trim();
     if (!content) return;
     const [type, id] = target.roomKey.split(":") as [Room["type"], string];
-    sendMessage({ type, id }, me.id, content);
+    sendMessageWithUndo({ type, id }, me.id, content, `Sent to ${target.senderName}`);
     onSent();
   }
 

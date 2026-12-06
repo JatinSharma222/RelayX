@@ -26,6 +26,9 @@ export type IncomingActivity = {
   version: number;
 };
 
+/** "Message deleted · Undo" / "Sent to Bob · Undo" — `token` identifies the undo action. */
+export type UndoActivity = { kind: "deleted" | "sent"; label: string; token: string; version: number };
+
 export type FlashActivity =
   | { kind: "restored"; sent: number; version: number }
   | { kind: "rate-limited"; version: number };
@@ -38,6 +41,9 @@ const NO_PREFS: RoomPrefs = { pinnedAt: null, muted: false };
 type IslandStore = {
   incoming: IncomingActivity | null;
   flash: FlashActivity | null;
+  undo: UndoActivity | null;
+  /** Messages hidden while their delete can still be undone. */
+  pendingDeletes: Record<string, true>;
   /** `roomKey` of the room currently open, if any. */
   activeRoom: string | null;
   /** Unread messages per `roomKey` (seeded from the server, then counted live). */
@@ -59,6 +65,9 @@ type IslandStore = {
   clearIncoming: () => void;
   showFlash: (flash: { kind: "restored"; sent: number } | { kind: "rate-limited" }) => void;
   clearFlash: () => void;
+  showUndo: (undo: Omit<UndoActivity, "version">) => void;
+  clearUndo: (token?: string) => void;
+  hideMessage: (messageId: string, hidden: boolean) => void;
   setActiveRoom: (roomKey: string | null) => void;
   markUnread: (roomKey: string, mentioned?: boolean) => void;
   applyReadSummary: (rooms: RoomReadSummary[]) => void;
@@ -74,6 +83,8 @@ let version = 0;
 export const useIslandStore = create<IslandStore>((set) => ({
   incoming: null,
   flash: null,
+  undo: null,
+  pendingDeletes: {},
   activeRoom: null,
   unread: {},
   mentions: {},
@@ -96,6 +107,16 @@ export const useIslandStore = create<IslandStore>((set) => ({
 
   showFlash: (flash) => set({ flash: { ...flash, version: ++version } }),
   clearFlash: () => set({ flash: null }),
+
+  showUndo: (undo) => set({ undo: { ...undo, version: ++version } }),
+  clearUndo: (token) => set((state) => (!token || state.undo?.token === token ? { undo: null } : state)),
+  hideMessage: (messageId, hidden) =>
+    set((state) => {
+      const pendingDeletes = { ...state.pendingDeletes };
+      if (hidden) pendingDeletes[messageId] = true;
+      else delete pendingDeletes[messageId];
+      return { pendingDeletes };
+    }),
 
   setActiveRoom: (roomKey) =>
     set((state) => {
@@ -173,6 +194,8 @@ export const useIslandStore = create<IslandStore>((set) => ({
     set({
       incoming: null,
       flash: null,
+      undo: null,
+      pendingDeletes: {},
       unread: {},
       mentions: {},
       reads: {},

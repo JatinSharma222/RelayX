@@ -122,6 +122,7 @@ export function MessageList({
   const history = useMessages(room);
   const key = roomKey(room);
   const outboxItems = useOutboxStore((state) => state.items);
+  const pendingDeletes = useIslandStore((state) => state.pendingDeletes);
   const typists = useTypists(key);
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -136,6 +137,7 @@ export function MessageList({
       .slice()
       .reverse()
       .flatMap((page) => page.messages)
+      .filter((m) => !pendingDeletes[m.id])
       .map((m) => ({
         key: m.id,
         senderId: m.senderId,
@@ -162,7 +164,7 @@ export function MessageList({
       }));
 
     return [...delivered, ...pending];
-  }, [history.data, outboxItems, key]);
+  }, [history.data, outboxItems, pendingDeletes, key]);
 
   // Capture your read position once per visit, before this view moves it.
   const readsLoaded = useIslandStore((state) => state.readsLoaded);

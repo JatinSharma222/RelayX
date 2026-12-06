@@ -80,7 +80,7 @@ function transmit(item: OutboxItem): void {
 // Actions used by the UI
 // ---------------------------------------------------------------------------
 
-export function sendMessage(room: Room, senderId: string, content: string, replyTo?: ReplyPreview): void {
+export function sendMessage(room: Room, senderId: string, content: string, replyTo?: ReplyPreview): string {
   const item: OutboxItem = {
     clientTempId: crypto.randomUUID(),
     room,
@@ -94,6 +94,7 @@ export function sendMessage(room: Room, senderId: string, content: string, reply
   useOutboxStore.getState().put(item);
   stopTyping(room);
   transmit(item);
+  return item.clientTempId;
 }
 
 /** Re-sends with the same clientTempId — the server deduplicates. */
@@ -163,6 +164,80 @@ export function editMessage(room: Room, messageId: string, content: string): voi
 export function deleteMessage(room: Room, messageId: string): void {
   if (queryClientRef) removeMessage(queryClientRef, room, messageId);
   relay.send({ type: "MESSAGE_DELETE", payload: { messageId } });
+}
+
+// ---------------------------------------------------------------------------
+// Undo (shown in the Island)
+// ---------------------------------------------------------------------------
+
+const UNDO_MS = 5_000;
+const undoActions = new Map<string, () => void>();
+const pendingDeleteTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; commit: () => void }>();
+/** clientTempId → server message id, filled in on ACK (so a send can be undone after it lands). */
+const ackedIds = new Map<string, string>();
+/** Sends you undid before their ACK arrived: delete them as soon as it does. */
+const unsendOnAck = new Map<string, Room>();
+
+function offerUndo(kind: "deleted" | "sent", label: string, action: () => void): void {
+  const token = crypto.randomUUID();
+  undoActions.set(token, action);
+  setTimeout(() => undoActions.delete(token), UNDO_MS + 1_000);
+  useIslandStore.getState().showUndo({ kind, label, token });
+}
+
+/** Runs the undo the Island is offering. */
+export function runUndo(token: string): void {
+  const action = undoActions.get(token);
+  undoActions.delete(token);
+  useIslandStore.getState().clearUndo(token);
+  action?.();
+}
+
+/**
+ * Hides your message at once but only deletes it after a few seconds, so the
+ * Island can offer Undo.
+ */
+export function deleteMessageWithUndo(room: Room, messageId: string): void {
+  const island = useIslandStore.getState();
+  island.hideMessage(messageId, true);
+
+  const commit = () => {
+    pendingDeleteTimers.delete(messageId);
+    useIslandStore.getState().hideMessage(messageId, false);
+    deleteMessage(room, messageId);
+  };
+  pendingDeleteTimers.set(messageId, { timer: setTimeout(commit, UNDO_MS), commit });
+
+  offerUndo("deleted", "Message deleted", () => {
+    const pending = pendingDeleteTimers.get(messageId);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingDeleteTimers.delete(messageId);
+    useIslandStore.getState().hideMessage(messageId, false);
+  });
+}
+
+/** Sends a message and offers "Sent · Undo" (used where you can't see the thread). */
+export function sendMessageWithUndo(room: Room, senderId: string, content: string, label: string): void {
+  const clientTempId = sendMessage(room, senderId, content);
+  offerUndo("sent", label, () => {
+    const messageId = ackedIds.get(clientTempId);
+    if (messageId) {
+      deleteMessage(room, messageId);
+    } else {
+      // Not acknowledged yet: drop it locally, and delete it if the server already took it.
+      unsendOnAck.set(clientTempId, room);
+      discardMessage(clientTempId);
+    }
+  });
+}
+
+/** Deletes that are still waiting out their undo window go through now (e.g. page closing). */
+function flushPendingDeletes(): void {
+  for (const { timer, commit } of [...pendingDeleteTimers.values()]) {
+    clearTimeout(timer);
+    commit();
+  }
 }
 
 /** Adds or removes your reaction (shown immediately; the server tells everyone). */
@@ -398,9 +473,21 @@ export function startRealtime(
   });
 
   on("MESSAGE_ACK", (event) => {
-    clearAckTimer(event.payload.clientTempId);
+    const { clientTempId } = event.payload;
+    clearAckTimer(clientTempId);
+    ackedIds.set(clientTempId, event.payload.message.id);
+    setTimeout(() => ackedIds.delete(clientTempId), UNDO_MS + 1_000);
+
+    const unsendRoom = unsendOnAck.get(clientTempId);
+    if (unsendRoom) {
+      unsendOnAck.delete(clientTempId);
+      useOutboxStore.getState().remove(clientTempId);
+      deleteMessage(unsendRoom, event.payload.message.id);
+      return;
+    }
+
     insertMessage(queryClient, event.payload.message as unknown as WireMessage);
-    useOutboxStore.getState().remove(event.payload.clientTempId);
+    useOutboxStore.getState().remove(clientTempId);
   });
 
   on("MESSAGE_NEW", (event) => {
@@ -515,11 +602,14 @@ export function startRealtime(
   );
 
   const pruneTimer = setInterval(() => useTypingStore.getState().prune(), 1_000);
+  window.addEventListener("pagehide", flushPendingDeletes);
+  unsubscribers.push(() => window.removeEventListener("pagehide", flushPendingDeletes));
 
   relay.start();
 
   return () => {
     clearInterval(pruneTimer);
+    flushPendingDeletes();
     if (summaryTimer) clearTimeout(summaryTimer);
     summaryTimer = null;
     queryClientRef = null;

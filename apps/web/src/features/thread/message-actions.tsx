@@ -25,7 +25,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { plainText } from "@/lib/rich-text";
 import { roomKey, type Room } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { deleteMessage, markRoomUnread, setPin, setReaction } from "@/realtime/sync";
+import { deleteMessage, deleteMessageWithUndo, markRoomUnread, setPin, setReaction } from "@/realtime/sync";
 import { useComposerStore } from "@/state/composer";
 
 export type ActionableMessage = {
@@ -253,9 +253,15 @@ export function MessageActions({
             {canDelete && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={() => context.requestDelete(message)}>
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() =>
+                    // Your own: delete now with Undo in the Island. Someone else's: confirm first.
+                    canEdit ? deleteMessageWithUndo(room, message.id) : context.requestDelete(message)
+                  }
+                >
                   <Trash2 />
-                  Delete…
+                  {canEdit ? "Delete" : "Delete…"}
                 </DropdownMenuItem>
               </>
             )}
