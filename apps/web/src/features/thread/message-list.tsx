@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/features/auth/session";
 import { roomKey, useMessages, type Room } from "@/lib/queries";
+import { RichText } from "@/lib/rich-text";
 import { dayLabel, fullTimestamp, sameDay, timeOfDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useDocumentVisible } from "@/lib/use-document-visible";
@@ -461,7 +462,13 @@ function MessageBubble({
           failed && "ring-1 ring-destructive/60"
         )}
       >
-        {message.content}
+        <RichText
+          text={message.content}
+          linkClassName={cn(
+            "underline underline-offset-2 break-all",
+            mine ? "decoration-current/50 hover:decoration-current" : "text-link decoration-link/40 hover:decoration-link"
+          )}
+        />
       </div>
 
       {mine && <DeliveryStatus message={message} />}

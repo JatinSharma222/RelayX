@@ -6,6 +6,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/features/auth/session";
 import type { ConversationSummary } from "@/lib/api";
 import { roomKey, useConversations } from "@/lib/queries";
+import { plainText } from "@/lib/rich-text";
 import { shortStamp } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useUnread } from "@/state/island";
@@ -126,7 +127,7 @@ const ConversationRow = memo(function ConversationRow({
           ) : last ? (
             <>
               {fromMe && "You: "}
-              {last.content}
+              {plainText(last.content)}
             </>
           ) : (
             "No messages yet"

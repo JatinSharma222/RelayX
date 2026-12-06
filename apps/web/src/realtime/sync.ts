@@ -9,6 +9,7 @@ import {
   roomOfMessage,
   type Room,
 } from "@/lib/queries";
+import { plainText } from "@/lib/rich-text";
 import { useIslandStore } from "@/state/island";
 import {
   useOutboxStore,
@@ -250,7 +251,7 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
       senderId: message.senderId,
       senderName: conversation?.participant.displayName ?? "New message",
       senderAvatarUrl: conversation?.participant.avatarUrl ?? null,
-      preview: message.content,
+      preview: plainText(message.content),
     });
   });
 
