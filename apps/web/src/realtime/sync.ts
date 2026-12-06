@@ -312,6 +312,14 @@ function refreshReadSummarySoon(): void {
   }, 1_000);
 }
 
+/** Marks a room unread from `messageId` (default: the newest message from someone else). */
+export function markRoomUnread(room: Room, messageId?: string): void {
+  relay.send({
+    type: "ROOM_UNREAD",
+    payload: { roomId: room.id, roomType: room.type, ...(messageId ? { messageId } : {}) },
+  });
+}
+
 function loadReadSummary(): void {
   api
     .reads()
@@ -358,8 +366,11 @@ export function startRealtime(
     const key = roomKey({ type: event.payload.roomType, id: event.payload.roomId });
     const marker = { lastReadMessageId: event.payload.lastReadMessageId, lastReadAt: event.payload.lastReadAt };
     const island = useIslandStore.getState();
-    if (event.payload.userId === currentUserId) island.setRead(key, marker);
-    else island.setPeerRead(key, marker);
+    if (event.payload.userId !== currentUserId) island.setPeerRead(key, marker);
+    else if (event.payload.markedUnread) {
+      island.setRead(key, marker, true);
+      loadReadSummary(); // the server knows how many messages are unread now
+    } else island.setRead(key, marker);
   });
 
   on("MESSAGE_UPDATED", (event) => {

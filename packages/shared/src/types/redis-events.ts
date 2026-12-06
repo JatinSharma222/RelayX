@@ -33,6 +33,7 @@ export const RedisReadUpdateEventSchema = z.object({
     userId: z.string().min(1),
     lastReadMessageId: z.string().min(1),
     lastReadAt: z.string().min(1),
+    markedUnread: z.boolean().optional(),
   }),
 });
 

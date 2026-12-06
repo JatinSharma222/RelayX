@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { Bell, BellOff, MoreHorizontal, Pin, PinOff, Trash2 } from "lucide-react";
+import { Bell, BellOff, CircleDot, MoreHorizontal, Pin, PinOff, Trash2 } from "lucide-react";
 
 import {
   ContextMenu,
@@ -17,8 +17,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { roomKey, type Room } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { setRoomPrefs } from "@/realtime/sync";
-import { useRoomPrefs } from "@/state/island";
+import { markRoomUnread, setRoomPrefs } from "@/realtime/sync";
+import { useRoomPrefs, useUnread } from "@/state/island";
 
 type ItemProps = { onSelect: () => void; variant?: "default" | "destructive"; children: ReactNode };
 type Kit = { Item: ComponentType<ItemProps>; Separator: ComponentType };
@@ -33,6 +33,7 @@ export type RoomMenuOptions = {
 /** The room actions, rendered with either context-menu or dropdown parts. */
 function RoomMenuItems({ room, onDelete, deleteLabel, kit }: RoomMenuOptions & { kit: Kit }) {
   const prefs = useRoomPrefs(roomKey(room));
+  const unread = useUnread(roomKey(room));
   const { Item, Separator } = kit;
 
   return (
@@ -41,6 +42,12 @@ function RoomMenuItems({ room, onDelete, deleteLabel, kit }: RoomMenuOptions & {
         {prefs.pinnedAt ? <PinOff /> : <Pin />}
         {prefs.pinnedAt ? "Unpin" : "Pin to top"}
       </Item>
+      {unread === 0 && (
+        <Item onSelect={() => markRoomUnread(room)}>
+          <CircleDot />
+          Mark as unread
+        </Item>
+      )}
       <Item onSelect={() => void setRoomPrefs(room, { muted: !prefs.muted })}>
         {prefs.muted ? <Bell /> : <BellOff />}
         {prefs.muted ? "Unmute" : "Mute"}

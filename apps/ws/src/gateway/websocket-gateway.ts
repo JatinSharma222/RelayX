@@ -82,6 +82,7 @@ export class WebSocketGateway {
     TYPING_UPDATE: { limit: 20 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
     PRESENCE_SET: { limit: 5 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
     ROOM_READ: { limit: 30 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
+    ROOM_UNREAD: { limit: 10 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
     MESSAGE_EDIT: { limit: 10 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
     MESSAGE_DELETE: { limit: 10 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
     REACTION_SET: { limit: 20 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
@@ -328,6 +329,11 @@ export class WebSocketGateway {
 
     if (event.type === "ROOM_READ") {
       await this.handleRoomRead(ws, event);
+      return;
+    }
+
+    if (event.type === "ROOM_UNREAD") {
+      await this.handleRoomUnread(ws, event);
       return;
     }
 
@@ -977,6 +983,43 @@ export class WebSocketGateway {
     } catch (error) {
       redisPublishFailures.inc();
       logger.error({ err: error, roomId }, "failed to publish read update to Redis");
+    }
+  }
+
+  private async handleRoomUnread(
+    ws: WebSocket,
+    event: Extract<ClientWsEvent, { type: "ROOM_UNREAD" }>
+  ): Promise<void> {
+    const user = this.authenticatedSockets.get(ws);
+    if (!user || !this.checkRateLimit(user.id, "ROOM_UNREAD")) return;
+
+    const { roomId, roomType, messageId } = event.payload;
+    const hasAccess =
+      roomType === "CHANNEL"
+        ? await this.roomAuthorizationService.canAccessChannel(user.id, roomId)
+        : await this.roomAuthorizationService.canAccessConversation(user.id, roomId);
+    if (!hasAccess) return;
+
+    const state = await this.readStateService.markUnread(user.id, roomId, roomType, messageId);
+    if (!state) return;
+
+    try {
+      // Only your own tabs hear about it — a partner's "Read" receipt shouldn't flip back.
+      await this.publishRedisEvent({
+        type: "READ_UPDATE",
+        roomId,
+        roomType,
+        recipientIds: [user.id],
+        payload: {
+          userId: user.id,
+          lastReadMessageId: state.lastReadMessageId,
+          lastReadAt: state.lastReadAt.toISOString(),
+          markedUnread: true,
+        },
+      });
+    } catch (error) {
+      redisPublishFailures.inc();
+      logger.error({ err: error, roomId }, "failed to publish unread marker to Redis");
     }
   }
 

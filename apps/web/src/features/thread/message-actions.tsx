@@ -1,5 +1,5 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
-import { Copy, MoreHorizontal, Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
+import { CircleDot, Copy, MoreHorizontal, Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
 import type { MessageReaction, ReplyPreview } from "@repo/shared";
 
 import {
@@ -25,7 +25,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { plainText } from "@/lib/rich-text";
 import { roomKey, type Room } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { deleteMessage, setReaction } from "@/realtime/sync";
+import { deleteMessage, markRoomUnread, setReaction } from "@/realtime/sync";
 import { useComposerStore } from "@/state/composer";
 
 export type ActionableMessage = {
@@ -227,6 +227,12 @@ export function MessageActions({
               <Reply />
               Reply
             </DropdownMenuItem>
+            {!canEdit && (
+              <DropdownMenuItem onSelect={() => markRoomUnread(room, message.id)}>
+                <CircleDot />
+                Mark unread from here
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={() => void navigator.clipboard?.writeText(message.content)}>
               <Copy />
               Copy text

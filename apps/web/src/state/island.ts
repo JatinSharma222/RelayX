@@ -60,7 +60,8 @@ type IslandStore = {
   setActiveRoom: (roomKey: string | null) => void;
   markUnread: (roomKey: string) => void;
   applyReadSummary: (rooms: RoomReadSummary[]) => void;
-  setRead: (roomKey: string, marker: ReadMarker) => void;
+  /** `force` lets the marker move back (mark as unread). */
+  setRead: (roomKey: string, marker: ReadMarker, force?: boolean) => void;
   setPeerRead: (roomKey: string, marker: ReadMarker) => void;
   setPrefs: (roomKey: string, prefs: RoomPrefs) => void;
   reset: () => void;
@@ -135,8 +136,9 @@ export const useIslandStore = create<IslandStore>((set) => ({
       return { unread, reads, peerReads, channelServers, prefs, readsLoaded: true };
     }),
 
-  setRead: (roomKey, marker) =>
+  setRead: (roomKey, marker, force = false) =>
     set((state) => {
+      if (force) return { reads: { ...state.reads, [roomKey]: marker } };
       if (!isNewer(marker.lastReadAt, state.reads[roomKey]?.lastReadAt)) return state;
       const unread = { ...state.unread };
       delete unread[roomKey];

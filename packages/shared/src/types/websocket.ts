@@ -90,6 +90,16 @@ export const RoomReadEventSchema = z.object({
   }),
 });
 
+export const RoomUnreadEventSchema = z.object({
+  type: z.literal('ROOM_UNREAD'),
+  payload: z.object({
+    roomId: z.string().min(1),
+    roomType: RoomTypeSchema,
+    // Unread from this message on; defaults to the newest message from someone else.
+    messageId: z.string().min(1).optional(),
+  }),
+});
+
 export const MessageEditEventSchema = z.object({
   type: z.literal('MESSAGE_EDIT'),
   payload: z.object({
@@ -128,6 +138,7 @@ export const ClientWsEventSchema = z.discriminatedUnion('type', [
   PresenceSetEventSchema,
   HistoryRequestEventSchema,
   RoomReadEventSchema,
+  RoomUnreadEventSchema,
   MessageEditEventSchema,
   MessageDeleteEventSchema,
   ReactionSetEventSchema,
@@ -220,6 +231,8 @@ export type ServerWsEvent =
       userId: UserId;
       lastReadMessageId: string;
       lastReadAt: string;
+      // The marker moved back (you marked the room unread).
+      markedUnread?: boolean;
     };
   }
   | {
