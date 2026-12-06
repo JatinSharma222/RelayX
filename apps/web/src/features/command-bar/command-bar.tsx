@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CornerDownLeft } from "lucide-react";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CornerDownLeft, Hash } from "lucide-react";
 
 import {
   Command,
@@ -15,7 +15,8 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { UserAvatar } from "@/components/user-avatar";
 import { api, ApiError } from "@/lib/api";
-import { conversationsKey, useConversations } from "@/lib/queries";
+import { ServerIcon } from "@/features/servers/server-icon";
+import { conversationsKey, serverKey, useConversations, useServers } from "@/lib/queries";
 import { joinRoom } from "@/realtime/sync";
 import { usePresenceStore } from "@/state/live";
 
@@ -33,6 +34,15 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
   const queryClient = useQueryClient();
   const conversations = useConversations();
   const presence = usePresenceStore((state) => state.byUser);
+  const servers = useServers();
+  const serverDetails = useQueries({
+    queries: (servers.data ?? []).map((server) => ({
+      queryKey: serverKey(server.id),
+      queryFn: () => api.server(server.id),
+      enabled: open,
+      staleTime: 60_000,
+    })),
+  });
 
   const [query, setQuery] = useState("");
   const term = query.trim().replace(/^@/, "");
@@ -45,7 +55,7 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
   const people = useQuery({
     queryKey: ["user-search", debounced],
     queryFn: ({ signal }) => api.searchUsers(debounced, signal),
-    enabled: open && debounced.length > 0,
+    enabled: open && debounced.length > 0 && !debounced.startsWith("#"),
     staleTime: 30_000,
   });
 
@@ -63,6 +73,7 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
     const list = conversations.data ?? [];
     if (!term) return list.slice(0, 8);
     const needle = term.toLowerCase();
+    if (needle.startsWith("#")) return [];
     return list.filter(
       (c) =>
         c.participant.displayName.toLowerCase().includes(needle) ||
@@ -70,10 +81,33 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
     );
   }, [conversations.data, term]);
 
+  const needle = term.toLowerCase();
+
+  const matchingServers = useMemo(
+    () => (needle ? (servers.data ?? []).filter((s) => s.name.toLowerCase().includes(needle)).slice(0, 5) : []),
+    [servers.data, needle]
+  );
+
+  const matchingChannels = useMemo(() => {
+    if (!needle) return [];
+    const channelNeedle = needle.replace(/^#/, "");
+    return serverDetails
+      .flatMap((query) =>
+        (query.data?.channels ?? []).map((channel) => ({ channel, server: query.data! }))
+      )
+      .filter(({ channel }) => channel.name.toLowerCase().includes(channelNeedle))
+      .slice(0, 8);
+  }, [serverDetails, needle]);
+
+  function go(path: string) {
+    onOpenChange(false);
+    navigate(path);
+  }
+
   // People you already talk to appear under "Conversations"; don't list them twice.
   const existingPartnerIds = new Set((conversations.data ?? []).map((c) => c.participant.id));
   const newPeople = (people.data ?? []).filter((person) => !existingPartnerIds.has(person.id));
-  const searching = debounced !== term || people.isFetching;
+  const searching = !term.startsWith("#") && (debounced !== term || people.isFetching);
 
   function openConversation(id: string) {
     onOpenChange(false);
@@ -86,23 +120,27 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
     <CommandDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Find or start a conversation"
-      description="Search your conversations, or find someone by username."
+      title="Search RelayX"
+      description="Jump to a conversation, channel or server, or find someone by username."
       className="sm:max-w-lg"
     >
       <Command shouldFilter={false} loop>
         <CommandInput
           value={query}
           onValueChange={setQuery}
-          placeholder="Search people and conversations…"
+          placeholder="Search people, channels and servers…"
         />
         <CommandList className="max-h-[min(24rem,60vh)]">
-          {!searching && matchingConversations.length === 0 && newPeople.length === 0 && (
+          {!searching &&
+            matchingConversations.length === 0 &&
+            newPeople.length === 0 &&
+            matchingChannels.length === 0 &&
+            matchingServers.length === 0 && (
             <CommandEmpty>
               {term ? (
-                <>No one matches “{term}”.</>
+                <>Nothing matches “{term}”.</>
               ) : (
-                <>Type a name or @username to find someone.</>
+                <>Type a name, @username or #channel.</>
               )}
             </CommandEmpty>
           )}
@@ -128,6 +166,43 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
                       @{c.participant.username}
                     </span>
                   </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+
+          {matchingChannels.length > 0 && (
+            <CommandGroup heading="Channels">
+              {matchingChannels.map(({ channel, server }) => (
+                <CommandItem
+                  key={channel.id}
+                  value={`channel-${channel.id}`}
+                  onSelect={() => go(`/s/${server.id}/${channel.id}`)}
+                  className="gap-3 py-2"
+                >
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted">
+                    <Hash className="size-4 text-muted-foreground" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{channel.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{server.name}</span>
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+
+          {matchingServers.length > 0 && (
+            <CommandGroup heading="Servers">
+              {matchingServers.map((server) => (
+                <CommandItem
+                  key={server.id}
+                  value={`server-${server.id}`}
+                  onSelect={() => go(`/s/${server.id}`)}
+                  className="gap-3 py-2"
+                >
+                  <ServerIcon server={server} className="size-8 rounded-lg text-xs" />
+                  <span className="min-w-0 flex-1 truncate">{server.name}</span>
                 </CommandItem>
               ))}
             </CommandGroup>
