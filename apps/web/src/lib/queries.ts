@@ -136,6 +136,32 @@ export function patchMessage(
   });
 }
 
+/** Adds or removes one user's reaction in the cache (idempotent). */
+export function applyReaction(
+  queryClient: QueryClient,
+  room: Room,
+  messageId: string,
+  userId: string,
+  emoji: string,
+  active: boolean
+): void {
+  patchMessage(queryClient, room, messageId, (message) => {
+    const reactions = (message.reactions ?? []).map((r) => ({ ...r, userIds: [...r.userIds] }));
+    const existing = reactions.find((r) => r.emoji === emoji);
+    const has = existing?.userIds.includes(userId) ?? false;
+    if (active === has) return message;
+
+    if (active) {
+      if (existing) existing.userIds.push(userId);
+      else reactions.push({ emoji, userIds: [userId] });
+    } else if (existing) {
+      existing.userIds = existing.userIds.filter((id) => id !== userId);
+    }
+
+    return { ...message, reactions: reactions.filter((r) => r.userIds.length > 0) };
+  });
+}
+
 /** Replaces an edited message and refreshes the DM preview if it was the latest. */
 export function replaceMessage(queryClient: QueryClient, message: WireMessage): void {
   const room = roomOfMessage(message);

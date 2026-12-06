@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, boolean, integer, uniqueIndex, index, check } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, boolean, integer, uniqueIndex, index, check, primaryKey } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 // --------------------------------------------------------------------------
@@ -131,4 +131,16 @@ export const readStates = pgTable('read_states', {
     'read_state_target_check',
     sql`(${table.channelId} IS NOT NULL AND ${table.conversationId} IS NULL) OR (${table.channelId} IS NULL AND ${table.conversationId} IS NOT NULL)`
   ),
+]);
+
+// --------------------------------------------------------------------------
+// 8. Message Reactions
+// --------------------------------------------------------------------------
+export const messageReactions = pgTable('message_reactions', {
+  messageId: text('message_id').notNull().references(() => messages.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  emoji: text('emoji').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.messageId, table.userId, table.emoji] }),
 ]);

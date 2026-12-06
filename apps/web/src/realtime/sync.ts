@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { api, type ConversationSummary, type WireMessage } from "@/lib/api";
 import {
+  applyReaction,
   conversationsKey,
   insertMessage,
   messagesKey,
@@ -153,6 +154,12 @@ export function deleteMessage(room: Room, messageId: string): void {
   relay.send({ type: "MESSAGE_DELETE", payload: { messageId } });
 }
 
+/** Adds or removes your reaction (shown immediately; the server tells everyone). */
+export function setReaction(room: Room, messageId: string, userId: string, emoji: string, active: boolean): void {
+  if (queryClientRef) applyReaction(queryClientRef, room, messageId, userId, emoji, active);
+  relay.send({ type: "REACTION_SET", payload: { messageId, emoji, active } });
+}
+
 /** Make sure the socket is subscribed to a room (e.g. a brand-new DM or channel). */
 export function joinRoom(room: Room): void {
   relay.send({ type: "ROOM_JOIN", payload: { roomId: room.id, roomType: room.type } });
@@ -218,6 +225,11 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
 
   on("MESSAGE_UPDATED", (event) => {
     replaceMessage(queryClient, event.payload.message as unknown as WireMessage);
+  });
+
+  on("REACTION_UPDATE", (event) => {
+    const { roomType, roomId, messageId, userId, emoji, active } = event.payload;
+    applyReaction(queryClient, { type: roomType, id: roomId }, messageId, userId, emoji, active);
   });
 
   on("MESSAGE_DELETED", (event) => {

@@ -6,6 +6,19 @@ import { ConversationIdSchema } from './conversation';
 export const MessageIdSchema = z.string().min(1);
 export type MessageId = z.infer<typeof MessageIdSchema>;
 
+// One emoji (sequence) — a short string that contains a pictograph.
+export const ReactionEmojiSchema = z
+  .string()
+  .min(1)
+  .max(16)
+  .regex(/^[^\s]*\p{Extended_Pictographic}[^\s]*$/u, 'Must be an emoji');
+
+export const MessageReactionSchema = z.object({
+  emoji: ReactionEmojiSchema,
+  userIds: z.array(UserIdSchema),
+});
+export type MessageReaction = z.infer<typeof MessageReactionSchema>;
+
 export const MessageSchema = z.object({
   id: MessageIdSchema,
   senderId: UserIdSchema,
@@ -16,6 +29,7 @@ export const MessageSchema = z.object({
   content: z.string().min(1).max(4000), // Discord character limit standard
   isEdited: z.boolean().default(false),
   deletedAt: z.date().nullable().optional(),
+  reactions: z.array(MessageReactionSchema).optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

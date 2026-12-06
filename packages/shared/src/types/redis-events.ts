@@ -51,7 +51,20 @@ export const RedisMessageDeletedEventSchema = z.object({
   payload: z.object({ messageId: z.string().min(1) }),
 });
 
+export const RedisReactionUpdateEventSchema = z.object({
+  type: z.literal("REACTION_UPDATE"),
+  roomId: z.string().min(1),
+  roomType: RoomTypeSchema,
+  payload: z.object({
+    messageId: z.string().min(1),
+    userId: z.string().min(1),
+    emoji: z.string().min(1),
+    active: z.boolean(),
+  }),
+});
+
 export const RedisRoomEventSchema = z.discriminatedUnion("type", [
+  RedisReactionUpdateEventSchema,
   RedisMessageNewEventSchema,
   RedisReadUpdateEventSchema,
   RedisMessageUpdatedEventSchema,

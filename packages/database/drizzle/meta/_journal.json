@@ -36,6 +36,13 @@
       "when": 1796538893924,
       "tag": "0004_message_soft_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796539101539,
+      "tag": "0005_message_reactions",
+      "breakpoints": true
     }
   ]
 }

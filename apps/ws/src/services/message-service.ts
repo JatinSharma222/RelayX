@@ -1,8 +1,8 @@
-import { db, messages } from '@repo/database';
+import { db, messages, messageReactions } from '@repo/database';
 import { createId } from '@paralleldrive/cuid2';
-import { and, eq, lt, desc, or, isNull, sql } from 'drizzle-orm';
+import { and, asc, countDistinct, eq, inArray, lt, desc, or, isNull, sql } from 'drizzle-orm';
 
-import type { UserId, RoomType } from '@repo/shared';
+import { Limits, type MessageReaction, type UserId, type RoomType } from '@repo/shared';
 
 type CreateMessageInput = {
   senderId: UserId;
@@ -157,6 +157,75 @@ export class MessageService {
     return { ok: true, message: deleted, ...roomOf(deleted) };
   }
 
+  /**
+   * Adds or removes the user's reaction. Returns whether anything changed
+   * (false for no-ops and for new emojis past the per-message limit).
+   */
+  public async setReaction(
+    userId: UserId,
+    message: StoredMessage,
+    emoji: string,
+    active: boolean
+  ): Promise<boolean> {
+    if (!active) {
+      const removed = await db
+        .delete(messageReactions)
+        .where(
+          and(
+            eq(messageReactions.messageId, message.id),
+            eq(messageReactions.userId, userId),
+            eq(messageReactions.emoji, emoji)
+          )
+        )
+        .returning({ emoji: messageReactions.emoji });
+      return removed.length > 0;
+    }
+
+    // A new emoji is only allowed while the message has room for it.
+    const [{ distinct = 0, hasEmoji = false } = {}] = await db
+      .select({
+        distinct: countDistinct(messageReactions.emoji),
+        hasEmoji: sql<boolean>`bool_or(${messageReactions.emoji} = ${emoji})`,
+      })
+      .from(messageReactions)
+      .where(eq(messageReactions.messageId, message.id));
+
+    if (!hasEmoji && distinct >= Limits.REACTIONS_PER_MESSAGE_MAX) return false;
+
+    const inserted = await db
+      .insert(messageReactions)
+      .values({ messageId: message.id, userId, emoji })
+      .onConflictDoNothing()
+      .returning({ emoji: messageReactions.emoji });
+    return inserted.length > 0;
+  }
+
+  /** Reactions for a set of messages, grouped by emoji in first-used order. */
+  public async getReactions(messageIds: string[]): Promise<Map<string, MessageReaction[]>> {
+    const byMessage = new Map<string, MessageReaction[]>();
+    if (messageIds.length === 0) return byMessage;
+
+    const rows = await db
+      .select({
+        messageId: messageReactions.messageId,
+        userId: messageReactions.userId,
+        emoji: messageReactions.emoji,
+      })
+      .from(messageReactions)
+      .where(inArray(messageReactions.messageId, messageIds))
+      .orderBy(asc(messageReactions.createdAt));
+
+    for (const row of rows) {
+      const reactions = byMessage.get(row.messageId) ?? [];
+      const existing = reactions.find((r) => r.emoji === row.emoji);
+      if (existing) existing.userIds.push(row.userId);
+      else reactions.push({ emoji: row.emoji, userIds: [row.userId] });
+      byMessage.set(row.messageId, reactions);
+    }
+
+    return byMessage;
+  }
+
   public async getMessageHistory(input: GetMessageHistoryInput) {
     const limit = Math.min(Math.max(input.limit || 50, 1), 100);
     let roomCondition;
@@ -210,7 +279,10 @@ export class MessageService {
     const hasMore = rows.length > limit;
 
     const page = rows.slice(0, limit);
-    const chronologicalMessages = page.reverse();
+    const reactions = await this.getReactions(page.map((m) => m.id));
+    const chronologicalMessages = page
+      .reverse()
+      .map((m) => ({ ...m, reactions: reactions.get(m.id) ?? [] }));
     const nextCursor =
       chronologicalMessages.length > 0
         ? chronologicalMessages[0]!.id

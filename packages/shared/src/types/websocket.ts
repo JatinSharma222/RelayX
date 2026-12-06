@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { type UserId, type PublicUser } from './user';
-import { type Message } from './message';
+import { type Message, ReactionEmojiSchema } from './message';
 import { type UserPresence } from './presence';
 
 // ==========================================
@@ -103,6 +103,16 @@ export const MessageDeleteEventSchema = z.object({
   }),
 });
 
+export const ReactionSetEventSchema = z.object({
+  type: z.literal('REACTION_SET'),
+  payload: z.object({
+    messageId: z.string().min(1),
+    emoji: ReactionEmojiSchema,
+    // true adds your reaction, false removes it.
+    active: z.boolean(),
+  }),
+});
+
 // ==========================================
 // Client -> Server Event Union
 // ==========================================
@@ -118,6 +128,7 @@ export const ClientWsEventSchema = z.discriminatedUnion('type', [
   RoomReadEventSchema,
   MessageEditEventSchema,
   MessageDeleteEventSchema,
+  ReactionSetEventSchema,
 ]);
 
 export type ClientWsEvent = z.infer<typeof ClientWsEventSchema>;
@@ -185,6 +196,17 @@ export type ServerWsEvent =
       messageId: string;
       roomId: string;
       roomType: RoomType;
+    };
+  }
+  | {
+    type: 'REACTION_UPDATE';
+    payload: {
+      messageId: string;
+      roomId: string;
+      roomType: RoomType;
+      userId: UserId;
+      emoji: string;
+      active: boolean;
     };
   }
   | {

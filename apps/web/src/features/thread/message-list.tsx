@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertCircle, ArrowDown, Clock } from "lucide-react";
+import type { MessageReaction } from "@repo/shared";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,7 +10,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/features/auth/session";
 import { roomKey, useMessages, type Room } from "@/lib/queries";
 import { RichText } from "@/lib/rich-text";
-import { MessageActions, MessageActionsProvider } from "./message-actions";
+import { MessageActions, MessageActionsProvider, ReactionBar } from "./message-actions";
 import { dayLabel, fullTimestamp, sameDay, timeOfDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useDocumentVisible } from "@/lib/use-document-visible";
@@ -32,6 +33,7 @@ type DisplayMessage = {
   delivery: "delivered" | OutboxItem["status"];
   clientTempId?: string;
   isEdited?: boolean;
+  reactions?: MessageReaction[];
 };
 
 type Block =
@@ -136,6 +138,7 @@ export function MessageList({
         createdAt: m.createdAt,
         delivery: "delivered" as const,
         isEdited: m.isEdited,
+        reactions: m.reactions,
       }));
 
     const pending: DisplayMessage[] = Object.values(outboxItems)
@@ -295,7 +298,12 @@ export function MessageList({
   const typingNames = typists.filter(Boolean);
 
   return (
-    <MessageActionsProvider room={room} myId={me.id} canModerate={canModerate}>
+    <MessageActionsProvider
+      room={room}
+      myId={me.id}
+      canModerate={canModerate}
+      resolveName={(userId) => resolveSender(userId).displayName}
+    >
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={scrollRef}
@@ -458,6 +466,13 @@ function MessageBubble({
   const failed = message.delivery === "failed";
   const pending = message.delivery === "queued" || message.delivery === "sending";
 
+  const actionable = {
+    id: message.key,
+    senderId: message.senderId,
+    content: message.content,
+    reactions: message.reactions,
+  };
+
   const bubble = (
     <div
       className={cn(
@@ -483,9 +498,12 @@ function MessageBubble({
   return (
     <div className={cn("flex max-w-full flex-col", mine && "items-end")}>
       {message.delivery === "delivered" ? (
-        <MessageActions message={{ id: message.key, senderId: message.senderId, content: message.content }} mine={mine}>
-          {bubble}
-        </MessageActions>
+        <>
+          <MessageActions message={actionable} mine={mine}>
+            {bubble}
+          </MessageActions>
+          <ReactionBar message={actionable} mine={mine} />
+        </>
       ) : (
         bubble
       )}
