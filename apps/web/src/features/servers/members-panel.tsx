@@ -76,7 +76,7 @@ function MemberGroup({
               key={member.id}
               className={cn("flex items-center gap-3 rounded-lg px-2 py-1.5", dimmed && "opacity-55")}
             >
-              <UserAvatar user={member} size="sm" presence={status} presenceRingClassName="ring-sidebar" />
+              <UserAvatar user={member} size="sm" presence={status} presenceRingClassName="ring-presence-ring" />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
                   <span className="truncate text-sm font-medium">{member.nickname || member.displayName}</span>

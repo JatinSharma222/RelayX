@@ -17,7 +17,7 @@ export const PRESENCE_LABEL: Record<PresenceStatus, string> = {
 export function PresenceDot({
   status,
   className,
-  ringClassName = "ring-sidebar",
+  ringClassName = "ring-presence-ring",
 }: {
   status: PresenceStatus;
   className?: string;

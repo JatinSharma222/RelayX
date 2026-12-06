@@ -51,23 +51,24 @@ export function AppShell() {
   const roomOpen = Boolean(conversationId || channelId);
 
   return (
-    // Full-window black frame; the content panel sits inset inside it.
+    // Soft backdrop; a floating rail capsule and one glass panel sit inset on it.
     <div className="h-dvh">
-      <div className="flex h-full overflow-hidden bg-chrome">
+      <div className={cn("flex h-full overflow-hidden md:gap-2 md:p-2", !roomOpen && "gap-2 p-2")}>
         <Rail
           activeServerId={serverId}
           onSearch={() => setCommandOpen(true)}
           onAddServer={() => setAddServer("create")}
           onEditProfile={() => setProfileOpen(true)}
           onShowShortcuts={showShortcuts}
-          className={cn(roomOpen && "hidden md:flex")}
+          className={cn("rounded-[28px] shadow-[0_12px_32px_rgb(0_0_0/0.18)]", roomOpen && "hidden md:flex")}
         />
 
         {/* The panel */}
         <div
           className={cn(
-            "flex min-w-0 flex-1 overflow-hidden bg-background",
-            roomOpen ? "md:my-1.5 md:mr-1.5 md:rounded-[28px]" : "my-1.5 mr-1.5 rounded-[28px]"
+            "flex min-w-0 flex-1 overflow-hidden bg-glass backdrop-blur-2xl backdrop-saturate-150",
+            "md:rounded-[28px] md:shadow-[0_20px_60px_rgb(0_0_0/0.10),0_1px_2px_rgb(0_0_0/0.06)] md:ring-1 md:ring-glass-ring",
+            !roomOpen && "rounded-[28px] ring-1 ring-glass-ring"
           )}
         >
           <div

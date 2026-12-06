@@ -6,12 +6,13 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * RelayX — monochrome.
+ * RelayX — monochrome glass.
+ * A soft neutral backdrop; a floating dark icon-rail capsule; one large
+ * translucent "glass" panel (white, blurred) holding the sidebar and the room.
  * Black, white and graphite; colour only where it carries meaning (blue text
- * links, presence dots, destructive actions). Pill controls, a slim icon rail,
- * a large rounded content panel and frosted overlays. Follows the system
- * appearance. Font: the system stack (SF Pro on Apple devices, Inter elsewhere —
- * SF Pro can't be self-hosted).
+ * links, presence dots, destructive actions). Pill controls, elevated white
+ * cards for the selected row. Follows the system appearance. Font: the system
+ * stack (SF Pro on Apple devices, Inter elsewhere — SF Pro can't be self-hosted).
  */
 
 @theme inline {
@@ -52,6 +53,11 @@
 
   /* RelayX-specific */
   --color-chrome: var(--chrome);
+  --color-glass: var(--glass);
+  --color-glass-strong: var(--glass-strong);
+  --color-glass-ring: var(--glass-ring);
+  --color-row-active: var(--row-active);
+  --color-presence-ring: var(--presence-ring);
   --color-rail: var(--rail);
   --color-rail-foreground: var(--rail-foreground);
   --color-rail-active: var(--rail-active);
@@ -83,14 +89,21 @@
 :root {
   --radius: 0.75rem;
 
-  --chrome: #0A0A0B;              /* the black frame = the rail */
-  --rail: #0A0A0B;
+  --chrome: #E8E8EB;              /* the backdrop behind everything */
+  --wash-1: rgb(255 255 255 / 0.95);
+  --wash-2: rgb(214 214 220 / 0.9);
+  --rail: #0E0E10;                /* the floating rail capsule */
   --rail-foreground: #9A9AA0;
   --rail-active: #FFFFFF;
-  --list: #F7F7F8;                /* list column inside the panel */
-  --pill: #F0F0F2;                /* pill fields and chips */
+  --glass: rgb(255 255 255 / 0.66);        /* the main panel */
+  --glass-strong: rgb(255 255 255 / 0.82); /* headers, composer card */
+  --glass-ring: rgb(255 255 255 / 0.75);
+  --list: rgb(246 246 248 / 0.55);         /* sidebar tint on the glass */
+  --row-active: #FFFFFF;                   /* selected sidebar row card */
+  --presence-ring: #FFFFFF;                /* ring around presence dots on glass */
+  --pill: rgb(0 0 0 / 0.045);              /* pill fields and chips */
 
-  --background: #FFFFFF;          /* the panel */
+  --background: #FFFFFF;          /* opaque surfaces (sheets, dialogs) */
   --foreground: #111113;
   --card: #FFFFFF;
   --card-foreground: #111113;
@@ -119,7 +132,7 @@
   --chart-4: #3A3A3C;
   --chart-5: #D1D1D6;
 
-  --sidebar: #F7F7F8;
+  --sidebar: rgb(246 246 248 / 0.55);
   --sidebar-foreground: #111113;
   --sidebar-primary: #111113;
   --sidebar-primary-foreground: #FFFFFF;
@@ -130,7 +143,7 @@
 
   --own-message: #111113;
   --own-message-foreground: #FFFFFF;
-  --their-message: #F0F0F2;
+  --their-message: rgb(0 0 0 / 0.055);
   --status-online: #34C759;
   --status-idle: #FF9F0A;
   --status-dnd: #FF3B30;
@@ -142,12 +155,19 @@
 
 /* ---- Dark ---- */
 .dark {
-  --chrome: #000000;
+  --chrome: #0B0B0C;
+  --wash-1: rgb(58 58 64 / 0.55);
+  --wash-2: rgb(20 20 22 / 0.9);
   --rail: #000000;
   --rail-foreground: #8E8E93;
   --rail-active: #FFFFFF;
-  --list: #1B1B1D;
-  --pill: #2A2A2D;
+  --glass: rgb(28 28 30 / 0.62);
+  --glass-strong: rgb(34 34 36 / 0.8);
+  --glass-ring: rgb(255 255 255 / 0.08);
+  --list: rgb(20 20 22 / 0.4);
+  --row-active: rgb(255 255 255 / 0.09);
+  --presence-ring: #222224;
+  --pill: rgb(255 255 255 / 0.07);
 
   --background: #161618;
   --foreground: #F5F5F7;
@@ -178,7 +198,7 @@
   --chart-4: #D1D1D6;
   --chart-5: #48484A;
 
-  --sidebar: #1B1B1D;
+  --sidebar: rgb(20 20 22 / 0.4);
   --sidebar-foreground: #F5F5F7;
   --sidebar-primary: #F5F5F7;
   --sidebar-primary-foreground: #111113;
@@ -189,7 +209,7 @@
 
   --own-message: #E8E8ED;
   --own-message-foreground: #111113;
-  --their-message: #2A2A2D;
+  --their-message: rgb(255 255 255 / 0.09);
   --status-online: #30D158;
   --status-idle: #FF9F0A;
   --status-dnd: #FF453A;
@@ -218,6 +238,12 @@
 
   body {
     @apply bg-chrome text-foreground overflow-hidden;
+    /* Soft, hue-free light washes so the glass panels have something to blur. */
+    background-image:
+      radial-gradient(60rem 40rem at 12% -10%, var(--wash-1), transparent 70%),
+      radial-gradient(50rem 36rem at 100% 110%, var(--wash-2), transparent 70%),
+      radial-gradient(40rem 30rem at 70% 20%, var(--wash-1), transparent 70%);
+    background-attachment: fixed;
   }
 
   h1,

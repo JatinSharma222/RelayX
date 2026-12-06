@@ -108,7 +108,7 @@ const ConversationRow = memo(function ConversationRow({
         user={conversation.participant}
         size="lg"
         presence={presence?.status === "OFFLINE" ? undefined : presence?.status}
-        presenceRingClassName={active ? "ring-sidebar-accent" : "ring-sidebar"}
+        presenceRingClassName="ring-presence-ring"
       />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">

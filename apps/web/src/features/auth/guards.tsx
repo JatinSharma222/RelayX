@@ -7,7 +7,7 @@ import { useMe, useSessionExpiryHandler } from "./session";
 
 function Splash() {
   return (
-    <div className="grid h-full place-items-center bg-background" aria-busy="true" aria-label="Loading RelayX">
+    <div className="grid h-full place-items-center bg-transparent" aria-busy="true" aria-label="Loading RelayX">
       <BrandMark className="size-10 animate-pulse motion-reduce:animate-none" />
     </div>
   );
@@ -15,7 +15,7 @@ function Splash() {
 
 function Unreachable({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
   return (
-    <div className="grid h-full place-items-center bg-background p-6">
+    <div className="grid h-full place-items-center bg-transparent p-6">
       <div className="max-w-sm text-center">
         <BrandMark className="mx-auto size-9" />
         <h1 className="mt-6 text-2xl font-semibold tracking-tight">Can't reach RelayX</h1>

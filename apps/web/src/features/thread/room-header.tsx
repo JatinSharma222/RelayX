@@ -27,7 +27,7 @@ export function RoomHeader({
   const Title = onTitleClick ? "button" : "div";
 
   return (
-    <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-1 border-b border-border bg-background/80 px-2 backdrop-blur-xl backdrop-saturate-150 sm:px-3">
+    <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-1 border-b border-border bg-glass-strong px-2 backdrop-blur-xl backdrop-saturate-150 sm:px-3">
       <Button asChild variant="ghost" size="icon" className="md:hidden" aria-label="Back">
         <Link to={backTo}>
           <ChevronLeft className="size-5" />

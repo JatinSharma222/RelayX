@@ -63,7 +63,7 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
       <RoomHeader
         backTo="/"
         onTitleClick={() => setInfoOpen(true)}
-        leading={<UserAvatar user={person} presence={presence?.status} presenceRingClassName="ring-background" />}
+        leading={<UserAvatar user={person} presence={presence?.status} presenceRingClassName="ring-presence-ring" />}
         title={person.displayName}
         subtitle={typing ? "typing…" : (presenceDescription(presence) ?? `@${person.username}`)}
         subtitleAccent={typing}
