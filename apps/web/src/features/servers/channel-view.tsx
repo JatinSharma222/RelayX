@@ -1,25 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { Link, Navigate } from "react-router";
-import { Hash, Users } from "lucide-react";
+import { Hash, Pin } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCurrentUser } from "@/features/auth/session";
 import { Composer } from "@/features/thread/composer";
 import { MessageList, type Sender } from "@/features/thread/message-list";
-import { RoomHeader } from "@/features/thread/room-header";
-import { roomKey, useMembers, useServer, type Room } from "@/lib/queries";
+import { jumpToMessage } from "@/features/thread/message-actions";
+import { AvatarStack, HeaderAction, RoomHeader } from "@/features/thread/room-header";
+import { SidePanelFrame, ThreadPanel } from "@/features/thread/side-panel";
+import { roomKey, useMembers, usePins, useServer, type Room } from "@/lib/queries";
 import { joinRoom } from "@/realtime/sync";
 import { useIslandStore } from "@/state/island";
+import { useSidePanel, useSidePanelStore } from "@/state/side-panel";
 import { useTypists } from "@/state/live";
 
 import { MembersPanel } from "./members-panel";
 import { PinsPanel } from "@/features/thread/pins-panel";
-import { RoomTabs } from "@/features/thread/room-tabs";
-import { useRoomTabs } from "@/features/thread/use-room-tabs";
-
-const MEMBERS_PANEL_KEY = "relayx:members-panel";
 
 function typingLabel(names: string[]): string {
   if (names.length === 1) return `${names[0]} is typing…`;
@@ -51,18 +48,11 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
   const members = useMembers(serverId);
   const setActiveRoom = useIslandStore((state) => state.setActiveRoom);
 
-  const [membersOpen, setMembersOpen] = useState(() => {
-    try {
-      return localStorage.getItem(MEMBERS_PANEL_KEY) !== "closed";
-    } catch {
-      return true;
-    }
-  });
-  const [membersSheetOpen, setMembersSheetOpen] = useState(false);
-
   const room: Room = { type: "CHANNEL", id: channelId };
-  const tabs = useRoomTabs(room);
   const key = roomKey(room);
+  const panel = useSidePanel(key);
+  const togglePanel = useSidePanelStore((state) => state.toggle);
+  const pins = usePins(room);
   const typists = useTypists(key);
   const channel = server.data?.channels.find((c) => c.id === channelId);
 
@@ -99,22 +89,6 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
     [me, membersById]
   );
 
-  function toggleMembers() {
-    // Wide screens: inline panel. Narrow screens: sheet.
-    if (!window.matchMedia("(min-width: 1280px)").matches) {
-      setMembersSheetOpen(true);
-      return;
-    }
-    setMembersOpen((open) => {
-      try {
-        localStorage.setItem(MEMBERS_PANEL_KEY, open ? "closed" : "open");
-      } catch {
-        /* storage unavailable */
-      }
-      return !open;
-    });
-  }
-
   if (server.isPending) return <div className="flex-1" aria-busy="true" />;
 
   if (!channel) {
@@ -132,95 +106,90 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
   }
 
   const typingNames = typists.filter(Boolean);
+  const canModerate = server.data?.role === "OWNER" || server.data?.role === "ADMIN";
+  const pinCount = pins.data?.length ?? 0;
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="relative flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <RoomHeader
           backTo={`/s/${serverId}`}
-          leading={
-            <span className="grid size-8 place-items-center rounded-lg bg-muted">
-              <Hash className="size-4 text-muted-foreground" />
-            </span>
-          }
+          leading={<Hash className="ml-1 size-[18px] text-subtle-foreground" />}
           title={channel.name}
-          subtitle={typingNames.length ? typingLabel(typingNames) : (channel.topic ?? server.data?.name)}
+          subtitle={typingNames.length ? typingLabel(typingNames) : (channel.topic ?? undefined)}
           subtitleAccent={typingNames.length > 0}
-          tabs={<RoomTabs value={tabs.tab} onChange={tabs.setTab} pinCount={tabs.pinCount} />}
           actions={
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={toggleMembers}
-                  aria-label={membersOpen ? "Hide members" : "Show members"}
-                  aria-pressed={membersOpen}
-                  className="xl:aria-pressed:bg-muted"
-                >
-                  <Users className="size-[18px]" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Members</TooltipContent>
-            </Tooltip>
+            <>
+              <HeaderAction
+                label={`Members (${server.data?.memberCount ?? 0})`}
+                pressed={panel?.kind === "members"}
+                onClick={() => togglePanel(key, { kind: "members" })}
+              >
+                <AvatarStack people={members.data ?? []} total={server.data?.memberCount ?? 0} />
+              </HeaderAction>
+              <HeaderAction
+                label="Pinned messages"
+                pressed={panel?.kind === "pins"}
+                onClick={() => togglePanel(key, { kind: "pins" })}
+              >
+                <Pin />
+                {pinCount > 0 && pinCount}
+              </HeaderAction>
+            </>
           }
         />
 
-        {tabs.tab === "pins" ? (
-          <PinsPanel room={room} resolveSender={resolveSender} onJump={tabs.jump} />
-        ) : (
-          <>
-            <MessageList
-              room={room}
-              label={`Messages in #${channel.name}`}
-              resolveSender={resolveSender}
-              typingLabel={typingLabel}
-              canModerate={server.data?.role === "OWNER" || server.data?.role === "ADMIN"}
-              intro={(isEmpty) => (
-                <div>
-                  <span className="grid size-14 place-items-center rounded-2xl bg-muted text-muted-foreground">
-                    <Hash className="size-7" />
-                  </span>
-                  <p className="mt-3 text-2xl font-semibold">Welcome to #{channel.name}</p>
-                  <p className="mt-1.5 text-muted-foreground">
-                    {channel.topic ||
-                      (isEmpty
-                        ? `This is the very beginning of #${channel.name}. Kick things off.`
-                        : `This is the start of #${channel.name}.`)}
-                  </p>
-                </div>
-              )}
-            />
+        <MessageList
+          room={room}
+          label={`Messages in #${channel.name}`}
+          resolveSender={resolveSender}
+          typingLabel={typingLabel}
+          canModerate={canModerate}
+          intro={(isEmpty) => (
+            <div>
+              <span className="grid size-14 place-items-center rounded-2xl bg-pill text-muted-foreground">
+                <Hash className="size-7" />
+              </span>
+              <p className="mt-3 text-2xl font-semibold">Welcome to #{channel.name}</p>
+              <p className="mt-1.5 text-muted-foreground">
+                {channel.topic ||
+                  (isEmpty
+                    ? `This is the very beginning of #${channel.name}. Kick things off.`
+                    : `This is the start of #${channel.name}.`)}
+              </p>
+            </div>
+          )}
+        />
 
-            <Composer
-              room={room}
-              placeholder={`Message #${channel.name}`}
-              resolveName={(userId) => resolveSender(userId).displayName}
-              mentionCandidates={mentionCandidates}
-            />
-          </>
-        )}
+        <Composer
+          room={room}
+          placeholder={`Message #${channel.name}`}
+          resolveName={(userId) => resolveSender(userId).displayName}
+          mentionCandidates={mentionCandidates}
+        />
       </div>
 
-      {membersOpen && (
-        <aside
-          aria-label="Members"
-          className="hidden w-64 shrink-0 overflow-y-auto border-l border-border bg-sidebar/40 xl:block"
-        >
-          <MembersPanel serverId={serverId} />
-        </aside>
-      )}
-
-      <Sheet open={membersSheetOpen} onOpenChange={setMembersSheetOpen}>
-        <SheetContent className="w-full bg-sidebar sm:max-w-xs">
-          <SheetHeader>
-            <SheetTitle>Members</SheetTitle>
-          </SheetHeader>
-          <div className="overflow-y-auto">
+      {panel?.kind === "thread" ? (
+        <ThreadPanel
+          key={panel.rootId}
+          room={room}
+          rootId={panel.rootId}
+          roomLabel={`#${channel.name}`}
+          resolveSender={resolveSender}
+          mentionCandidates={mentionCandidates}
+          canModerate={canModerate}
+        />
+      ) : panel?.kind === "pins" ? (
+        <SidePanelFrame room={room} title="Pinned" subtitle={`#${channel.name}`}>
+          <PinsPanel room={room} resolveSender={resolveSender} onJump={jumpToMessage} />
+        </SidePanelFrame>
+      ) : panel?.kind === "members" ? (
+        <SidePanelFrame room={room} title="Members" subtitle={server.data?.name}>
+          <div className="min-h-0 flex-1 overflow-y-auto">
             <MembersPanel serverId={serverId} />
           </div>
-        </SheetContent>
-      </Sheet>
+        </SidePanelFrame>
+      ) : null}
     </div>
   );
 }

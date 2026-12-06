@@ -19,7 +19,7 @@ export function PinsPanel({
 }: {
   room: Room;
   resolveSender: (userId: string) => Sender;
-  /** Show the message in the Chat tab. */
+  /** Show the message in the room. */
   onJump: (messageId: string) => void;
 }) {
   const me = useCurrentUser();
@@ -27,7 +27,7 @@ export function PinsPanel({
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-3xl space-y-2 px-4 py-5 sm:px-8">
+      <div className="space-y-2 p-3">
         {pins.isPending && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-24 w-full rounded-2xl" />)}
 
         {pins.isError && <p className="py-16 text-center text-muted-foreground">Couldn't load pinned messages.</p>}
@@ -50,7 +50,7 @@ export function PinsPanel({
           return (
             <article
               key={message.id}
-              className="group/pin rounded-2xl bg-row-active p-4 shadow-[0_1px_2px_rgb(0_0_0/0.05)] ring-1 ring-border"
+              className="group/pin rounded-xl bg-glass-strong p-3 ring-1 ring-border"
             >
               <div className="flex items-start gap-3">
                 <UserAvatar user={sender} size="md" />
@@ -65,7 +65,7 @@ export function PinsPanel({
                       {shortStamp(message.createdAt)}
                     </time>
                   </div>
-                  <p className="mt-0.5 text-[15px] leading-snug break-words whitespace-pre-wrap">
+                  <p className="mt-0.5 text-[14px] leading-snug break-words whitespace-pre-wrap">
                     <RichText text={message.content} myUsername={me.username} linkClassName="text-link underline" />
                   </p>
                   {pinnedBy && (

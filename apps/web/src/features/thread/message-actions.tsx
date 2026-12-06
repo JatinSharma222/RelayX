@@ -1,5 +1,5 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
-import { CircleDot, Copy, MoreHorizontal, Pencil, Pin, PinOff, Reply, SmilePlus, Trash2 } from "lucide-react";
+import { CircleDot, Copy, CornerUpRight, MessagesSquare, MoreHorizontal, Pencil, Pin, PinOff, Reply, SmilePlus, Trash2 } from "lucide-react";
 import type { MessageReaction, ReplyPreview } from "@repo/shared";
 
 import {
@@ -27,6 +27,7 @@ import { roomKey, type Room } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { deleteMessage, deleteMessageWithUndo, markRoomUnread, setPin, setReaction } from "@/realtime/sync";
 import { useComposerStore } from "@/state/composer";
+import { useSidePanelStore } from "@/state/side-panel";
 
 export type ActionableMessage = {
   id: string;
@@ -34,6 +35,8 @@ export type ActionableMessage = {
   content: string;
   reactions?: MessageReaction[];
   pinned?: boolean;
+  /** The thread this message starts or belongs to (enables "Reply in thread"). */
+  threadRootId?: string;
 };
 
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
@@ -125,6 +128,7 @@ export function MessageActions({
   const context = useContext(MessageActionsContext);
   const startEdit = useComposerStore((state) => state.startEdit);
   const startReply = useComposerStore((state) => state.startReply);
+  const openPanel = useSidePanelStore((state) => state.open);
   const [open, setOpen] = useState(false);
   const [reactOpen, setReactOpen] = useState(false);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -151,6 +155,8 @@ export function MessageActions({
     setReaction(room, message.id, myId, emoji, !mine);
   };
   const canDelete = canEdit || context.canModerate;
+  const threadRootId = message.threadRootId;
+  const openThread = threadRootId ? () => openPanel(roomKey(room), { kind: "thread", rootId: threadRootId }) : undefined;
 
   function cancelPress() {
     if (pressTimer.current) clearTimeout(pressTimer.current);
@@ -195,6 +201,17 @@ export function MessageActions({
           <TooltipContent>Reply</TooltipContent>
         </Tooltip>
 
+        {openThread && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button type="button" aria-label="Reply in thread" onClick={openThread} className={TOOL_BUTTON}>
+                <MessagesSquare className="size-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Reply in thread</TooltipContent>
+          </Tooltip>
+        )}
+
         <Popover open={reactOpen} onOpenChange={setReactOpen}>
           <PopoverTrigger aria-label="Add reaction" className={TOOL_BUTTON}>
             <SmilePlus className="size-4" />
@@ -236,6 +253,12 @@ export function MessageActions({
               <Reply />
               Reply
             </DropdownMenuItem>
+            {openThread && (
+              <DropdownMenuItem onSelect={openThread}>
+                <MessagesSquare />
+                Reply in thread
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={() => setPin(room, message.id, !message.pinned)}>
               {message.pinned ? <PinOff /> : <Pin />}
               {message.pinned ? "Unpin" : "Pin to room"}
@@ -347,27 +370,30 @@ export function ReplyQuote({ reply }: { reply: ReplyPreview }) {
   const context = useContext(MessageActionsContext);
   const name = context ? (reply.senderId === context.myId ? "You" : context.resolveName(reply.senderId)) : "";
 
-  function jump() {
-    const target = document.getElementById(messageElementId(reply.id));
-    if (!target) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    target.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
-    target.dataset.highlight = "true";
-    setTimeout(() => delete target.dataset.highlight, 1600);
-  }
-
   return (
     <button
       type="button"
-      onClick={jump}
-      className="mb-1 block max-w-xl rounded-r-md border-l-2 border-foreground/20 py-0.5 pl-2.5 text-left text-[13px] leading-snug text-muted-foreground outline-none transition-colors hover:border-foreground/45 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+      onClick={() => jumpToMessage(reply.id)}
+      aria-label={`Replying to ${name}: show the original message`}
+      className="group/quote mb-0.5 flex max-w-xl min-w-0 items-center gap-1.5 rounded-md py-0.5 pr-1.5 text-left text-[13px] leading-snug text-subtle-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
     >
-      <span className="block font-semibold text-foreground">{name}</span>
-      <span className="line-clamp-2 break-words whitespace-normal">
+      <CornerUpRight className="size-3.5 shrink-0 -scale-x-100" />
+      <span className="shrink-0 font-semibold text-muted-foreground group-hover/quote:text-foreground">{name}</span>
+      <span className="min-w-0 truncate">
         {reply.deleted ? <em>Message deleted</em> : plainText(reply.content)}
       </span>
     </button>
   );
+}
+
+/** Scrolls the room to a loaded message and briefly highlights it. */
+export function jumpToMessage(messageId: string): void {
+  const target = document.getElementById(messageElementId(messageId));
+  if (!target) return;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  target.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+  target.dataset.highlight = "true";
+  setTimeout(() => delete target.dataset.highlight, 1600);
 }
 
 /** DOM id of a message row (so replies can scroll to it). */

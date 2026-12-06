@@ -8,14 +8,17 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/features/auth/session";
+import type { MessagePage } from "@/lib/api";
 import { roomKey, useMessages, type Room } from "@/lib/queries";
 import { RichText } from "@/lib/rich-text";
 import { MessageActions, MessageActionsProvider, ReactionBar, ReplyQuote, messageElementId } from "./message-actions";
-import { dayLabel, fullTimestamp, sameDay, timeOfDay } from "@/lib/time";
+import { dayLabel, fullTimestamp, sameDay, shortStamp, timeOfDay } from "@/lib/time";
+import { buildThreadIndex, summarize, type ThreadSummary } from "@/lib/threads";
 import { cn } from "@/lib/utils";
 import { useDocumentVisible } from "@/lib/use-document-visible";
 import { discardMessage, markRoomRead, retryMessage } from "@/realtime/sync";
 import { useIslandStore } from "@/state/island";
+import { useSidePanelStore } from "@/state/side-panel";
 import { useConnection, useOutboxStore, useTypists, type OutboxItem } from "@/state/live";
 
 /** Consecutive messages from one sender within this window share a header. */
@@ -25,7 +28,7 @@ const STICKY_THRESHOLD_PX = 120;
 
 export type Sender = { id: string; displayName: string; avatarUrl?: string | null };
 
-type DisplayMessage = {
+export type DisplayMessage = {
   key: string;
   senderId: string;
   content: string;
@@ -95,44 +98,14 @@ function buildBlocks(messages: DisplayMessage[], myId: string, readMarker: strin
   return blocks;
 }
 
-export function MessageList({
-  room,
-  label,
-  intro,
-  resolveSender,
-  typingLabel,
-  canModerate = false,
-  peerReadAt,
-}: {
-  room: Room;
-  /** DMs: how far the other person has read (enables "Read" receipts). */
-  peerReadAt?: string | null;
-  /** Whether you may delete other people's messages here. */
-  canModerate?: boolean;
-  /** Accessible name of the message log. */
-  label: string;
-  /** Shown at the very beginning of the history. */
-  intro: (isEmpty: boolean) => ReactNode;
-  resolveSender: (userId: string) => Sender;
-  /** e.g. "Maya is typing…" for the given usernames. */
-  typingLabel: (names: string[]) => string;
-}) {
-  const me = useCurrentUser();
-  const history = useMessages(room);
+/** The room's loaded history plus your unsent messages, oldest first. */
+export function useDisplayMessages(room: Room, data: { pages: MessagePage[] } | undefined): DisplayMessage[] {
   const key = roomKey(room);
   const outboxItems = useOutboxStore((state) => state.items);
   const pendingDeletes = useIslandStore((state) => state.pendingDeletes);
-  const typists = useTypists(key);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const topSentinelRef = useRef<HTMLDivElement>(null);
-  const stickToBottom = useRef(true);
-  const prependAnchor = useRef<{ height: number; top: number } | null>(null);
-  const [showJump, setShowJump] = useState(false);
-  const seenLastKey = useRef<string | undefined>(undefined);
-
-  const messages = useMemo<DisplayMessage[]>(() => {
-    const delivered: DisplayMessage[] = (history.data?.pages ?? [])
+  return useMemo<DisplayMessage[]>(() => {
+    const delivered: DisplayMessage[] = (data?.pages ?? [])
       .slice()
       .reverse()
       .flatMap((page) => page.messages)
@@ -163,7 +136,46 @@ export function MessageList({
       }));
 
     return [...delivered, ...pending];
-  }, [history.data, outboxItems, pendingDeletes, key]);
+  }, [data, outboxItems, pendingDeletes, key]);
+}
+
+export function MessageList({
+  room,
+  label,
+  intro,
+  resolveSender,
+  typingLabel,
+  canModerate = false,
+  peerReadAt,
+}: {
+  room: Room;
+  /** DMs: how far the other person has read (enables "Read" receipts). */
+  peerReadAt?: string | null;
+  /** Whether you may delete other people's messages here. */
+  canModerate?: boolean;
+  /** Accessible name of the message log. */
+  label: string;
+  /** Shown at the very beginning of the history. */
+  intro: (isEmpty: boolean) => ReactNode;
+  resolveSender: (userId: string) => Sender;
+  /** e.g. "Maya is typing…" for the given usernames. */
+  typingLabel: (names: string[]) => string;
+}) {
+  const me = useCurrentUser();
+  const history = useMessages(room);
+  const key = roomKey(room);
+  const typists = useTypists(key);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const topSentinelRef = useRef<HTMLDivElement>(null);
+  const stickToBottom = useRef(true);
+  const prependAnchor = useRef<{ height: number; top: number } | null>(null);
+  const [showJump, setShowJump] = useState(false);
+  const seenLastKey = useRef<string | undefined>(undefined);
+
+  const messages = useDisplayMessages(room, history.data);
+  const threads = useMemo(() => buildThreadIndex(messages), [messages]);
+  const openPanel = useSidePanelStore((state) => state.open);
 
   // Capture your read position once per visit, before this view moves it.
   const readsLoaded = useIslandStore((state) => state.readsLoaded);
@@ -352,6 +364,12 @@ export function MessageList({
                   sender={resolveSender(block.senderId)}
                   messages={block.messages}
                   receipt={receipt}
+                  rowProps={(message) => ({
+                    threadRootId: threads.rootOf.get(message.key) ?? message.key,
+                    thread: summarize(threads.replies.get(message.key)),
+                    onOpenThread: () => openPanel(key, { kind: "thread", rootId: message.key }),
+                    resolveSender,
+                  })}
                 />
               )
             )}
@@ -402,10 +420,12 @@ function MessageGroup({
   sender,
   messages,
   receipt,
+  rowProps,
 }: {
   sender: Sender;
   messages: DisplayMessage[];
   receipt: { key: string; read: boolean } | null;
+  rowProps: (message: DisplayMessage) => Partial<MessageRowProps>;
 }) {
   return (
     <div className="mt-1.5">
@@ -416,6 +436,7 @@ function MessageGroup({
           sender={sender}
           header={i === 0}
           read={receipt?.key === message.key ? receipt.read : undefined}
+          {...rowProps(message)}
         />
       ))}
     </div>
@@ -435,19 +456,38 @@ function Stamp({ iso, className }: { iso: string; className?: string }) {
   );
 }
 
-function MessageRow({
-  message,
-  sender,
-  header,
-  read,
-}: {
+type MessageRowProps = {
   message: DisplayMessage;
   sender: Sender;
   /** First of its group: show the avatar, name and time. */
   header: boolean;
   /** DMs only, on your latest message: whether the other person has read it. */
   read?: boolean;
-}) {
+  /** The thread this message starts or belongs to. */
+  threadRootId?: string;
+  /** Replies to this message (shown as "N replies" under it). */
+  thread?: ThreadSummary;
+  onOpenThread?: () => void;
+  /** Needed for the repliers' avatars. */
+  resolveSender?: (userId: string) => Sender;
+  /** Give the row its DOM id (off in the thread panel, so ids stay unique). */
+  anchor?: boolean;
+  /** Don't quote this message (the thread root, inside its own thread). */
+  hideQuoteOf?: string;
+};
+
+export function MessageRow({
+  message,
+  sender,
+  header,
+  read,
+  threadRootId,
+  thread,
+  onOpenThread,
+  resolveSender,
+  anchor = true,
+  hideQuoteOf,
+}: MessageRowProps) {
   const me = useCurrentUser();
   const mine = message.senderId === me.id;
   const failed = message.delivery === "failed";
@@ -460,6 +500,7 @@ function MessageRow({
     content: message.content,
     reactions: message.reactions,
     pinned: message.pinned,
+    threadRootId,
   };
 
   const row = (
@@ -488,7 +529,7 @@ function MessageRow({
             Pinned
           </span>
         )}
-        {message.replyTo && <ReplyQuote reply={message.replyTo} />}
+        {message.replyTo && message.replyTo.id !== hideQuoteOf && <ReplyQuote reply={message.replyTo} />}
         <div
           className={cn(
             "text-[15px] leading-[1.45] break-words whitespace-pre-wrap",
@@ -504,23 +545,62 @@ function MessageRow({
           {message.isEdited && <span className="ml-1.5 align-baseline text-[11px] text-subtle-foreground">(edited)</span>}
         </div>
         {delivered && <ReactionBar message={actionable} />}
+        {thread && onOpenThread && <ThreadLink thread={thread} onOpen={onOpenThread} resolveSender={resolveSender} />}
         {mine && <DeliveryStatus message={message} read={read} />}
       </div>
     </>
   );
 
   const className = cn(
-    "flex gap-3 px-5 py-1 transition-colors duration-500 hover:bg-row-hover data-[highlight]:bg-row-active",
-    header && "pt-2"
+    "flex gap-3 px-5 py-0.5 transition-colors duration-500 hover:bg-row-hover data-[highlight]:bg-row-active",
+    header && "pt-2 pb-1"
   );
 
   return delivered ? (
-    <MessageActions message={actionable} id={messageElementId(message.key)} className={className}>
+    <MessageActions message={actionable} id={anchor ? messageElementId(message.key) : undefined} className={className}>
       {row}
     </MessageActions>
   ) : (
     <div className={className}>{row}</div>
   );
+}
+
+/** "[avatars] 3 replies  Last reply 5m" under a thread's first message. */
+function ThreadLink({
+  thread,
+  onOpen,
+  resolveSender,
+}: {
+  thread: ThreadSummary;
+  onOpen: () => void;
+  resolveSender?: (userId: string) => Sender;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="group/thread -ml-1 mt-1 flex items-center gap-2 rounded-lg py-1 pr-2.5 pl-1 text-[13px] outline-none ring-1 ring-transparent transition-colors hover:bg-glass-strong hover:ring-border focus-visible:ring-2 focus-visible:ring-ring/30"
+    >
+      {resolveSender && (
+        <span className="flex -space-x-1">
+          {thread.senderIds.slice(0, 4).map((id) => (
+            <UserAvatar key={id} user={resolveSender(id)} size="xs" className="rounded-full ring-2 ring-background/80" />
+          ))}
+        </span>
+      )}
+      <span className="font-semibold text-link">
+        {thread.count} {thread.count === 1 ? "reply" : "replies"}
+      </span>
+      <span className="text-subtle-foreground group-hover/thread:hidden">Last reply {lastReplyLabel(thread.lastAt)}</span>
+      <span className="hidden text-subtle-foreground group-hover/thread:inline">View thread</span>
+    </button>
+  );
+}
+
+function lastReplyLabel(iso: string): string {
+  const stamp = shortStamp(iso);
+  if (stamp === "now") return "just now";
+  return /^\d+[mh]$/.test(stamp) ? `${stamp} ago` : stamp;
 }
 
 function DeliveryStatus({ message, read }: { message: DisplayMessage; read?: boolean }) {

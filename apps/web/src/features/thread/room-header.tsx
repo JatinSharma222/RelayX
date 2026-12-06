@@ -3,6 +3,9 @@ import { Link } from "react-router";
 import { ChevronLeft } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { UserAvatar } from "@/components/user-avatar";
+import { cn } from "@/lib/utils";
 
 /** Top bar of a conversation or channel. */
 export function RoomHeader({
@@ -13,7 +16,6 @@ export function RoomHeader({
   subtitleAccent,
   actions,
   onTitleClick,
-  tabs,
 }: {
   /** Where the mobile back button goes. */
   backTo: string;
@@ -24,14 +26,12 @@ export function RoomHeader({
   subtitleAccent?: boolean;
   actions?: ReactNode;
   onTitleClick?: () => void;
-  /** A second row under the title (the Chat · Pins tabs). */
-  tabs?: ReactNode;
 }) {
   const Title = onTitleClick ? "button" : "div";
 
   return (
-    <header className="sticky top-0 z-10 shrink-0 border-b border-border bg-glass-strong px-2 backdrop-blur-xl backdrop-saturate-150 sm:px-3">
-      <div className="flex h-14 items-center gap-1">
+    <header className="sticky top-0 z-10 shrink-0 border-b border-border px-2 sm:px-3">
+      <div className="flex h-15 items-center gap-1">
         <Button asChild variant="ghost" size="icon" className="md:hidden" aria-label="Back">
           <Link to={backTo}>
             <ChevronLeft className="size-5" />
@@ -44,7 +44,7 @@ export function RoomHeader({
         >
           {leading}
           <span className="min-w-0">
-            <span className="block truncate text-[14px] font-semibold">{title}</span>
+            <span className="block truncate text-[15px] font-semibold">{title}</span>
             {subtitle && (
               <span
                 className={
@@ -60,9 +60,56 @@ export function RoomHeader({
           </span>
         </Title>
 
-        <div className="ml-auto flex items-center gap-0.5">{actions}</div>
+        <div className="ml-auto flex items-center gap-1">{actions}</div>
       </div>
-      {tabs && <div className="-mb-px flex px-2 md:pl-3">{tabs}</div>}
     </header>
+  );
+}
+
+/** A pill button in the room header; `pressed` while its panel is open. */
+export function HeaderAction({
+  label,
+  pressed,
+  onClick,
+  children,
+}: {
+  label: string;
+  pressed: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={label}
+          aria-pressed={pressed}
+          className={cn(
+            "flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] text-muted-foreground tabular-nums outline-none transition-colors",
+            "hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-[17px]",
+            pressed && "bg-row-active text-foreground"
+          )}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Overlapping avatars of the first few people in the room, then the count. */
+export function AvatarStack({ people, total }: { people: { id: string; displayName: string; avatarUrl?: string | null }[]; total: number }) {
+  return (
+    <>
+      <span className="flex -space-x-1.5" aria-hidden="true">
+        {people.slice(0, 3).map((person) => (
+          <UserAvatar key={person.id} user={person} size="sm" className="rounded-full ring-2 ring-background" />
+        ))}
+      </span>
+      <span className="pl-0.5">{total.toLocaleString()}</span>
+    </>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, AtSign, Bold, Check, Code, Italic, List, Pencil, Reply, Smile, Strikethrough, X } from "lucide-react";
-import { Limits } from "@repo/shared";
+import { Limits, type ReplyPreview } from "@repo/shared";
 
 import { EmojiPicker } from "@/components/emoji-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -28,8 +28,13 @@ export function Composer({
   placeholder,
   resolveName,
   mentionCandidates = [],
+  thread,
+  className,
 }: {
   room: Room;
+  /** Thread mode: every message replies to this root; a separate draft, no edit/reply modes. */
+  thread?: ReplyPreview;
+  className?: string;
   placeholder: string;
   /** People who can be @mentioned here. */
   mentionCandidates?: MentionCandidate[];
@@ -39,14 +44,15 @@ export function Composer({
   const me = useCurrentUser();
   const connection = useConnection();
   const key = roomKey(room);
-  const [value, setValue] = useState(() => getDraft(me.id, key));
+  const draftKey = thread ? `${key}#thread:${thread.id}` : key;
+  const [value, setValue] = useState(() => getDraft(me.id, draftKey));
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queryClient = useQueryClient();
-  const editing = useComposerStore((state) => state.editing[key]);
+  const editing = useComposerStore((state) => (thread ? undefined : state.editing[key]));
   const startEdit = useComposerStore((state) => state.startEdit);
   const cancelEdit = useComposerStore((state) => state.cancelEdit);
-  const replying = useComposerStore((state) => state.replying[key]);
+  const replying = useComposerStore((state) => (thread ? undefined : state.replying[key]));
   const cancelReply = useComposerStore((state) => state.cancelReply);
 
   // Picking "Reply" puts the cursor in the composer.
@@ -65,7 +71,7 @@ export function Composer({
         textarea?.setSelectionRange(editing.content.length, editing.content.length);
       });
     } else {
-      setValue(getDraft(me.id, key));
+      setValue(getDraft(me.id, draftKey));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId]);
@@ -73,14 +79,15 @@ export function Composer({
   // Leaving the room abandons an unfinished edit or reply.
   useEffect(
     () => () => {
+      if (thread) return;
       cancelEdit(key);
       cancelReply(key);
     },
-    [key, cancelEdit, cancelReply]
+    [key, thread, cancelEdit, cancelReply]
   );
 
   useEffect(() => {
-    setValue(getDraft(me.id, key));
+    setValue(getDraft(me.id, draftKey));
     const isTouch = window.matchMedia("(pointer: coarse)").matches;
     if (!isTouch) textareaRef.current?.focus();
 
@@ -89,7 +96,7 @@ export function Composer({
       stopTyping(room);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [draftKey]);
 
   const trimmed = value.trim();
   const tooLong = value.length > MAX;
@@ -98,7 +105,7 @@ export function Composer({
   function update(next: string) {
     setValue(next);
     if (editing) return; // edits aren't drafts and don't announce typing
-    setDraft(me.id, key, next);
+    setDraft(me.id, draftKey, next);
 
     if (idleTimer.current) clearTimeout(idleTimer.current);
     if (next.trim()) {
@@ -121,15 +128,16 @@ export function Composer({
     }
 
     if (idleTimer.current) clearTimeout(idleTimer.current);
-    sendMessage(room, me.id, trimmed, replying);
-    cancelReply(key);
+    sendMessage(room, me.id, trimmed, thread ?? replying);
+    if (!thread) cancelReply(key);
     setValue("");
-    setDraft(me.id, key, "");
+    setDraft(me.id, draftKey, "");
     textareaRef.current?.focus();
   }
 
   /** ↑ in an empty composer edits your most recent message, like most chat apps. */
   function editLastMessage(): boolean {
+    if (thread) return false;
     const latest = queryClient.getQueryData<MessagesData>(messagesKey(room))?.pages[0]?.messages ?? [];
     for (let i = latest.length - 1; i >= 0; i--) {
       const message = latest[i]!;
@@ -213,7 +221,10 @@ export function Composer({
   };
 
   return (
-    <form onSubmit={submit} className="shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5">
+    <form
+      onSubmit={submit}
+      className={cn("shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5", className)}
+    >
       <div>
         <div
           className={cn(
