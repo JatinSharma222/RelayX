@@ -119,8 +119,8 @@ function MentionCard({ item, myUsername }: { item: MentionItem; myUsername: stri
       <div className="mt-3 flex gap-3">
         <UserAvatar user={item.sender} size="md" />
         <div className="min-w-0 flex-1">
-          <p className="text-[14px] font-semibold">{item.sender.displayName}</p>
-          <p className="mt-0.5 line-clamp-4 text-[15px] leading-snug break-words whitespace-pre-wrap">
+          <p className="text-[0.875rem] font-semibold">{item.sender.displayName}</p>
+          <p className="mt-0.5 line-clamp-4 text-[0.9375rem] leading-snug break-words whitespace-pre-wrap">
             <RichText text={item.message.content} myUsername={myUsername} linkClassName="text-link underline" />
           </p>
         </div>

@@ -325,7 +325,7 @@ export function ReactionBar({ message }: { message: ActionableMessage }) {
                 aria-pressed={reacted}
                 aria-label={`${emoji} ${userIds.length}, ${reacted ? "remove your reaction" : "add your reaction"}`}
                 className={cn(
-                  "flex h-[22px] items-center gap-1 rounded-full px-1.5 text-meta tabular-nums outline-none ring-1 backdrop-blur-sm transition-colors",
+                  "flex h-[1.375rem] items-center gap-1 rounded-full px-1.5 text-meta tabular-nums outline-none ring-1 backdrop-blur-sm transition-colors",
                   "focus-visible:ring-2 focus-visible:ring-ring/40",
                   reacted
                     ? "bg-row-active font-semibold text-foreground ring-foreground/30"
@@ -354,7 +354,7 @@ export function ReplyQuote({ reply }: { reply: ReplyPreview }) {
       type="button"
       onClick={() => jumpToMessage(reply.id)}
       aria-label={`Replying to ${name}: show the original message`}
-      className="group/quote mb-0.5 flex max-w-xl min-w-0 items-center gap-1.5 rounded-md py-0.5 pr-1.5 text-left text-[13px] leading-snug text-subtle-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+      className="group/quote mb-0.5 flex max-w-xl min-w-0 items-center gap-1.5 rounded-md py-0.5 pr-1.5 text-left text-[0.8125rem] leading-snug text-subtle-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
     >
       <CornerUpRight className="size-3.5 shrink-0 -scale-x-100" />
       <span className="shrink-0 font-semibold text-muted-foreground group-hover/quote:text-foreground">{name}</span>

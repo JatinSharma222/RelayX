@@ -44,7 +44,7 @@ export function SidePanelFrame({
     >
       <header className="flex h-pane-header shrink-0 items-center gap-2.5 border-b border-hairline pr-3 pl-gutter">
         <h2 className="shrink-0 text-body font-semibold">{title}</h2>
-        {subtitle && <span className="min-w-0 truncate text-[12px] text-subtle-foreground">{subtitle}</span>}
+        {subtitle && <span className="min-w-0 truncate text-[0.75rem] text-subtle-foreground">{subtitle}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {actions}
           <Tooltip>
@@ -146,7 +146,7 @@ export function ThreadPanel({
 
           {/* Every reply gets its own name line, a little tighter than the room. */}
           {replies.map((message) => (
-            <div key={message.key} className="mt-[calc(var(--rx-reply-gap)-8px)]">
+            <div key={message.key} className="mt-[calc(var(--rx-reply-gap)-0.5rem)]">
               <MessageRow message={message} sender={resolveSender(message.senderId)} header anchor={false} hideQuoteOf={rootId} />
             </div>
           ))}

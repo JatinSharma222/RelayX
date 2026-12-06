@@ -85,7 +85,7 @@ export function SidebarSection({
         </CollapsibleTrigger>
         {action}
       </div>
-      <CollapsibleContent className="space-y-px data-[state=closed]:hidden">{children}</CollapsibleContent>
+      <CollapsibleContent className="space-y-0.5 data-[state=closed]:hidden">{children}</CollapsibleContent>
     </Collapsible>
   );
 }
@@ -105,7 +105,7 @@ export function CountBadge({ count, strong = false }: { count: number; strong?: 
   return (
     <span
       className={cn(
-        "ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+        "ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[length:max(0.6875rem,10px)] font-semibold tabular-nums",
         strong ? "bg-primary text-primary-foreground" : "bg-pill text-foreground"
       )}
     >

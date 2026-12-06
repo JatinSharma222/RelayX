@@ -17,13 +17,13 @@ export function initials(name: string): string {
 
 // People are rounded squares (radius from --rx-avatar-radius, scaled to size).
 const SIZES = {
-  tiny: "size-avatar-sm text-[8px] rounded-[calc(var(--rx-avatar-radius)*0.7)]",
-  xs: "size-6 text-[10px] rounded-[calc(var(--rx-avatar-radius)*0.8)]",
-  sm: "size-7 text-[11px] rounded-[calc(var(--rx-avatar-radius)*0.9)]",
-  md: "size-8 text-[12px] rounded-avatar",
-  row: "size-avatar text-[13px] rounded-avatar",
-  lg: "size-10 text-[14px] rounded-[calc(var(--rx-avatar-radius)*1.3)]",
-  xl: "size-20 text-[28px] rounded-[calc(var(--rx-avatar-radius)*3)]",
+  tiny: "size-avatar-sm text-[0.5rem] rounded-[calc(var(--rx-avatar-radius)*0.7)]",
+  xs: "size-6 text-[length:max(0.625rem,10px)] rounded-[calc(var(--rx-avatar-radius)*0.8)]",
+  sm: "size-7 text-[length:max(0.6875rem,10px)] rounded-[calc(var(--rx-avatar-radius)*0.9)]",
+  md: "size-8 text-[0.75rem] rounded-avatar",
+  row: "size-avatar text-[0.8125rem] rounded-avatar",
+  lg: "size-10 text-[0.875rem] rounded-[calc(var(--rx-avatar-radius)*1.3)]",
+  xl: "size-20 text-[1.75rem] rounded-[calc(var(--rx-avatar-radius)*3)]",
 };
 
 export function UserAvatar({

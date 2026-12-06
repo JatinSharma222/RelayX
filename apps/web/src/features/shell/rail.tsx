@@ -33,7 +33,7 @@ export function Rail({
       )}
     >
       <RailTile to="/" label="Direct messages" active={!activeServerId} unread={messagesUnread}>
-        <BrandGlyph className="size-[22px]" />
+        <BrandGlyph className="size-[1.375rem]" />
       </RailTile>
 
       <span className="my-0.5 h-px w-6 shrink-0 bg-hairline" aria-hidden="true" />
@@ -60,7 +60,7 @@ function ServerTile({ server, active }: { server: ServerSummary; active: boolean
       {server.iconUrl ? (
         <img src={server.iconUrl} alt="" className="size-full rounded-[inherit] object-cover" />
       ) : (
-        <span aria-hidden="true" className="text-[13px] font-semibold tracking-tight">
+        <span aria-hidden="true" className="text-[0.8125rem] font-semibold tracking-tight">
           {initials(server.name)}
         </span>
       )}

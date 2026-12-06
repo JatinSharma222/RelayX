@@ -78,7 +78,7 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
           (section) =>
             section.emojis.length > 0 && (
               <section key={section.name} aria-label={section.name}>
-                <h3 className="sticky top-0 z-10 bg-popover/95 px-1 py-1 text-[11px] font-semibold text-subtle-foreground">
+                <h3 className="sticky top-0 z-10 bg-popover/95 px-1 py-1 text-[length:max(0.6875rem,10px)] font-semibold text-subtle-foreground">
                   {section.name}
                 </h3>
                 <div className="grid grid-cols-8">
@@ -91,7 +91,7 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
                       onFocus={() => setHovered(entry)}
                       aria-label={entry.name || entry.emoji}
                       className={cn(
-                        "grid aspect-square place-items-center rounded-lg text-[22px] leading-none outline-none",
+                        "grid aspect-square place-items-center rounded-lg text-[1.375rem] leading-none outline-none",
                         "hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40"
                       )}
                     >

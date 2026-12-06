@@ -70,7 +70,7 @@ export function TopBar({
           type="button"
           onClick={onSearch}
           aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-          className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-full pl-3.5 text-left text-[12px] text-muted-foreground outline-none hover:text-foreground"
+          className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-full pl-3.5 text-left text-[0.75rem] text-muted-foreground outline-none hover:text-foreground"
         >
           <span className="truncate">Search RelayX</span>
           <Kbd className="ml-auto hidden bg-transparent lg:inline-flex">{isMac ? "⌘K" : "Ctrl K"}</Kbd>

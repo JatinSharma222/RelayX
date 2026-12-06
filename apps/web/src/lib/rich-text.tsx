@@ -29,7 +29,7 @@ export function RichText({
     parts.push(
       <pre
         key={`pre${match.index}`}
-        className="my-1 overflow-x-auto rounded-lg bg-current/8 px-2.5 py-2 font-mono text-[13px] leading-snug whitespace-pre"
+        className="my-1 overflow-x-auto rounded-lg bg-current/8 px-2.5 py-2 font-mono text-[0.8125rem] leading-snug whitespace-pre"
       >
         <code>{match[1]!.replace(/\n$/, "")}</code>
       </pre>
@@ -74,7 +74,7 @@ function inline(text: string, options: InlineOptions, keyPrefix: string): ReactN
 
     if (match[1] !== undefined) {
       node = (
-        <code key={key} className="rounded-[5px] bg-current/10 px-1 py-px font-mono text-[0.88em]">
+        <code key={key} className="rounded-[0.3125rem] bg-current/10 px-1 py-px font-mono text-[0.88em]">
           {match[1]}
         </code>
       );

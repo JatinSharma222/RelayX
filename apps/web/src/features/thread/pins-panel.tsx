@@ -56,7 +56,7 @@ export function PinsPanel({
                 <UserAvatar user={sender} size="md" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline gap-2">
-                    <span className="text-[14px] font-semibold">{sender.displayName}</span>
+                    <span className="text-[0.875rem] font-semibold">{sender.displayName}</span>
                     <time
                       dateTime={message.createdAt}
                       title={fullTimestamp(message.createdAt)}
@@ -65,11 +65,11 @@ export function PinsPanel({
                       {shortStamp(message.createdAt)}
                     </time>
                   </div>
-                  <p className="mt-0.5 text-[14px] leading-snug break-words whitespace-pre-wrap">
+                  <p className="mt-0.5 text-[0.875rem] leading-snug break-words whitespace-pre-wrap">
                     <RichText text={message.content} myUsername={me.username} linkClassName="text-link underline" />
                   </p>
                   {pinnedBy && (
-                    <p className="mt-2 flex items-center gap-1 text-[11px] text-subtle-foreground">
+                    <p className="mt-2 flex items-center gap-1 text-[length:max(0.6875rem,10px)] text-subtle-foreground">
                       <Pin className="size-3" /> Pinned by {pinnedBy}
                     </p>
                   )}

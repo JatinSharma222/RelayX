@@ -150,7 +150,7 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
                 <Hash className="size-5" />
               </span>
               <p className="mt-3 text-xl font-semibold">Welcome to #{channel.name}</p>
-              <p className="mt-1 text-[14px] text-muted-foreground">
+              <p className="mt-1 text-[0.875rem] text-muted-foreground">
                 {channel.topic ||
                   (isEmpty
                     ? `This is the very beginning of #${channel.name}. Kick things off.`

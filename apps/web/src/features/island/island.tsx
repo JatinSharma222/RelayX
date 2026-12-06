@@ -214,13 +214,13 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
       </div>
 
       <div
-        className="pointer-events-none fixed top-[max(0.625rem,env(safe-area-inset-top))] left-1/2 z-40 flex -translate-x-1/2 justify-center md:top-[calc((var(--rx-topbar-h)-32px)/2)]"
+        className="pointer-events-none fixed top-[max(0.625rem,env(safe-area-inset-top))] left-1/2 z-40 flex -translate-x-1/2 justify-center md:top-[calc((var(--rx-topbar-h)-2rem)/2)]"
         style={center !== null ? { left: center } : undefined}
       >
         <Morph
           className={cn(
             "pointer-events-auto bg-island text-island-foreground",
-            replying ? "rounded-[26px]" : "rounded-full",
+            replying ? "rounded-[1.625rem]" : "rounded-full",
             resting ? "opacity-90 shadow-sm" : "shadow-[0_10px_30px_rgb(0_0_0/0.22),0_1px_3px_rgb(0_0_0/0.18)]"
           )}
           onMouseEnter={() => {
@@ -452,7 +452,7 @@ function Rest({ connected, expanded }: { connected: boolean; expanded: boolean }
         <span className="font-medium">Focus</span>
         <span className="text-island-muted tabular-nums">{remaining}</span>
         {focus.messages > 0 && (
-          <span className="rounded-full bg-island-foreground/15 px-1.5 py-px text-[11px] tabular-nums">
+          <span className="rounded-full bg-island-foreground/15 px-1.5 py-px text-[length:max(0.6875rem,10px)] tabular-nums">
             +{focus.messages}
           </span>
         )}
@@ -460,7 +460,7 @@ function Rest({ connected, expanded }: { connected: boolean; expanded: boolean }
           type="button"
           onClick={endFocus}
           className={cn(
-            "h-6 overflow-hidden rounded-full bg-island-foreground/12 text-[11px] font-medium outline-none transition-all hover:bg-island-foreground/20 focus-visible:ring-2 focus-visible:ring-island-muted",
+            "h-6 overflow-hidden rounded-full bg-island-foreground/12 text-[length:max(0.6875rem,10px)] font-medium outline-none transition-all hover:bg-island-foreground/20 focus-visible:ring-2 focus-visible:ring-island-muted",
             expanded ? "w-11 opacity-100" : "w-0 opacity-0 focus-visible:w-11 focus-visible:opacity-100"
           )}
         >
@@ -485,7 +485,7 @@ function Rest({ connected, expanded }: { connected: boolean; expanded: boolean }
         <span className={cn("size-1.5 rounded-full", connected ? "bg-status-online" : "bg-status-offline")} />
         <span className="font-medium tabular-nums">{digest.messages > 99 ? "99+" : digest.messages} unread</span>
         {digest.mentions > 0 && (
-          <span className="flex items-center gap-0.5 rounded-full bg-island-foreground px-1.5 py-px text-[11px] font-semibold text-island tabular-nums">
+          <span className="flex items-center gap-0.5 rounded-full bg-island-foreground px-1.5 py-px text-[length:max(0.6875rem,10px)] font-semibold text-island tabular-nums">
             @{digest.mentions}
           </span>
         )}
@@ -508,7 +508,7 @@ function Rest({ connected, expanded }: { connected: boolean; expanded: boolean }
           <button
             type="button"
             onClick={() => startFocus("30m")}
-            className="-mr-2 flex h-5 items-center gap-1 rounded-full bg-island-foreground/12 px-2 text-[11px] font-medium outline-none hover:bg-island-foreground/20 focus-visible:ring-2 focus-visible:ring-island-muted"
+            className="-mr-2 flex h-5 items-center gap-1 rounded-full bg-island-foreground/12 px-2 text-[length:max(0.6875rem,10px)] font-medium outline-none hover:bg-island-foreground/20 focus-visible:ring-2 focus-visible:ring-island-muted"
           >
             <Moon className="size-3" />
             Focus 30m
@@ -575,7 +575,7 @@ function IncomingCard({
             {activity.context && <span className="shrink-0 text-xs text-island-muted">{activity.context}</span>}
             {more > 0 && <span className="shrink-0 text-xs text-island-muted">+{more} more</span>}
           </span>
-          <span className="block truncate text-[13px] text-island-muted">{activity.preview}</span>
+          <span className="block truncate text-[0.8125rem] text-island-muted">{activity.preview}</span>
         </span>
       </button>
       <IslandAction onClick={onReply}>
@@ -625,7 +625,7 @@ function QuickReply({
           size="sm"
         />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium">
+          <span className="block truncate text-[0.8125rem] font-medium">
             {target.senderName} {target.context && <span className="font-normal text-island-muted">{target.context}</span>}
           </span>
           <span className="block truncate text-xs text-island-muted">{target.preview}</span>

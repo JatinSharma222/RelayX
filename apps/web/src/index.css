@@ -116,31 +116,34 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* ---- Layout tokens (both appearances) — tweak sizes here ---- */
+/* ---- Layout tokens (both appearances) — tweak sizes here ----
+ * Sizes are in rem, so they follow the root scale (html font-size below);
+ * gaps (msg-gap, reply-gap, gutter, tile-gap) are in px on purpose, so they
+ * don't shrink with it — that's what keeps the compact UI breathable. */
 :root {
-  --rx-topbar-h: 48px;          /* top bar */
-  --rx-rail-w: 56px;            /* server rail */
-  --rx-tile: 34px;              /* server tile */
-  --rx-tile-radius: 9px;
-  --rx-tile-gap: 7px;
-  --rx-sidebar-w: 236px;        /* sidebar column */
-  --rx-panel-w: 340px;          /* thread / pins / members panel */
-  --rx-pane-header-h: 52px;     /* sidebar, room and panel headers */
-  --rx-row-h: 28px;             /* sidebar rows */
-  --rx-row-radius: 7px;
-  --rx-icon: 16px;              /* nav + toolbar icons */
-  --rx-avatar: 32px;            /* message avatars */
-  --rx-avatar-sm: 18px;         /* DM rows, thread summary */
-  --rx-avatar-radius: 6px;      /* people are rounded squares */
-  --rx-msg-gap: 16px;           /* between messages in a room */
-  --rx-reply-gap: 12px;         /* between replies in a thread */
-  --rx-gutter: 16px;            /* horizontal padding of message rows */
-  --rx-composer-radius: 9px;
-  --rx-chip-radius: 4px;        /* @channel chip */
-  --rx-text-body: 14px;         /* message text */
+  --rx-topbar-h: 3rem;          /* top bar */
+  --rx-rail-w: 3.5rem;            /* server rail */
+  --rx-tile: 2.125rem;              /* server tile */
+  --rx-tile-radius: 0.5625rem;
+  --rx-tile-gap: 8px;
+  --rx-sidebar-w: 14.75rem;        /* sidebar column */
+  --rx-panel-w: 21.25rem;          /* thread / pins / members panel */
+  --rx-pane-header-h: 3.25rem;     /* sidebar, room and panel headers */
+  --rx-row-h: 1.75rem;             /* sidebar rows */
+  --rx-row-radius: 0.4375rem;
+  --rx-icon: 1rem;              /* nav + toolbar icons */
+  --rx-avatar: 2rem;            /* message avatars */
+  --rx-avatar-sm: 1.125rem;         /* DM rows, thread summary */
+  --rx-avatar-radius: 0.375rem;      /* people are rounded squares */
+  --rx-msg-gap: 20px;           /* between messages in a room */
+  --rx-reply-gap: 14px;         /* between replies in a thread */
+  --rx-gutter: 20px;            /* horizontal padding of message rows */
+  --rx-composer-radius: 0.5625rem;
+  --rx-chip-radius: 0.25rem;        /* @channel chip */
+  --rx-text-body: 0.875rem;         /* message text */
   --rx-leading: 1.5;
-  --rx-text-nav: 13px;          /* sidebar rows */
-  --rx-text-meta: 11px;         /* timestamps, date pills, thread meta */
+  --rx-text-nav: 0.8125rem;          /* sidebar rows */
+  --rx-text-meta: max(0.6875rem, 10px);         /* timestamps, date pills, thread meta */
 }
 
 /* ---- Light ---- */
@@ -295,6 +298,10 @@
   }
 
   html {
+    /* Global UI scale: everything sized in rem (all Tailwind sizes and the
+       --rx-* size tokens) is 80% of the browser default. Change this one value
+       to make the whole app larger or smaller. */
+    font-size: 80%;
     @apply font-sans;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;

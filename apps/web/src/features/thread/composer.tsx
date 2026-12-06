@@ -442,7 +442,7 @@ export function Composer({
         </div>
       </div>
       {offline && (
-        <p className="mt-1.5 px-3 text-[11px] text-subtle-foreground sm:hidden">
+        <p className="mt-1.5 px-3 text-[length:max(0.6875rem,10px)] text-subtle-foreground sm:hidden">
           You're offline — messages will send when you reconnect.
         </p>
       )}
@@ -565,7 +565,7 @@ function ShortcutsButton() {
       </Tooltip>
       <PopoverContent side="top" align="start" className="w-64 p-3" onCloseAutoFocus={(event) => event.preventDefault()}>
         <p className="mb-2 text-meta font-medium text-muted-foreground">Shortcuts</p>
-        <dl className="space-y-1.5 text-[13px]">
+        <dl className="space-y-1.5 text-[0.8125rem]">
           {SHORTCUTS.map(([label, keys]) => (
             <div key={label} className="flex items-center justify-between gap-3">
               <dt>{label}</dt>

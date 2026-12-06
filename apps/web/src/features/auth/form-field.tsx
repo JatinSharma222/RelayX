@@ -36,7 +36,7 @@ export function FormField({
       {message && (
         <p
           id={messageId}
-          className={error ? "text-[13px] text-destructive" : "text-[13px] text-subtle-foreground"}
+          className={error ? "text-[0.8125rem] text-destructive" : "text-[0.8125rem] text-subtle-foreground"}
         >
           {message}
         </p>

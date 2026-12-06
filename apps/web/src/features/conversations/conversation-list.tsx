@@ -49,7 +49,7 @@ export function ConversationList({
 
   if (conversations.isError) {
     return (
-      <p className="px-3 py-1 text-[13px] text-muted-foreground">
+      <p className="px-3 py-1 text-[0.8125rem] text-muted-foreground">
         Couldn't load messages.{" "}
         <button className="text-link hover:underline" onClick={() => void conversations.refetch()}>
           Try Again
@@ -60,7 +60,7 @@ export function ConversationList({
 
   if (conversations.data.length === 0) {
     return (
-      <p className="px-3 py-1 text-[13px] text-muted-foreground">
+      <p className="px-3 py-1 text-[0.8125rem] text-muted-foreground">
         No messages yet.{" "}
         <button className="text-link hover:underline" onClick={onNewConversation}>
           Start a conversation
@@ -77,11 +77,11 @@ export function ConversationList({
   });
 
   if (visible.length === 0) {
-    return <p className="px-3 py-1 text-[13px] text-muted-foreground">You're all caught up.</p>;
+    return <p className="px-3 py-1 text-[0.8125rem] text-muted-foreground">You're all caught up.</p>;
   }
 
   return (
-    <ul className="space-y-px">
+    <ul className="space-y-0.5">
       {visible.map((conversation) => (
         <li key={conversation.id}>
           <ConversationRow conversation={conversation} active={conversation.id === activeId} compact={compact} />
@@ -171,11 +171,11 @@ export const ConversationRow = memo(function ConversationRow({
             {avatar}
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline gap-2">
-                <span className={cn("truncate text-[14px]", emphasize ? "font-bold" : "font-semibold")}>{name}</span>
+                <span className={cn("truncate text-[0.875rem]", emphasize ? "font-bold" : "font-semibold")}>{name}</span>
                 {last && (
                   <time
                     dateTime={last.createdAt}
-                    className="ml-auto shrink-0 text-[12px] text-subtle-foreground tabular-nums transition-opacity group-hover/row:opacity-0"
+                    className="ml-auto shrink-0 text-[0.75rem] text-subtle-foreground tabular-nums transition-opacity group-hover/row:opacity-0"
                   >
                     {shortStamp(last.createdAt)}
                   </time>
@@ -184,7 +184,7 @@ export const ConversationRow = memo(function ConversationRow({
               <span className="mt-px flex items-start gap-2">
                 <span
                   className={cn(
-                    "line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug",
+                    "line-clamp-2 min-w-0 flex-1 text-[0.8125rem] leading-snug",
                     emphasize ? "text-foreground" : "text-muted-foreground"
                   )}
                 >

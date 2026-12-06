@@ -256,7 +256,7 @@ export function CreateChannelDialog({
               onChange={(e) => setName(e.target.value)}
             />
             {slug && (
-              <p className="flex items-center gap-1 text-[13px] text-subtle-foreground">
+              <p className="flex items-center gap-1 text-[0.8125rem] text-subtle-foreground">
                 Will appear as <Hash className="size-3.5" />
                 <span className="font-medium text-foreground">{slug}</span>
               </p>

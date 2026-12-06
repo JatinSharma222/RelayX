@@ -96,7 +96,7 @@ export function SignInPage() {
           error={fieldErrors.password && "Enter your password."}
         />
 
-        <Button type="submit" size="lg" className="mt-2 h-11 w-full text-[15px]" disabled={login.isPending}>
+        <Button type="submit" size="lg" className="mt-2 h-11 w-full text-[0.9375rem]" disabled={login.isPending}>
           {login.isPending && <Spinner />}
           {login.isPending ? "Signing in…" : "Sign in"}
         </Button>

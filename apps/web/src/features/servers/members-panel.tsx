@@ -65,7 +65,7 @@ function MemberGroup({
 }) {
   return (
     <section>
-      <h3 className="px-2 pb-1.5 text-[11px] font-semibold tracking-wider text-subtle-foreground uppercase">
+      <h3 className="px-2 pb-1.5 text-[length:max(0.6875rem,10px)] font-semibold tracking-wider text-subtle-foreground uppercase">
         {title}
       </h3>
       <ul className="space-y-0.5">
@@ -87,7 +87,7 @@ function MemberGroup({
                     <ShieldCheck className="size-3.5 shrink-0 text-link" aria-label="Admin" />
                   )}
                 </span>
-                <span className="block truncate text-[11px] text-subtle-foreground">
+                <span className="block truncate text-[length:max(0.6875rem,10px)] text-subtle-foreground">
                   {status === "OFFLINE" ? `@${member.username}` : PRESENCE_LABEL[status]}
                 </span>
               </span>

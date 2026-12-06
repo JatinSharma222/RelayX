@@ -9,13 +9,19 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react"
  * their hover highlight never touches the panel edge.
  */
 const PANEL =
-  "rounded-[14px] bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-hairline backdrop-blur-2xl backdrop-saturate-150"
+  "rounded-[0.875rem] bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-hairline backdrop-blur-2xl backdrop-saturate-150"
 
 /** Gap between a submenu and its menu, and the margin kept inside the window. */
 const SUB_GAP = 8
 const VIEWPORT_MARGIN = 8
-/** The panel's padding (p-1): offsets are measured from the row, which sits this far inside. */
-const PANEL_PADDING = 4
+/**
+ * The panel's padding (p-1 = 0.25rem) in px. Offsets are measured from the row,
+ * which sits this far inside the panel, and rem follows the app's UI scale.
+ */
+function panelPadding(): number {
+  if (typeof document === "undefined") return 4
+  return parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.25
+}
 
 function DropdownMenu({
   ...props
@@ -305,19 +311,20 @@ function DropdownMenuSubTrigger({
  */
 function DropdownMenuSubContent({
   className,
-  sideOffset = SUB_GAP + PANEL_PADDING,
-  alignOffset = -PANEL_PADDING,
+  sideOffset,
+  alignOffset,
   collisionPadding = VIEWPORT_MARGIN,
   onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
   const sub = React.useContext(SubContext)
+  const padding = panelPadding()
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.SubContent
         data-slot="dropdown-menu-sub-content"
-        sideOffset={sideOffset}
-        alignOffset={alignOffset}
+        sideOffset={sideOffset ?? SUB_GAP + padding}
+        alignOffset={alignOffset ?? -padding}
         collisionPadding={collisionPadding}
         sticky="always"
         onEscapeKeyDown={(event) => {
@@ -328,7 +335,7 @@ function DropdownMenuSubContent({
           sub.close()
         }}
         className={cn(
-          "z-[60] max-h-(--radix-dropdown-menu-content-available-height) min-w-[96px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto",
+          "z-[60] max-h-(--radix-dropdown-menu-content-available-height) min-w-[6rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto",
           PANEL,
           "duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className

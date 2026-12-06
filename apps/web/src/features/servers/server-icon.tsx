@@ -19,7 +19,7 @@ export function ServerIcon({
     <span
       aria-hidden="true"
       className={cn(
-        "grid size-6 shrink-0 place-items-center rounded-md text-[10px] font-semibold",
+        "grid size-6 shrink-0 place-items-center rounded-md text-[length:max(0.625rem,10px)] font-semibold",
         MONOGRAM,
         className
       )}

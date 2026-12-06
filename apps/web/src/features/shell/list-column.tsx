@@ -98,7 +98,7 @@ export function ListColumn({
       )}
 
       <nav aria-label="Conversations and channels" className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-3 pb-4">
-        <ul className="space-y-px">
+        <ul className="space-y-0.5">
           <li>
             <SoonRow icon={<MessagesSquare />} label="Threads" />
           </li>
@@ -275,7 +275,7 @@ function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
       onClick={onClick}
       className={cn(rowClassName(false), "w-full text-left text-muted-foreground hover:text-foreground")}
     >
-      <span className="grid size-avatar-sm shrink-0 place-items-center rounded-[5px] bg-pill">
+      <span className="grid size-avatar-sm shrink-0 place-items-center rounded-[0.3125rem] bg-pill">
         <Plus className="size-3.5" />
       </span>
       {label}
@@ -290,7 +290,7 @@ function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
 function ColumnHeader({ title, action }: { title: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex h-pane-header shrink-0 items-center gap-2 border-b border-hairline pr-3 pl-4">
-      <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight">{title}</h1>
+      <h1 className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold tracking-tight">{title}</h1>
       {action}
     </div>
   );
@@ -488,7 +488,7 @@ function ChannelsSection({
         )
       }
     >
-      <ul className="space-y-px">
+      <ul className="space-y-0.5">
         {server.data.channels
           .filter((channel) => !prefs[roomKey({ type: "CHANNEL", id: channel.id })]?.pinnedAt)
           .map((channel) => (
@@ -647,7 +647,7 @@ function PinnedSection({
 
   return (
     <SidebarSection id="pinned" title="Pinned">
-      <ul className="space-y-px">
+      <ul className="space-y-0.5">
         {rows.map((row) => (
           <li key={row.key}>{row.node}</li>
         ))}

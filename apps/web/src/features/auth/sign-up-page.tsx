@@ -121,7 +121,7 @@ export function SignUpPage() {
           hint="At least 8 characters."
         />
 
-        <Button type="submit" size="lg" className="mt-2 h-11 w-full text-[15px]" disabled={signup.isPending}>
+        <Button type="submit" size="lg" className="mt-2 h-11 w-full text-[0.9375rem]" disabled={signup.isPending}>
           {signup.isPending && <Spinner />}
           {signup.isPending ? "Creating account…" : "Create account"}
         </Button>

@@ -418,7 +418,7 @@ function UnreadSeparator({ ref }: { ref: React.Ref<HTMLDivElement> }) {
   return (
     <div ref={ref} className="my-3 flex items-center gap-3 px-gutter" role="separator" aria-label="New messages">
       <span className="h-px flex-1 bg-foreground/30" />
-      <span className="text-[11px] font-semibold tracking-wide text-foreground uppercase">New messages</span>
+      <span className="text-[length:max(0.6875rem,10px)] font-semibold tracking-wide text-foreground uppercase">New messages</span>
       <span className="h-px w-6 bg-foreground/30" />
     </div>
   );
@@ -437,7 +437,7 @@ function MessageGroup({
   rowProps: (message: DisplayMessage) => Partial<MessageRowProps>;
 }) {
   return (
-    <div className="mt-[calc(var(--rx-msg-gap)-8px)] first:mt-0">
+    <div className="mt-[calc(var(--rx-msg-gap)-0.5rem)] first:mt-0">
       {messages.map((message, i) => (
         <MessageRow
           key={message.key}
@@ -520,7 +520,7 @@ export function MessageRow({
         ) : (
           <Stamp
             iso={message.createdAt}
-            className="block pt-[4px] text-right text-[10px] opacity-0 transition-opacity group-hover/message:opacity-100"
+            className="block pt-[0.25rem] text-right text-[length:max(0.625rem,10px)] opacity-0 transition-opacity group-hover/message:opacity-100"
           />
         )}
       </div>
@@ -533,7 +533,7 @@ export function MessageRow({
           </div>
         )}
         {message.pinned && (
-          <span className="flex items-center gap-1 text-[11px] font-medium text-subtle-foreground">
+          <span className="flex items-center gap-1 text-[length:max(0.6875rem,10px)] font-medium text-subtle-foreground">
             <Pin className="size-3" />
             Pinned
           </span>
@@ -551,7 +551,7 @@ export function MessageRow({
             myUsername={me.username}
             linkClassName="text-link underline decoration-link/40 underline-offset-2 [overflow-wrap:anywhere] hover:decoration-link"
           />
-          {message.isEdited && <span className="ml-1.5 align-baseline text-[11px] text-subtle-foreground">(edited)</span>}
+          {message.isEdited && <span className="ml-1.5 align-baseline text-[length:max(0.6875rem,10px)] text-subtle-foreground">(edited)</span>}
         </div>
         {delivered && <ReactionBar message={actionable} />}
         {thread && onOpenThread && <ThreadLink thread={thread} onOpen={onOpenThread} resolveSender={resolveSender} />}
@@ -590,13 +590,13 @@ function ThreadLink({
       className="group/thread -ml-1 mt-1.5 flex items-center gap-2.5 rounded-row py-1 pr-2.5 pl-1 outline-none ring-1 ring-transparent transition-colors hover:bg-glass-strong hover:ring-hairline focus-visible:ring-2 focus-visible:ring-ring/30"
     >
       {resolveSender && (
-        <span className="flex -space-x-0.5">
+        <span className="flex gap-1">
           {thread.senderIds.slice(0, 4).map((id) => (
-            <UserAvatar key={id} user={resolveSender(id)} size="tiny" className="rounded-[5px] ring-2 ring-chrome" />
+            <UserAvatar key={id} user={resolveSender(id)} size="tiny" className="rounded-[0.3125rem]" />
           ))}
         </span>
       )}
-      <span className="text-[12px] font-medium text-link">
+      <span className="text-[0.75rem] font-medium text-link">
         {thread.count} {thread.count === 1 ? "reply" : "replies"}
       </span>
       <span className="text-meta text-subtle-foreground group-hover/thread:hidden">
@@ -611,7 +611,7 @@ function DeliveryStatus({ message, read }: { message: DisplayMessage; read?: boo
   if (message.delivery === "delivered") {
     if (read === undefined) return <span className="sr-only">Delivered</span>;
     return (
-      <span className="mt-0.5 block text-[11px] font-medium text-subtle-foreground" aria-live="polite">
+      <span className="mt-0.5 block text-[length:max(0.6875rem,10px)] font-medium text-subtle-foreground" aria-live="polite">
         {read ? "Read" : "Delivered"}
       </span>
     );

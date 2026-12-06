@@ -277,14 +277,14 @@ function Clock({ onSearch }: { onSearch: () => void }) {
       <div className="flex flex-col items-center">
         <time
           dateTime={now.toISOString()}
-          className="text-[112px] leading-none font-extralight tracking-[-0.04em] tabular-nums"
+          className="text-[7rem] leading-none font-extralight tracking-[-0.04em] tabular-nums"
         >
           {time}
         </time>
 
         <div className="mt-8 flex items-center gap-3">
-          <span className="text-[56px] leading-none font-extralight tabular-nums">{day}</span>
-          <span className="text-left text-[11px] leading-tight font-medium tracking-[0.18em] text-muted-foreground uppercase">
+          <span className="text-[3.5rem] leading-none font-extralight tabular-nums">{day}</span>
+          <span className="text-left text-[length:max(0.6875rem,10px)] leading-tight font-medium tracking-[0.18em] text-muted-foreground uppercase">
             {weekday}
             <br />
             {month}
@@ -295,7 +295,7 @@ function Clock({ onSearch }: { onSearch: () => void }) {
           onClick={onSearch}
           className="group mt-14 flex items-center gap-4 rounded-full px-5 py-3 outline-none transition-colors hover:bg-pill focus-visible:ring-3 focus-visible:ring-ring/20"
         >
-          <span className="text-[17px] font-light tracking-[0.3em] text-muted-foreground transition-colors group-hover:text-foreground">
+          <span className="text-[1.0625rem] font-light tracking-[0.3em] text-muted-foreground transition-colors group-hover:text-foreground">
             find someone
           </span>
           <Search className="size-5" strokeWidth={2} />
