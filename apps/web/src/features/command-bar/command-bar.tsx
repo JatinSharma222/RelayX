@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { CornerDownLeft, Hash } from "lucide-react";
 
 import {
@@ -16,8 +16,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { UserAvatar } from "@/components/user-avatar";
 import { api, ApiError } from "@/lib/api";
 import { ServerIcon } from "@/features/servers/server-icon";
-import { conversationsKey, serverKey, useConversations, useServers } from "@/lib/queries";
-import { joinRoom } from "@/realtime/sync";
+import { serverKey, useConversations, useServers } from "@/lib/queries";
+import { useStartConversation } from "@/features/conversations/use-start-conversation";
 import { usePresenceStore } from "@/state/live";
 
 function useDebounced<T>(value: T, delay: number): T {
@@ -31,7 +31,6 @@ function useDebounced<T>(value: T, delay: number): T {
 
 export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const conversations = useConversations();
   const presence = usePresenceStore((state) => state.byUser);
   const servers = useServers();
@@ -59,15 +58,7 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
     staleTime: 30_000,
   });
 
-  const startConversation = useMutation({
-    mutationFn: (userId: string) => api.createConversation(userId),
-    onSuccess: async (conversation) => {
-      await queryClient.invalidateQueries({ queryKey: conversationsKey });
-      joinRoom({ type: "CONVERSATION", id: conversation.id });
-      onOpenChange(false);
-      navigate(`/c/${conversation.id}`);
-    },
-  });
+  const startConversation = useStartConversation(() => onOpenChange(false));
 
   const matchingConversations = useMemo(() => {
     const list = conversations.data ?? [];

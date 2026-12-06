@@ -24,7 +24,7 @@ export function ConversationList({
   activeId: string | undefined;
   onNewConversation: () => void;
   filter?: ListFilter;
-  /** One-line rows (used beside a server's channels). */
+  /** One-line rows (inside a server); otherwise two-line rows with a preview. */
   compact?: boolean;
 }) {
   const conversations = useConversations();
@@ -35,8 +35,8 @@ export function ConversationList({
     return (
       <div className="space-y-1 px-1" aria-busy="true" aria-label="Loading conversations">
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="flex items-center gap-2.5 py-2 pr-2 pl-4">
-            <Skeleton className="size-10 rounded-full" />
+          <div key={i} className="flex items-center gap-2.5 px-2.5 py-1.5">
+            <Skeleton className={cn("rounded-avatar", compact ? "size-avatar-sm" : "size-7")} />
             <div className="flex-1 space-y-1.5">
               <Skeleton className="h-3 w-2/5" />
               <Skeleton className="h-3 w-4/5" />
@@ -141,7 +141,7 @@ export const ConversationRow = memo(function ConversationRow({
   const avatar = (
     <UserAvatar
       user={conversation.participant}
-      size={compact ? "tiny" : "lg"}
+      size={compact ? "tiny" : "sm"}
       presence={presence?.status === "OFFLINE" ? undefined : presence?.status}
       presenceRingClassName="ring-presence-ring"
     />
@@ -166,26 +166,26 @@ export const ConversationRow = memo(function ConversationRow({
           <Link
             to={`/c/${conversation.id}`}
             aria-current={active ? "page" : undefined}
-            className={cn(rowClassName(active), "h-auto py-2.5", muted && !active && "opacity-60")}
+            className={cn(rowClassName(active), "h-auto gap-2.5 py-1.5", muted && !active && "opacity-60")}
           >
             {avatar}
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline gap-2">
-                <span className={cn("truncate text-[0.875rem]", emphasize ? "font-bold" : "font-semibold")}>{name}</span>
+                <span className={cn("truncate", emphasize ? "font-semibold text-foreground" : active ? "font-medium text-foreground" : "text-muted-foreground")}>{name}</span>
                 {last && (
                   <time
                     dateTime={last.createdAt}
-                    className="ml-auto shrink-0 text-[0.75rem] text-subtle-foreground tabular-nums transition-opacity group-hover/row:opacity-0"
+                    className="ml-auto shrink-0 text-meta text-subtle-foreground tabular-nums transition-opacity group-hover/row:opacity-0"
                   >
                     {shortStamp(last.createdAt)}
                   </time>
                 )}
               </span>
-              <span className="mt-px flex items-start gap-2">
+              <span className="flex items-center gap-2">
                 <span
                   className={cn(
-                    "line-clamp-2 min-w-0 flex-1 text-[0.8125rem] leading-snug",
-                    emphasize ? "text-foreground" : "text-muted-foreground"
+                    "min-w-0 flex-1 truncate text-meta leading-snug",
+                    emphasize ? "text-muted-foreground" : "text-subtle-foreground"
                   )}
                 >
                   {preview}
@@ -195,7 +195,7 @@ export const ConversationRow = memo(function ConversationRow({
             </span>
           </Link>
         )}
-        <RoomMenuButton room={room} label={name} className={cn("absolute right-1", compact ? "top-1" : "top-2")} />
+        <RoomMenuButton room={room} label={name} className={cn("absolute right-1", compact ? "top-1" : "top-1.5")} />
       </div>
     </RoomContextMenu>
   );

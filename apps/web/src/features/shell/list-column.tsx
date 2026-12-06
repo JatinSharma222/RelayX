@@ -30,9 +30,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { PRESENCE_LABEL } from "@/components/presence";
 import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/features/auth/session";
 import { ConversationList, ConversationRow } from "@/features/conversations/conversation-list";
+import { SuggestedPeople } from "@/features/conversations/suggested-people";
+import { ServerIcon } from "@/features/servers/server-icon";
 import {
   CreateChannelDialog,
   DeleteChannelDialog,
@@ -44,7 +47,7 @@ import { api, type ServerDetail } from "@/lib/api";
 import { roomKey, serverKey, useConversations, useServer } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useIslandStore, useMentionCount, useRoomPrefs, useTotalMentions, useUnread } from "@/state/island";
-import { useTypists } from "@/state/live";
+import { usePresenceStore, useTypists } from "@/state/live";
 
 import { RoomContextMenu, RoomMenuButton } from "./room-menu";
 import {
@@ -81,6 +84,7 @@ export function ListColumn({
   onAddServer: (tab: "create" | "join") => void;
 }) {
   const [filter, setFilter] = useListFilter();
+  const online = useOnlineCount();
 
   return (
     <div className="flex h-full min-w-0 flex-col bg-list">
@@ -133,6 +137,7 @@ export function ListColumn({
         )}
 
         <PinnedSection
+          compact={Boolean(activeServerId)}
           activeConversationId={activeConversationId}
           activeChannelId={activeChannelId}
           filter={filter}
@@ -145,21 +150,24 @@ export function ListColumn({
         <SidebarSection
           id="direct-messages"
           title="Direct messages"
+          meta={online > 0 ? `${online} online` : undefined}
           action={
             <SectionAction label="New message" onClick={onSearch}>
               <Plus />
             </SectionAction>
           }
         >
-          <SelfRow onClick={onEditProfile} />
+          <SelfRow onClick={onEditProfile} rich={!activeServerId} />
           <ConversationList
             activeId={activeConversationId}
             onNewConversation={onSearch}
             filter={filter}
-            compact
+            compact={Boolean(activeServerId)}
           />
-          <AddRow label="Add people" onClick={onSearch} />
+          <AddRow label="Add people" onClick={onSearch} rich={!activeServerId} />
         </SidebarSection>
+
+        {!activeServerId && filter === "all" && <SuggestedPeople />}
       </nav>
     </div>
   );
@@ -254,28 +262,54 @@ function MoreMenu({
   );
 }
 
+/** DM partners who are around right now. */
+function useOnlineCount(): number {
+  const conversations = useConversations();
+  const byUser = usePresenceStore((state) => state.byUser);
+  const online = (conversations.data ?? []).filter((c) => {
+    const status = byUser[c.participant.id]?.status;
+    return status !== undefined && status !== "OFFLINE";
+  }).length;
+  return online;
+}
+
 /** You, at the top of Direct messages ("Name (you)"); opens your profile. */
-function SelfRow({ onClick }: { onClick: () => void }) {
+function SelfRow({ onClick, rich }: { onClick: () => void; rich: boolean }) {
   const me = useCurrentUser();
+  const selfStatus = usePresenceStore((state) => state.self);
+  const name = (
+    <span className="min-w-0 truncate">
+      {me.displayName} <span className="text-subtle-foreground">(you)</span>
+    </span>
+  );
   return (
-    <button type="button" onClick={onClick} className={cn(rowClassName(false), "w-full text-left text-muted-foreground hover:text-foreground")}>
-      <UserAvatar user={me} size="tiny" />
-      <span className="min-w-0 truncate">
-        {me.displayName} <span className="text-subtle-foreground">(you)</span>
-      </span>
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(rowClassName(false), rich && "h-auto gap-2.5 py-1.5", "w-full text-left text-muted-foreground hover:text-foreground")}
+    >
+      <UserAvatar user={me} size={rich ? "sm" : "tiny"} presence={selfStatus} presenceRingClassName="ring-presence-ring" />
+      {rich ? (
+        <span className="flex min-w-0 flex-col">
+          {name}
+          <span className="truncate text-meta text-subtle-foreground">{PRESENCE_LABEL[selfStatus]}</span>
+        </span>
+      ) : (
+        name
+      )}
     </button>
   );
 }
 
 /** "+ Add channels" / "+ Add people" at the end of a section. */
-function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
+function AddRow({ label, onClick, rich = false }: { label: string; onClick: () => void; rich?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(rowClassName(false), "w-full text-left text-muted-foreground hover:text-foreground")}
     >
-      <span className="grid size-avatar-sm shrink-0 place-items-center rounded-[0.3125rem] bg-pill">
+      <span className={cn("grid shrink-0 place-items-center bg-pill", rich ? "size-7 rounded-avatar" : "size-avatar-sm rounded-[0.3125rem]")}>
         <Plus className="size-3.5" />
       </span>
       {label}
@@ -517,7 +551,7 @@ export function ChannelRow({
   active,
   canManage,
   filter,
-  serverName,
+  server,
 }: {
   serverId: string;
   channelId: string;
@@ -525,8 +559,8 @@ export function ChannelRow({
   active: boolean;
   canManage: boolean;
   filter: ListFilter;
-  /** Shown after the name (in the Pinned section, where servers mix). */
-  serverName?: string;
+  /** Its server, shown as a small tile after the name (in the Pinned section, where servers mix). */
+  server?: { id: string; name: string; iconUrl?: string | null };
 }) {
   const room = { type: "CHANNEL" as const, id: channelId };
   const key = roomKey(room);
@@ -559,7 +593,12 @@ export function ChannelRow({
           >
             <Hash className="size-4 shrink-0 text-subtle-foreground" />
             <span className="min-w-0 truncate">{name}</span>
-            {serverName && <span className="min-w-0 truncate text-xs font-normal text-subtle-foreground">{serverName}</span>}
+            {server && (
+              <>
+                <ServerIcon server={server} className="size-4 rounded-[0.25rem] text-[0.4375rem] opacity-80" />
+                <span className="sr-only">in {server.name}</span>
+              </>
+            )}
             <span className="ml-auto flex shrink-0 items-center">
               {typing && !active ? (
                 <span className="text-xs font-normal text-subtle-foreground italic">typing…</span>
@@ -594,10 +633,13 @@ export function ChannelRow({
 
 /** Pinned DMs and channels (from any server), oldest pin first. */
 function PinnedSection({
+  compact,
   activeConversationId,
   activeChannelId,
   filter,
 }: {
+  /** One-line DM rows (inside a server). */
+  compact: boolean;
   activeConversationId?: string;
   activeChannelId?: string;
   filter: ListFilter;
@@ -622,7 +664,7 @@ function PinnedSection({
     const [type, id] = key.split(":") as ["CONVERSATION" | "CHANNEL", string];
     if (type === "CONVERSATION") {
       const conversation = conversations.data?.find((c) => c.id === id);
-      return conversation ? [{ key, node: <ConversationRow conversation={conversation} active={id === activeConversationId} compact /> }] : [];
+      return conversation ? [{ key, node: <ConversationRow conversation={conversation} active={id === activeConversationId} compact={compact} /> }] : [];
     }
     const server = servers.find((q) => q.data?.channels.some((c) => c.id === id))?.data;
     const channel = server?.channels.find((c) => c.id === id);
@@ -638,7 +680,7 @@ function PinnedSection({
             active={id === activeChannelId}
             canManage={server.role === "OWNER" || server.role === "ADMIN"}
             filter={filter}
-            serverName={server.name}
+            server={server}
           />
         ),
       },

@@ -44,11 +44,14 @@ export function useListFilter(): [ListFilter, (filter: ListFilter) => void] {
 export function SidebarSection({
   id,
   title,
+  meta,
   action,
   children,
 }: {
   id: string;
   title: string;
+  /** Quiet detail after the title, e.g. "3 online". */
+  meta?: ReactNode;
   /** e.g. a "+" button, shown at the end of the heading. */
   action?: ReactNode;
   children: ReactNode;
@@ -61,6 +64,7 @@ export function SidebarSection({
         <CollapsibleTrigger className="group/section flex h-row min-w-0 flex-1 items-center gap-2 rounded-row px-2.5 text-nav text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30">
           <ChevronRight className="size-3.5 fill-current text-subtle-foreground transition-transform group-data-[state=open]/section:rotate-90" />
           {title}
+          {meta && <span className="truncate text-meta text-subtle-foreground">· {meta}</span>}
         </CollapsibleTrigger>
         {action}
       </div>
