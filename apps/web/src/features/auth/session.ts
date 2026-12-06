@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 
+import { clearSessions } from "@/lib/local-session";
+import { resetDrafts } from "@/state/drafts";
 import { api, ApiError, onSessionExpired, type Me } from "@/lib/api";
 
 export const meQueryKey = ["me"] as const;
@@ -70,6 +72,8 @@ export function useLogout() {
   return useMutation({
     mutationFn: api.logout,
     onSettled: () => {
+      resetDrafts();
+      clearSessions();
       queryClient.clear();
       queryClient.setQueryData(meQueryKey, null);
       navigate("/signin", { replace: true });

@@ -18,6 +18,7 @@ import {
   serversKey,
   type Room,
 } from "@/lib/queries";
+import { loadSession, saveSession } from "@/lib/local-session";
 import { mentions } from "@/lib/mentions";
 import { plainText } from "@/lib/rich-text";
 import { useIslandStore } from "@/state/island";
@@ -445,6 +446,16 @@ export function startRealtime(
         useIslandStore.getState().showFlash({ kind: "restored", sent: pending.length });
       }
     })
+  );
+
+  // Unsent messages survive a reload: restore them (anything mid-flight is
+  // re-sent with the same clientTempId, which the server deduplicates).
+  const saved = loadSession<Record<string, OutboxItem>>(currentUserId, "outbox", {});
+  for (const item of Object.values(saved)) {
+    useOutboxStore.getState().put({ ...item, status: item.status === "failed" ? "failed" : "queued" });
+  }
+  unsubscribers.push(
+    useOutboxStore.subscribe((state) => saveSession(currentUserId, "outbox", state.items))
   );
 
   const pruneTimer = setInterval(() => useTypingStore.getState().prune(), 1_000);

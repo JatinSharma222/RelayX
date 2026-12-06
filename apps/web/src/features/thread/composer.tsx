@@ -10,6 +10,7 @@ import { plainText } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { editMessage, notifyTyping, sendMessage, stopTyping } from "@/realtime/sync";
 import { useComposerStore } from "@/state/composer";
+import { getDraft, setDraft } from "@/state/drafts";
 import { useConnection } from "@/state/live";
 
 import { useMentionPicker, type MentionCandidate } from "./mention-picker";
@@ -18,8 +19,6 @@ const MAX = Limits.MESSAGE_MAX_LENGTH;
 const COUNTER_FROM = MAX - 500;
 const TYPING_IDLE_MS = 2_000;
 
-/** Drafts survive switching rooms within the session. */
-const drafts = new Map<string, string>();
 
 export function Composer({
   room,
@@ -37,7 +36,7 @@ export function Composer({
   const me = useCurrentUser();
   const connection = useConnection();
   const key = roomKey(room);
-  const [value, setValue] = useState(() => drafts.get(key) ?? "");
+  const [value, setValue] = useState(() => getDraft(me.id, key));
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queryClient = useQueryClient();
@@ -63,7 +62,7 @@ export function Composer({
         textarea?.setSelectionRange(editing.content.length, editing.content.length);
       });
     } else {
-      setValue(drafts.get(key) ?? "");
+      setValue(getDraft(me.id, key));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId]);
@@ -78,7 +77,7 @@ export function Composer({
   );
 
   useEffect(() => {
-    setValue(drafts.get(key) ?? "");
+    setValue(getDraft(me.id, key));
     const isTouch = window.matchMedia("(pointer: coarse)").matches;
     if (!isTouch) textareaRef.current?.focus();
 
@@ -96,7 +95,7 @@ export function Composer({
   function update(next: string) {
     setValue(next);
     if (editing) return; // edits aren't drafts and don't announce typing
-    drafts.set(key, next);
+    setDraft(me.id, key, next);
 
     if (idleTimer.current) clearTimeout(idleTimer.current);
     if (next.trim()) {
@@ -122,7 +121,7 @@ export function Composer({
     sendMessage(room, me.id, trimmed, replying);
     cancelReply(key);
     setValue("");
-    drafts.delete(key);
+    setDraft(me.id, key, "");
     textareaRef.current?.focus();
   }
 
