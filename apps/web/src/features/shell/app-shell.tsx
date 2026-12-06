@@ -10,6 +10,7 @@ import { ChannelView, ServerIndex } from "@/features/servers/channel-view";
 import { AddServerDialog } from "@/features/servers/server-dialogs";
 import { ThreadView } from "@/features/thread/thread-view";
 import { cn } from "@/lib/utils";
+import { useUnreadTitle } from "@/lib/use-unread-title";
 import { useRealtime } from "@/realtime/use-realtime";
 
 import { ListColumn } from "./list-column";
@@ -23,6 +24,7 @@ export function AppShell() {
   const [addServerOpen, setAddServerOpen] = useState(false);
 
   useRealtime(me.id);
+  useUnreadTitle();
 
   // ⌘K / Ctrl+K opens search from anywhere.
   useEffect(() => {

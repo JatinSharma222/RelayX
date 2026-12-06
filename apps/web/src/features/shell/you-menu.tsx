@@ -1,4 +1,4 @@
-import { Check, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
+import { Bell, BellOff, Check, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
 
 import { PRESENCE_LABEL, PresenceDot } from "@/components/presence";
 import { UserAvatar } from "@/components/user-avatar";
@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useCurrentUser, useLogout } from "@/features/auth/session";
+import { setNotificationsEnabled, useNotificationSetting } from "@/realtime/notifications";
 import { setSelfStatus } from "@/realtime/sync";
 import { useConnection, usePresenceStore, type SelfStatus } from "@/state/live";
 import { useTheme, type ThemePreference } from "@/lib/theme";
@@ -48,6 +49,7 @@ export function YouMenu({
   const connection = useConnection();
   const logout = useLogout();
   const { preference, setPreference } = useTheme();
+  const notifications = useNotificationSetting();
 
   // Before the gateway confirms us, show ourselves as offline rather than lie.
   const shownStatus = connection.status === "open" ? self : "OFFLINE";
@@ -120,6 +122,24 @@ export function YouMenu({
               ))}
             </DropdownMenuSubContent>
           </DropdownMenuSub>
+          {notifications !== "unsupported" && (
+            <DropdownMenuItem
+              disabled={notifications === "denied"}
+              onSelect={(event) => {
+                event.preventDefault(); // keep the menu open to show the new state
+                void setNotificationsEnabled(notifications !== "on");
+              }}
+            >
+              {notifications === "on" ? <Bell /> : <BellOff />}
+              <span className="flex-1">
+                <span className="block">Desktop notifications</span>
+                {notifications === "denied" && (
+                  <span className="block text-xs text-muted-foreground">Blocked in browser settings</span>
+                )}
+              </span>
+              {notifications === "on" && <Check className="ml-auto" />}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
 

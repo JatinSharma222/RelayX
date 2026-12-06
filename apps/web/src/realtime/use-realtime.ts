@@ -13,7 +13,24 @@ export function useRealtime(currentUserId: string): void {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
-  useEffect(() => startRealtime(queryClient, currentUserId), [queryClient, currentUserId]);
+  useEffect(
+    () =>
+      startRealtime(queryClient, currentUserId, (room) =>
+        navigate(room.type === "CONVERSATION" ? `/c/${room.id}` : `/s/${serverOfChannel(room.id)}/${room.id}`)
+      ),
+    // navigate is stable enough; restarting the socket on every render would be wrong.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [queryClient, currentUserId]
+  );
+
+  /** Finds the server that owns a channel from the cached server details. */
+  function serverOfChannel(channelId: string): string {
+    for (const query of queryClient.getQueryCache().findAll({ queryKey: ["server"] })) {
+      const server = query.state.data as { id: string; channels: { id: string }[] } | undefined;
+      if (server?.channels.some((c) => c.id === channelId)) return server.id;
+    }
+    return "";
+  }
 
   // The gateway rejected our session: confirm with the API, then send the user to sign in.
   useEffect(

@@ -25,6 +25,7 @@ import {
   type SelfStatus,
 } from "@/state/live";
 
+import { notify } from "./notifications";
 import { relay } from "./relay-client";
 
 const ACK_TIMEOUT_MS = 8_000;
@@ -201,7 +202,12 @@ export function leaveRoom(room: Room): void {
 // ---------------------------------------------------------------------------
 
 /** Connects the gateway and keeps caches/stores in sync. Returns a cleanup. */
-export function startRealtime(queryClient: QueryClient, currentUserId: string): () => void {
+export function startRealtime(
+  queryClient: QueryClient,
+  currentUserId: string,
+  /** Opens a room (used when a desktop notification is clicked). */
+  openRoom: (room: Room) => void
+): () => void {
   const unsubscribers: (() => void)[] = [];
   queryClientRef = queryClient;
   const on: typeof relay.on = (type, handler) => {
@@ -289,12 +295,21 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
       .getQueryData<ConversationSummary[]>(conversationsKey)
       ?.find((c) => c.id === room.id);
 
+    const senderName = conversation?.participant.displayName ?? "New message";
     island.pushIncoming({
       conversationId: room.id,
       senderId: message.senderId,
-      senderName: conversation?.participant.displayName ?? "New message",
+      senderName,
       senderAvatarUrl: conversation?.participant.avatarUrl ?? null,
       preview: plainText(message.content),
+    });
+
+    notify({
+      title: senderName,
+      body: plainText(message.content),
+      tag: key,
+      icon: conversation?.participant.avatarUrl,
+      onClick: () => openRoom(room),
     });
   });
 
