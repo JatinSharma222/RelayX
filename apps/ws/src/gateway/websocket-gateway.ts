@@ -82,6 +82,8 @@ export class WebSocketGateway {
     TYPING_UPDATE: { limit: 20 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
     PRESENCE_SET: { limit: 5 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
     ROOM_READ: { limit: 30 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
+    MESSAGE_EDIT: { limit: 10 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
+    MESSAGE_DELETE: { limit: 10 * RATE_LIMIT_MULTIPLIER, windowMs: 10_000 },
   } as const;
 
   private typingManager: TypingManager;
@@ -325,6 +327,11 @@ export class WebSocketGateway {
 
     if (event.type === "ROOM_READ") {
       await this.handleRoomRead(ws, event);
+      return;
+    }
+
+    if (event.type === "MESSAGE_EDIT" || event.type === "MESSAGE_DELETE") {
+      await this.handleMessageMutation(ws, event);
       return;
     }
   }
@@ -966,6 +973,61 @@ export class WebSocketGateway {
     }
   }
 
+  private async handleMessageMutation(
+    ws: WebSocket,
+    event: Extract<ClientWsEvent, { type: "MESSAGE_EDIT" | "MESSAGE_DELETE" }>
+  ): Promise<void> {
+    const user = this.authenticatedSockets.get(ws);
+    if (!user) return;
+
+    if (!this.checkRateLimit(user.id, event.type)) {
+      this.send(ws, {
+        type: "ERROR",
+        payload: { code: "RATE_LIMITED", message: "Too many changes. Please try again later." },
+      });
+      return;
+    }
+
+    const result =
+      event.type === "MESSAGE_EDIT"
+        ? await this.messageService.editMessage(user.id, event.payload.messageId, event.payload.content)
+        : await this.messageService.deleteMessage(user.id, event.payload.messageId, async (message) => {
+          if (!message.channelId) return false;
+          const role = await this.roomAuthorizationService.getChannelRole(user.id, message.channelId);
+          return role === "OWNER" || role === "ADMIN";
+        });
+
+    if (!result.ok) {
+      this.send(ws, {
+        type: "ERROR",
+        payload: {
+          code: result.code,
+          message: result.code === "FORBIDDEN" ? "You can't change this message" : "Message not found",
+        },
+      });
+      return;
+    }
+
+    // Senders who have since lost access to the room can't change its history.
+    const stillHasAccess =
+      result.roomType === "CHANNEL"
+        ? await this.roomAuthorizationService.canAccessChannel(user.id, result.roomId)
+        : await this.roomAuthorizationService.canAccessConversation(user.id, result.roomId);
+    if (!stillHasAccess) return;
+
+    const redisEvent: RedisRoomEvent =
+      event.type === "MESSAGE_EDIT"
+        ? { type: "MESSAGE_UPDATED", roomId: result.roomId, roomType: result.roomType, payload: { message: result.message } }
+        : { type: "MESSAGE_DELETED", roomId: result.roomId, roomType: result.roomType, payload: { messageId: result.message.id } };
+
+    try {
+      await this.publishRedisEvent(redisEvent);
+    } catch (error) {
+      redisPublishFailures.inc();
+      logger.error({ err: error, roomId: result.roomId }, "failed to publish message change to Redis");
+    }
+  }
+
   // Presence goes only to the user's DM partners and server co-members that are
   // connected to this instance — never to every socket.
   private broadcastPresence(userId: UserId): void {
@@ -1213,6 +1275,15 @@ export class WebSocketGateway {
       event.roomType === "CHANNEL"
         ? `channel:${event.roomId}`
         : `conversation:${event.roomId}`;
+
+    if (event.type === "MESSAGE_UPDATED" || event.type === "MESSAGE_DELETED") {
+      const serverEvent: ServerWsEvent =
+        event.type === "MESSAGE_UPDATED"
+          ? { type: "MESSAGE_UPDATED", payload: { message: event.payload.message, roomId: event.roomId, roomType: event.roomType } }
+          : { type: "MESSAGE_DELETED", payload: { messageId: event.payload.messageId, roomId: event.roomId, roomType: event.roomType } };
+      for (const socket of this.roomManager.getRoomMembers(roomKey)) this.send(socket, serverEvent);
+      return;
+    }
 
     // Sockets of participants that aren't subscribed yet (e.g. the DM was
     // created after they connected) join the room before the broadcast.

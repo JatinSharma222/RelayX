@@ -28,6 +28,24 @@ export class RoomAuthorizationService {
     return result[0]?.hasAccess ?? false;
   }
 
+  /** The user's role in the server that owns the channel, or null if not a member. */
+  public async getChannelRole(
+    userId: UserId,
+    channelId: string
+  ): Promise<"OWNER" | "ADMIN" | "MEMBER" | null> {
+    const [row] = await db
+      .select({ role: serverMembers.role })
+      .from(channels)
+      .innerJoin(
+        serverMembers,
+        and(eq(serverMembers.serverId, channels.serverId), eq(serverMembers.userId, userId))
+      )
+      .where(eq(channels.id, channelId))
+      .limit(1);
+
+    return row?.role ?? null;
+  }
+
   // Returns both participant ids, or null if the conversation doesn't exist.
   public async getConversationParticipants(
     conversationId: string

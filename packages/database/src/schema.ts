@@ -98,6 +98,8 @@ export const messages = pgTable('messages', {
   content: text('content').notNull(),
   clientTempId: text('client_temp_id').notNull(),
   isEdited: boolean('is_edited').notNull().default(false),
+  // Soft delete keeps the row so pagination cursors stay valid; content is wiped.
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [

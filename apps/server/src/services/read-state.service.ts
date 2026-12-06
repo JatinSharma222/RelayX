@@ -39,6 +39,7 @@ export async function getReadSummary(userId: string): Promise<RoomReadSummary[]>
             SELECT 1 FROM messages m
             WHERE m.conversation_id = c.id
               AND m.sender_id <> ${userId}
+              AND m.deleted_at IS NULL
               AND (rs.last_read_at IS NULL OR m.created_at > rs.last_read_at)
             LIMIT ${UNREAD_CAP}
           ) unread
@@ -58,6 +59,7 @@ export async function getReadSummary(userId: string): Promise<RoomReadSummary[]>
             SELECT 1 FROM messages m
             WHERE m.channel_id = ch.id
               AND m.sender_id <> ${userId}
+              AND m.deleted_at IS NULL
               AND m.created_at > COALESCE(rs.last_read_at, sm.joined_at)
             LIMIT ${UNREAD_CAP}
           ) unread

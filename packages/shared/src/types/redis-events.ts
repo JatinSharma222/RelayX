@@ -4,6 +4,7 @@ import { MessageSchema } from "./message.ts";
 const RedisMessageSchema = MessageSchema.extend({
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
+  deletedAt: z.coerce.date().nullable().optional(),
 });
 
 const RoomTypeSchema = z.enum(["CHANNEL", "CONVERSATION"]);
@@ -35,9 +36,26 @@ export const RedisReadUpdateEventSchema = z.object({
   }),
 });
 
+// An edited message (full row, so clients can replace their copy).
+export const RedisMessageUpdatedEventSchema = z.object({
+  type: z.literal("MESSAGE_UPDATED"),
+  roomId: z.string().min(1),
+  roomType: RoomTypeSchema,
+  payload: z.object({ message: RedisMessageSchema }),
+});
+
+export const RedisMessageDeletedEventSchema = z.object({
+  type: z.literal("MESSAGE_DELETED"),
+  roomId: z.string().min(1),
+  roomType: RoomTypeSchema,
+  payload: z.object({ messageId: z.string().min(1) }),
+});
+
 export const RedisRoomEventSchema = z.discriminatedUnion("type", [
   RedisMessageNewEventSchema,
   RedisReadUpdateEventSchema,
+  RedisMessageUpdatedEventSchema,
+  RedisMessageDeletedEventSchema,
 ]);
 
 export type RedisRoomEvent = z.infer<typeof RedisRoomEventSchema>;

@@ -88,6 +88,21 @@ export const RoomReadEventSchema = z.object({
   }),
 });
 
+export const MessageEditEventSchema = z.object({
+  type: z.literal('MESSAGE_EDIT'),
+  payload: z.object({
+    messageId: z.string().min(1),
+    content: z.string().trim().min(1).max(4000),
+  }),
+});
+
+export const MessageDeleteEventSchema = z.object({
+  type: z.literal('MESSAGE_DELETE'),
+  payload: z.object({
+    messageId: z.string().min(1),
+  }),
+});
+
 // ==========================================
 // Client -> Server Event Union
 // ==========================================
@@ -101,6 +116,8 @@ export const ClientWsEventSchema = z.discriminatedUnion('type', [
   PresenceSetEventSchema,
   HistoryRequestEventSchema,
   RoomReadEventSchema,
+  MessageEditEventSchema,
+  MessageDeleteEventSchema,
 ]);
 
 export type ClientWsEvent = z.infer<typeof ClientWsEventSchema>;
@@ -152,6 +169,22 @@ export type ServerWsEvent =
     type: 'PRESENCE_SNAPSHOT';
     payload: {
       presences: UserPresence[];
+    };
+  }
+  | {
+    type: 'MESSAGE_UPDATED';
+    payload: {
+      message: Message;
+      roomId: string;
+      roomType: RoomType;
+    };
+  }
+  | {
+    type: 'MESSAGE_DELETED';
+    payload: {
+      messageId: string;
+      roomId: string;
+      roomType: RoomType;
     };
   }
   | {

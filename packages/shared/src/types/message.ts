@@ -15,6 +15,7 @@ export const MessageSchema = z.object({
   conversationId: ConversationIdSchema.nullable().optional(),
   content: z.string().min(1).max(4000), // Discord character limit standard
   isEdited: z.boolean().default(false),
+  deletedAt: z.date().nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

@@ -119,6 +119,7 @@ export async function getUserConversations(userId: string) {
           )
           FROM ${messages}
           WHERE ${messages.conversationId} = ${conversations.id}
+            AND ${messages.deletedAt} IS NULL
           ORDER BY ${messages.createdAt} DESC, ${messages.id} DESC
           LIMIT 1
         )

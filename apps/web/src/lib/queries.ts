@@ -110,6 +110,65 @@ export function useMessages(room: Room) {
   });
 }
 
+/** Applies `update` to one message in a room's cached history. */
+export function patchMessage(
+  queryClient: QueryClient,
+  room: Room,
+  messageId: string,
+  update: (message: WireMessage) => WireMessage | null
+): void {
+  queryClient.setQueryData<MessagesData>(messagesKey(room), (data) => {
+    if (!data) return data;
+    let changed = false;
+    const pages = data.pages.map((page) => {
+      if (!page.messages.some((m) => m.id === messageId)) return page;
+      changed = true;
+      return {
+        ...page,
+        messages: page.messages.flatMap((m) => {
+          if (m.id !== messageId) return [m];
+          const next = update(m);
+          return next ? [next] : [];
+        }),
+      };
+    });
+    return changed ? { ...data, pages } : data;
+  });
+}
+
+/** Replaces an edited message and refreshes the DM preview if it was the latest. */
+export function replaceMessage(queryClient: QueryClient, message: WireMessage): void {
+  const room = roomOfMessage(message);
+  if (!room) return;
+  patchMessage(queryClient, room, message.id, (current) => ({ ...current, ...message }));
+
+  if (room.type !== "CONVERSATION") return;
+  queryClient.setQueryData<ConversationSummary[]>(conversationsKey, (list) =>
+    list?.map((c) =>
+      c.id === room.id && c.lastMessage?.createdAt === message.createdAt && c.lastMessage.senderId === message.senderId
+        ? { ...c, lastMessage: { ...c.lastMessage, content: message.content } }
+        : c
+    )
+  );
+}
+
+/** Drops a deleted message; the DM preview is refetched if it may have changed. */
+export function removeMessage(queryClient: QueryClient, room: Room, messageId: string): void {
+  let removed: WireMessage | undefined;
+  patchMessage(queryClient, room, messageId, (message) => {
+    removed = message;
+    return null;
+  });
+
+  if (room.type !== "CONVERSATION") return;
+  const conversation = queryClient
+    .getQueryData<ConversationSummary[]>(conversationsKey)
+    ?.find((c) => c.id === room.id);
+  if (!removed || !conversation?.lastMessage || conversation.lastMessage.createdAt === removed.createdAt) {
+    void queryClient.invalidateQueries({ queryKey: conversationsKey });
+  }
+}
+
 /** Adds a live message to its room's cache (and the DM list preview). */
 export function insertMessage(queryClient: QueryClient, message: WireMessage): void {
   const room = roomOfMessage(message);

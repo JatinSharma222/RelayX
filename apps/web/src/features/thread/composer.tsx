@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowUp, Check, Pencil, X } from "lucide-react";
 import { Limits } from "@repo/shared";
 
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/features/auth/session";
-import { roomKey, type Room } from "@/lib/queries";
+import { messagesKey, roomKey, type MessagesData, type Room } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { notifyTyping, sendMessage, stopTyping } from "@/realtime/sync";
+import { editMessage, notifyTyping, sendMessage, stopTyping } from "@/realtime/sync";
+import { useComposerStore } from "@/state/composer";
 import { useConnection } from "@/state/live";
 
 const MAX = Limits.MESSAGE_MAX_LENGTH;
@@ -23,6 +25,29 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
   const [value, setValue] = useState(() => drafts.get(key) ?? "");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queryClient = useQueryClient();
+  const editing = useComposerStore((state) => state.editing[key]);
+  const startEdit = useComposerStore((state) => state.startEdit);
+  const cancelEdit = useComposerStore((state) => state.cancelEdit);
+
+  // Entering edit mode swaps the draft out for the message; leaving brings it back.
+  const editingId = editing?.messageId;
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (editing) {
+      setValue(editing.content);
+      requestAnimationFrame(() => {
+        textarea?.focus();
+        textarea?.setSelectionRange(editing.content.length, editing.content.length);
+      });
+    } else {
+      setValue(drafts.get(key) ?? "");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingId]);
+
+  // Leaving the room abandons an unfinished edit.
+  useEffect(() => () => cancelEdit(key), [key, cancelEdit]);
 
   useEffect(() => {
     setValue(drafts.get(key) ?? "");
@@ -42,6 +67,7 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
 
   function update(next: string) {
     setValue(next);
+    if (editing) return; // edits aren't drafts and don't announce typing
     drafts.set(key, next);
 
     if (idleTimer.current) clearTimeout(idleTimer.current);
@@ -57,6 +83,13 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
     event?.preventDefault();
     if (!canSend) return;
 
+    if (editing) {
+      if (trimmed !== editing.content) editMessage(room, editing.messageId, trimmed);
+      cancelEdit(key);
+      textareaRef.current?.focus();
+      return;
+    }
+
     if (idleTimer.current) clearTimeout(idleTimer.current);
     sendMessage(room, me.id, trimmed);
     setValue("");
@@ -64,10 +97,29 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
     textareaRef.current?.focus();
   }
 
+  /** ↑ in an empty composer edits your most recent message, like most chat apps. */
+  function editLastMessage(): boolean {
+    const latest = queryClient.getQueryData<MessagesData>(messagesKey(room))?.pages[0]?.messages ?? [];
+    for (let i = latest.length - 1; i >= 0; i--) {
+      const message = latest[i]!;
+      if (message.senderId === me.id) {
+        startEdit(key, { messageId: message.id, content: message.content });
+        return true;
+      }
+    }
+    return false;
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       submit();
+    } else if (event.key === "Escape" && editing) {
+      event.preventDefault();
+      cancelEdit(key);
+    } else if (event.key === "ArrowUp" && !value && !editing && editLastMessage()) {
+      event.preventDefault();
     }
   }
 
@@ -76,6 +128,21 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
   return (
     <form onSubmit={submit} className="shrink-0 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8">
       <div className="mx-auto max-w-3xl">
+        {editing && (
+          <div className="mb-1.5 flex items-center gap-2 px-4 text-xs text-muted-foreground">
+            <Pencil className="size-3.5" />
+            <span className="font-medium text-foreground">Editing message</span>
+            <span className="hidden sm:inline">· Esc to cancel</span>
+            <button
+              type="button"
+              onClick={() => cancelEdit(key)}
+              aria-label="Cancel editing"
+              className="ml-auto grid size-6 place-items-center rounded-full outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        )}
         <div
           className={cn(
             "flex items-end gap-2 rounded-[24px] bg-pill py-1.5 pr-1.5 pl-5 transition-shadow",
@@ -98,7 +165,7 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
           <button
             type="submit"
             disabled={!canSend}
-            aria-label="Send message"
+            aria-label={editing ? "Save edit" : "Send message"}
             className={cn(
               "grid size-9 shrink-0 place-items-center rounded-full transition-colors outline-none",
               "focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -107,7 +174,7 @@ export function Composer({ room, placeholder }: { room: Room; placeholder: strin
                 : "bg-black/[0.06] text-subtle-foreground/60 dark:bg-white/[0.08]"
             )}
           >
-            <ArrowUp className="size-4" strokeWidth={2.5} />
+            {editing ? <Check className="size-4" strokeWidth={2.5} /> : <ArrowUp className="size-4" strokeWidth={2.5} />}
           </button>
         </div>
 

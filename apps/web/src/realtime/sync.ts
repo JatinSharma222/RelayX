@@ -5,6 +5,9 @@ import {
   conversationsKey,
   insertMessage,
   messagesKey,
+  patchMessage,
+  removeMessage,
+  replaceMessage,
   roomKey,
   roomOfMessage,
   type Room,
@@ -135,6 +138,21 @@ export function setSelfStatus(status: SelfStatus): void {
   relay.send({ type: "PRESENCE_SET", payload: { status } });
 }
 
+let queryClientRef: QueryClient | null = null;
+
+/** Edits one of your messages (shown immediately; the server confirms to everyone). */
+export function editMessage(room: Room, messageId: string, content: string): void {
+  if (queryClientRef) {
+    patchMessage(queryClientRef, room, messageId, (m) => ({ ...m, content, isEdited: true }));
+  }
+  relay.send({ type: "MESSAGE_EDIT", payload: { messageId, content } });
+}
+
+export function deleteMessage(room: Room, messageId: string): void {
+  if (queryClientRef) removeMessage(queryClientRef, room, messageId);
+  relay.send({ type: "MESSAGE_DELETE", payload: { messageId } });
+}
+
 /** Make sure the socket is subscribed to a room (e.g. a brand-new DM or channel). */
 export function joinRoom(room: Room): void {
   relay.send({ type: "ROOM_JOIN", payload: { roomId: room.id, roomType: room.type } });
@@ -174,6 +192,7 @@ export function leaveRoom(room: Room): void {
 /** Connects the gateway and keeps caches/stores in sync. Returns a cleanup. */
 export function startRealtime(queryClient: QueryClient, currentUserId: string): () => void {
   const unsubscribers: (() => void)[] = [];
+  queryClientRef = queryClient;
   const on: typeof relay.on = (type, handler) => {
     const off = relay.on(type, handler);
     unsubscribers.push(off);
@@ -195,6 +214,14 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
     const island = useIslandStore.getState();
     if (event.payload.userId === currentUserId) island.setRead(key, marker);
     else island.setPeerRead(key, marker);
+  });
+
+  on("MESSAGE_UPDATED", (event) => {
+    replaceMessage(queryClient, event.payload.message as unknown as WireMessage);
+  });
+
+  on("MESSAGE_DELETED", (event) => {
+    removeMessage(queryClient, { type: event.payload.roomType, id: event.payload.roomId }, event.payload.messageId);
   });
 
   on("MESSAGE_ACK", (event) => {
@@ -256,6 +283,11 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
   });
 
   on("ERROR", (event) => {
+    if (event.payload.code === "FORBIDDEN" || event.payload.code === "NOT_FOUND") {
+      // An edit or delete was refused: our optimistic copy may be wrong, so resync open rooms.
+      void queryClient.invalidateQueries({ queryKey: ["messages"] });
+      return;
+    }
     if (event.payload.code !== "RATE_LIMITED") return;
     useIslandStore.getState().showFlash({ kind: "rate-limited" });
 
@@ -306,6 +338,7 @@ export function startRealtime(queryClient: QueryClient, currentUserId: string): 
 
   return () => {
     clearInterval(pruneTimer);
+    queryClientRef = null;
     unsubscribers.forEach((off) => off());
     relay.stop();
     ackTimers.forEach((timer) => clearTimeout(timer));

@@ -9,6 +9,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/features/auth/session";
 import { roomKey, useMessages, type Room } from "@/lib/queries";
 import { RichText } from "@/lib/rich-text";
+import { MessageActions, MessageActionsProvider } from "./message-actions";
 import { dayLabel, fullTimestamp, sameDay, timeOfDay } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useDocumentVisible } from "@/lib/use-document-visible";
@@ -30,6 +31,7 @@ type DisplayMessage = {
   createdAt: string;
   delivery: "delivered" | OutboxItem["status"];
   clientTempId?: string;
+  isEdited?: boolean;
 };
 
 type Block =
@@ -96,8 +98,11 @@ export function MessageList({
   intro,
   resolveSender,
   typingLabel,
+  canModerate = false,
 }: {
   room: Room;
+  /** Whether you may delete other people's messages here. */
+  canModerate?: boolean;
   /** Accessible name of the message log. */
   label: string;
   /** Shown at the very beginning of the history. */
@@ -130,6 +135,7 @@ export function MessageList({
         content: m.content,
         createdAt: m.createdAt,
         delivery: "delivered" as const,
+        isEdited: m.isEdited,
       }));
 
     const pending: DisplayMessage[] = Object.values(outboxItems)
@@ -289,57 +295,59 @@ export function MessageList({
   const typingNames = typists.filter(Boolean);
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <div
-        ref={scrollRef}
-        onScroll={onScroll}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-        role="log"
-        aria-label={label}
-        aria-live="polite"
-        aria-relevant="additions"
-      >
-        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-4 pt-6 pb-4 sm:px-8">
-          <div ref={topSentinelRef} aria-hidden="true" />
-
-          {isFetchingNextPage && (
-            <div className="flex justify-center py-3">
-              <Spinner className="text-subtle-foreground" />
-            </div>
-          )}
-
-          {!hasNextPage && <div className="pt-10 pb-4">{intro(messages.length === 0)}</div>}
-
-          {blocks.map((block) =>
-            block.kind === "day" ? (
-              <DaySeparator key={block.key} label={block.label} />
-            ) : block.kind === "unread" ? (
-              <UnreadSeparator key={block.key} ref={unreadRef} />
-            ) : (
-              <MessageGroup
-                key={block.key}
-                mine={block.mine}
-                sender={resolveSender(block.senderId)}
-                messages={block.messages}
-              />
-            )
-          )}
-
-          {typingNames.length > 0 && <TypingIndicator label={typingLabel(typingNames)} />}
-        </div>
-      </div>
-
-      {showJump && (
-        <Button
-          size="sm"
-          onClick={() => scrollToBottom(true)}
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md animate-in fade-in"
+    <MessageActionsProvider room={room} myId={me.id} canModerate={canModerate}>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scrollRef}
+          onScroll={onScroll}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+          role="log"
+          aria-label={label}
+          aria-live="polite"
+          aria-relevant="additions"
         >
-          <ArrowDown />
-          New messages
-        </Button>
-      )}
-    </div>
+          <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-4 pt-6 pb-4 sm:px-8">
+            <div ref={topSentinelRef} aria-hidden="true" />
+
+            {isFetchingNextPage && (
+              <div className="flex justify-center py-3">
+                <Spinner className="text-subtle-foreground" />
+              </div>
+            )}
+
+            {!hasNextPage && <div className="pt-10 pb-4">{intro(messages.length === 0)}</div>}
+
+            {blocks.map((block) =>
+              block.kind === "day" ? (
+                <DaySeparator key={block.key} label={block.label} />
+              ) : block.kind === "unread" ? (
+                <UnreadSeparator key={block.key} ref={unreadRef} />
+              ) : (
+                <MessageGroup
+                  key={block.key}
+                  mine={block.mine}
+                  sender={resolveSender(block.senderId)}
+                  messages={block.messages}
+                />
+              )
+            )}
+
+            {typingNames.length > 0 && <TypingIndicator label={typingLabel(typingNames)} />}
+          </div>
+        </div>
+
+        {showJump && (
+          <Button
+            size="sm"
+            onClick={() => scrollToBottom(true)}
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md animate-in fade-in"
+          >
+            <ArrowDown />
+            New messages
+          </Button>
+        )}
+      </div>
+    </MessageActionsProvider>
   );
 }
 
@@ -450,26 +458,37 @@ function MessageBubble({
   const failed = message.delivery === "failed";
   const pending = message.delivery === "queued" || message.delivery === "sending";
 
-  return (
-    <div className={cn("flex flex-col", mine && "items-end")}>
-      <div
-        className={cn(
-          "px-3 py-[7px] text-[15px] leading-[1.35] break-words whitespace-pre-wrap",
-          mine
-            ? cn(MINE_CORNERS[position], "bg-own-message text-own-message-foreground")
-            : cn(THEIR_CORNERS[position], "bg-their-message text-foreground"),
-          pending && "opacity-60",
-          failed && "ring-1 ring-destructive/60"
+  const bubble = (
+    <div
+      className={cn(
+        "min-w-0 px-3 py-[7px] text-[15px] leading-[1.35] break-words whitespace-pre-wrap",
+        mine
+          ? cn(MINE_CORNERS[position], "bg-own-message text-own-message-foreground")
+          : cn(THEIR_CORNERS[position], "bg-their-message text-foreground"),
+        pending && "opacity-60",
+        failed && "ring-1 ring-destructive/60"
+      )}
+    >
+      <RichText
+        text={message.content}
+        linkClassName={cn(
+          "underline underline-offset-2 break-all",
+          mine ? "decoration-current/50 hover:decoration-current" : "text-link decoration-link/40 hover:decoration-link"
         )}
-      >
-        <RichText
-          text={message.content}
-          linkClassName={cn(
-            "underline underline-offset-2 break-all",
-            mine ? "decoration-current/50 hover:decoration-current" : "text-link decoration-link/40 hover:decoration-link"
-          )}
-        />
-      </div>
+      />
+      {message.isEdited && <span className="ml-1.5 align-baseline text-[11px] opacity-55">(edited)</span>}
+    </div>
+  );
+
+  return (
+    <div className={cn("flex max-w-full flex-col", mine && "items-end")}>
+      {message.delivery === "delivered" ? (
+        <MessageActions message={{ id: message.key, senderId: message.senderId, content: message.content }} mine={mine}>
+          {bubble}
+        </MessageActions>
+      ) : (
+        bubble
+      )}
 
       {mine && <DeliveryStatus message={message} />}
     </div>

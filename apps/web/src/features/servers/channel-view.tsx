@@ -155,6 +155,7 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
           label={`Messages in #${channel.name}`}
           resolveSender={resolveSender}
           typingLabel={typingLabel}
+          canModerate={server.data?.role === "OWNER" || server.data?.role === "ADMIN"}
           intro={(isEmpty) => (
             <div>
               <span className="grid size-14 place-items-center rounded-2xl bg-muted text-muted-foreground">

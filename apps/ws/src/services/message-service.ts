@@ -1,6 +1,6 @@
 import { db, messages } from '@repo/database';
 import { createId } from '@paralleldrive/cuid2';
-import { and, eq, lt, desc, or } from 'drizzle-orm';
+import { and, eq, lt, desc, or, isNull, sql } from 'drizzle-orm';
 
 import type { UserId, RoomType } from '@repo/shared';
 
@@ -11,6 +11,18 @@ type CreateMessageInput = {
   clientTempId: string;
   content: string;
 };
+
+export type StoredMessage = typeof messages.$inferSelect;
+
+export type MessageMutationResult =
+  | { ok: true; message: StoredMessage; roomId: string; roomType: RoomType }
+  | { ok: false; code: 'NOT_FOUND' | 'FORBIDDEN' };
+
+function roomOf(message: StoredMessage): { roomId: string; roomType: RoomType } {
+  return message.channelId
+    ? { roomId: message.channelId, roomType: 'CHANNEL' }
+    : { roomId: message.conversationId!, roomType: 'CONVERSATION' };
+}
 
 type GetMessageHistoryInput = {
   roomId: string;
@@ -87,6 +99,64 @@ export class MessageService {
     };
 
   }
+  public async getMessage(messageId: string): Promise<StoredMessage | null> {
+    const [message] = await db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.id, messageId), isNull(messages.deletedAt)))
+      .limit(1);
+    return message ?? null;
+  }
+
+  /** Only the sender may edit, and only live messages. */
+  public async editMessage(
+    userId: UserId,
+    messageId: string,
+    content: string
+  ): Promise<MessageMutationResult> {
+    const existing = await this.getMessage(messageId);
+    if (!existing) return { ok: false, code: 'NOT_FOUND' };
+    if (existing.senderId !== userId) return { ok: false, code: 'FORBIDDEN' };
+
+    if (existing.content === content) {
+      return { ok: true, message: existing, ...roomOf(existing) };
+    }
+
+    const [updated] = await db
+      .update(messages)
+      .set({ content, isEdited: true, updatedAt: sql`now()` })
+      .where(and(eq(messages.id, messageId), isNull(messages.deletedAt)))
+      .returning();
+
+    if (!updated) return { ok: false, code: 'NOT_FOUND' };
+    return { ok: true, message: updated, ...roomOf(updated) };
+  }
+
+  /**
+   * Soft-deletes a message. `canModerate` lets channel owners/admins remove
+   * other people's messages; the caller decides it.
+   */
+  public async deleteMessage(
+    userId: UserId,
+    messageId: string,
+    canModerate: (message: StoredMessage) => Promise<boolean>
+  ): Promise<MessageMutationResult> {
+    const existing = await this.getMessage(messageId);
+    if (!existing) return { ok: false, code: 'NOT_FOUND' };
+    if (existing.senderId !== userId && !(await canModerate(existing))) {
+      return { ok: false, code: 'FORBIDDEN' };
+    }
+
+    const [deleted] = await db
+      .update(messages)
+      .set({ content: '', deletedAt: sql`now()`, updatedAt: sql`now()` })
+      .where(and(eq(messages.id, messageId), isNull(messages.deletedAt)))
+      .returning();
+
+    if (!deleted) return { ok: false, code: 'NOT_FOUND' };
+    return { ok: true, message: deleted, ...roomOf(deleted) };
+  }
+
   public async getMessageHistory(input: GetMessageHistoryInput) {
     const limit = Math.min(Math.max(input.limit || 50, 1), 100);
     let roomCondition;
@@ -129,9 +199,11 @@ export class MessageService {
       .select()
       .from(messages)
       .where(
-        cursorCondition
-          ? and(roomCondition, cursorCondition)
-          : roomCondition
+        and(
+          roomCondition,
+          isNull(messages.deletedAt),
+          cursorCondition
+        )
       )
       .orderBy(desc(messages.createdAt), desc(messages.id))
       .limit(limit + 1);
