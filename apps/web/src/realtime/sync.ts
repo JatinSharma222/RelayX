@@ -22,6 +22,7 @@ import {
 import { loadSession, saveSession } from "@/lib/local-session";
 import { mentions } from "@/lib/mentions";
 import { plainText } from "@/lib/rich-text";
+import { focusUntil, useFocusStore } from "@/state/focus";
 import { useIslandStore } from "@/state/island";
 import {
   useOutboxStore,
@@ -147,8 +148,27 @@ export function stopTyping(room: Room): void {
 }
 
 export function setSelfStatus(status: SelfStatus): void {
+  // Choosing another status by hand ends focus (and shows what you missed).
+  if (status !== "DND") useFocusStore.getState().finish(true);
   usePresenceStore.getState().setSelf(status);
   relay.send({ type: "PRESENCE_SET", payload: { status } });
+}
+
+/** Do Not Disturb until a time; your current status comes back afterwards. */
+export function startFocus(preset: Parameters<typeof focusUntil>[0]): void {
+  const previous = usePresenceStore.getState().self;
+  useFocusStore.getState().begin(focusUntil(preset), previous === "DND" ? "ONLINE" : previous);
+  setSelfStatus("DND");
+}
+
+export function endFocus(): void {
+  const session = useFocusStore.getState().finish(true);
+  if (session && usePresenceStore.getState().self === "DND") setSelfStatus(session.previous);
+}
+
+function checkFocusExpiry(): void {
+  const session = useFocusStore.getState().session;
+  if (session && new Date(session.until).getTime() <= Date.now()) endFocus();
 }
 
 let queryClientRef: QueryClient | null = null;
@@ -509,6 +529,7 @@ export function startRealtime(
 
     // A message arriving ends that person's typing indicator.
     useTypingStore.getState().set(key, message.senderId, "", false);
+    useFocusStore.getState().record(key);
 
     const island = useIslandStore.getState();
     const visible = document.visibilityState === "visible";
@@ -602,6 +623,8 @@ export function startRealtime(
   );
 
   const pruneTimer = setInterval(() => useTypingStore.getState().prune(), 1_000);
+  checkFocusExpiry();
+  const focusTimer = setInterval(checkFocusExpiry, 10_000);
   window.addEventListener("pagehide", flushPendingDeletes);
   unsubscribers.push(() => window.removeEventListener("pagehide", flushPendingDeletes));
 
@@ -609,6 +632,7 @@ export function startRealtime(
 
   return () => {
     clearInterval(pruneTimer);
+    clearInterval(focusTimer);
     flushPendingDeletes();
     if (summaryTimer) clearTimeout(summaryTimer);
     summaryTimer = null;

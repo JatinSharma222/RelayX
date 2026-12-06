@@ -1,4 +1,4 @@
-import { Bell, BellOff, Check, Keyboard, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
+import { Bell, BellOff, Check, Keyboard, LogOut, Monitor, Moon, MoonStar, Sun, UserRound } from "lucide-react";
 
 import { PRESENCE_LABEL, PresenceDot } from "@/components/presence";
 import { UserAvatar } from "@/components/user-avatar";
@@ -19,7 +19,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useCurrentUser, useLogout } from "@/features/auth/session";
 import { setNotificationsEnabled, useNotificationSetting } from "@/realtime/notifications";
-import { setSelfStatus } from "@/realtime/sync";
+import { endFocus, setSelfStatus, startFocus } from "@/realtime/sync";
+import { useFocusRemaining, useFocusStore } from "@/state/focus";
 import { useConnection, usePresenceStore, type SelfStatus } from "@/state/live";
 import { useTheme, type ThemePreference } from "@/lib/theme";
 
@@ -53,6 +54,8 @@ export function YouMenu({
   const logout = useLogout();
   const { preference, setPreference } = useTheme();
   const notifications = useNotificationSetting();
+  const focus = useFocusStore((state) => state.session);
+  const focusLeft = useFocusRemaining(focus?.until);
 
   // Before the gateway confirms us, show ourselves as offline rather than lie.
   const shownStatus = connection.status === "open" ? self : "OFFLINE";
@@ -106,6 +109,28 @@ export function YouMenu({
         <DropdownMenuSeparator />
 
         <DropdownMenuGroup>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <MoonStar />
+              <span className="flex-1">Focus</span>
+              {focus && <span className="text-xs text-muted-foreground tabular-nums">{focusLeft}</span>}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-52">
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                Do Not Disturb, then back to your status
+              </DropdownMenuLabel>
+              <DropdownMenuItem onSelect={() => startFocus("30m")}>For 30 minutes</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => startFocus("1h")}>For 1 hour</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => startFocus("2h")}>For 2 hours</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => startFocus("tomorrow")}>Until tomorrow, 9:00</DropdownMenuItem>
+              {focus && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={endFocus}>End focus now</DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           <DropdownMenuItem onSelect={onEditProfile}>
             <UserRound />
             Edit profile

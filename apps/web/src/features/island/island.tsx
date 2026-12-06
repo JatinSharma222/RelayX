@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useNavigate } from "react-router";
-import { AlertCircle, ArrowRight, ArrowUp, Check, CloudOff, LogIn, RefreshCw, Reply, Trash2, Undo2, X } from "lucide-react";
+import { AlertCircle, ArrowRight, ArrowUp, Check, CloudOff, LogIn, Moon, RefreshCw, Reply, Trash2, Undo2, X } from "lucide-react";
 
 import { Spinner } from "@/components/ui/spinner";
 import { UserAvatar } from "@/components/user-avatar";
@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 import { relay } from "@/realtime/relay-client";
 import { useCurrentUser } from "@/features/auth/session";
 import type { Room } from "@/lib/queries";
-import { retryAllFailed, runUndo, sendMessageWithUndo } from "@/realtime/sync";
+import { endFocus, retryAllFailed, runUndo, sendMessageWithUndo, startFocus } from "@/realtime/sync";
+import { useFocusRemaining, useFocusStore, type FocusSummary } from "@/state/focus";
 import { useIslandStore, type FlashActivity, type IncomingActivity, type UndoActivity } from "@/state/island";
 import { nextUnreadPath, useUnreadDigest } from "@/state/unread-digest";
 import { useConnection, useOutboxStore } from "@/state/live";
@@ -20,6 +21,7 @@ import { useConnection, useOutboxStore } from "@/state/live";
  */
 
 const INCOMING_MS = 5_000;
+const FOCUS_SUMMARY_MS = 15_000;
 /** Matches the delay before an undoable delete is sent. */
 const UNDO_MS = 5_000;
 const RESTORED_MS = 2_500;
@@ -37,7 +39,8 @@ type Activity =
   | { kind: "failed"; count: number }
   | { kind: "undo"; undo: UndoActivity }
   | { kind: "incoming"; activity: IncomingActivity }
-  | { kind: "flash"; flash: FlashActivity };
+  | { kind: "flash"; flash: FlashActivity }
+  | { kind: "focus-summary"; summary: FocusSummary };
 
 function useDelayedTrue(value: boolean, delay: number): boolean {
   const [delayed, setDelayed] = useState(false);
@@ -57,6 +60,7 @@ function useActivity(): Activity {
   const incoming = useIslandStore((s) => s.incoming);
   const flash = useIslandStore((s) => s.flash);
   const undo = useIslandStore((s) => s.undo);
+  const focusSummary = useFocusStore((s) => s.summary);
   const outbox = useOutboxStore((s) => s.items);
 
   const items = Object.values(outbox);
@@ -76,6 +80,7 @@ function useActivity(): Activity {
   if (flash?.kind === "restored") return { kind: "flash", flash };
   if (incoming) return { kind: "incoming", activity: incoming };
   if (flash) return { kind: "flash", flash };
+  if (focusSummary) return { kind: "focus-summary", summary: focusSummary };
   return { kind: "rest", connected: connection.status === "open" };
 }
 
@@ -98,6 +103,8 @@ function describe(activity: Activity): string {
       return "Connection lost. Reconnecting.";
     case "failed":
       return `${plural(activity.count, "message")} didn't send.`;
+    case "focus-summary":
+      return `Focus ended. ${plural(activity.summary.messages, "message")} arrived in ${plural(activity.summary.rooms, "room")}.`;
     case "undo":
       return `${activity.undo.label}. Undo is available for a few seconds.`;
     case "incoming":
@@ -138,6 +145,7 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
   const activity = useActivity();
   const center = useAnchorCenter(anchorRef);
   const digest = useUnreadDigest();
+  const focusing = useFocusStore((s) => s.session !== null);
   const navigate = useNavigate();
   const clearIncoming = useIslandStore((s) => s.clearIncoming);
   const clearFlash = useIslandStore((s) => s.clearFlash);
@@ -158,12 +166,16 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
         ? `flash-${activity.flash.version}`
         : activity.kind === "undo"
           ? `undo-${activity.undo.version}`
-          : null;
+          : activity.kind === "focus-summary"
+            ? `focus-${activity.summary.version}`
+            : null;
 
   useEffect(() => {
     if (!transientKey || paused || replying) return;
     const duration =
-      activity.kind === "undo"
+      activity.kind === "focus-summary"
+        ? FOCUS_SUMMARY_MS
+        : activity.kind === "undo"
         ? UNDO_MS
         : activity.kind === "incoming"
         ? INCOMING_MS
@@ -173,17 +185,19 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
     const timer = setTimeout(() => {
       if (activity.kind === "incoming") clearIncoming();
       else if (activity.kind === "undo") clearUndo(activity.undo.token);
+      else if (activity.kind === "focus-summary") useFocusStore.getState().clearSummary();
       else clearFlash();
     }, duration);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transientKey, paused]);
 
-  const dismissible = activity.kind === "incoming" || activity.kind === "flash";
+  const dismissible = activity.kind === "incoming" || activity.kind === "flash" || activity.kind === "focus-summary";
 
   function dismiss() {
     if (activity.kind === "incoming") clearIncoming();
     if (activity.kind === "flash") clearFlash();
+    if (activity.kind === "focus-summary") useFocusStore.getState().clearSummary();
   }
 
   const description = describe(activity);
@@ -228,7 +242,9 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
             replying
               ? `reply-${replyTarget.roomKey}`
               : activity.kind === "rest"
-              ? digest.messages > 0
+              ? focusing
+                ? "rest-focus"
+                : digest.messages > 0
                 ? "rest-digest" // stays mounted on hover so clicks land
                 : `rest-${hoverRest}`
               : (transientKey ?? activity.kind)
@@ -284,6 +300,27 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
               <IslandAction onClick={retryAllFailed}>
                 <RefreshCw className="size-3.5" />
                 Retry
+              </IslandAction>
+            </Row>
+          )}
+
+          {activity.kind === "focus-summary" && (
+            <Row icon={<Moon className="size-4 text-island-muted" />}>
+              <span>
+                Focus ended
+                <span className="text-island-muted">
+                  {" "}
+                  · {plural(activity.summary.messages, "message")} in {plural(activity.summary.rooms, "room")}
+                </span>
+              </span>
+              <IslandAction
+                onClick={() => {
+                  useFocusStore.getState().clearSummary();
+                  const path = nextUnreadPath(useIslandStore.getState());
+                  if (path) navigate(path);
+                }}
+              >
+                Show
               </IslandAction>
             </Row>
           )}
@@ -404,6 +441,34 @@ function Morph({
 function Rest({ connected, expanded }: { connected: boolean; expanded: boolean }) {
   const digest = useUnreadDigest();
   const navigate = useNavigate();
+  const focus = useFocusStore((s) => s.session);
+  const remaining = useFocusRemaining(focus?.until);
+
+  // Focus mode: a quiet countdown, how much has piled up, and a way out.
+  if (focus) {
+    return (
+      <div className="flex h-8 items-center gap-2 pr-1 pl-3 text-xs">
+        <Moon className="size-3.5 text-island-muted" />
+        <span className="font-medium">Focus</span>
+        <span className="text-island-muted tabular-nums">{remaining}</span>
+        {focus.messages > 0 && (
+          <span className="rounded-full bg-island-foreground/15 px-1.5 py-px text-[11px] tabular-nums">
+            +{focus.messages}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={endFocus}
+          className={cn(
+            "h-6 overflow-hidden rounded-full bg-island-foreground/12 text-[11px] font-medium outline-none transition-all hover:bg-island-foreground/20 focus-visible:ring-2 focus-visible:ring-island-muted",
+            expanded ? "w-11 opacity-100" : "w-0 opacity-0 focus-visible:w-11 focus-visible:opacity-100"
+          )}
+        >
+          End
+        </button>
+      </div>
+    );
+  }
 
   // Something to catch up on: say how much, and jump to it on click.
   if (digest.messages > 0) {
@@ -430,7 +495,7 @@ function Rest({ connected, expanded }: { connected: boolean; expanded: boolean }
   }
 
   return (
-    <div className="flex h-7 items-center gap-2 px-3 text-xs" aria-hidden={!expanded}>
+    <div className="flex h-7 items-center gap-2 px-3 text-xs">
       <span
         className={cn(
           "size-1.5 rounded-full transition-colors",
@@ -438,9 +503,19 @@ function Rest({ connected, expanded }: { connected: boolean; expanded: boolean }
         )}
       />
       {expanded ? (
-        <span className="text-island-muted">{connected ? "Connected" : "Connecting…"}</span>
+        <>
+          <span className="text-island-muted">{connected ? "Connected" : "Connecting…"}</span>
+          <button
+            type="button"
+            onClick={() => startFocus("30m")}
+            className="-mr-2 flex h-5 items-center gap-1 rounded-full bg-island-foreground/12 px-2 text-[11px] font-medium outline-none hover:bg-island-foreground/20 focus-visible:ring-2 focus-visible:ring-island-muted"
+          >
+            <Moon className="size-3" />
+            Focus 30m
+          </button>
+        </>
       ) : (
-        <span className="h-1 w-6 rounded-full bg-island-foreground/15" />
+        <span className="h-1 w-6 rounded-full bg-island-foreground/15" aria-hidden="true" />
       )}
     </div>
   );
