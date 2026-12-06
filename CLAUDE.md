@@ -12,7 +12,7 @@ RelayX is a distributed real-time messaging backend (Discord-style servers/chann
 - DB (Drizzle): `bun run db:generate` after editing `packages/database/src/schema.ts`, then `bun run db:migrate`. `db:push` / `db:studio` also available.
 - Type-check: `bunx tsc --noEmit -p .` (backend + packages) and `bunx tsc --noEmit -p apps/web` (web has its own tsconfig with the `@/` alias). No lint config exists.
 - Tests: none yet; use `bun test` (`bun test path/to/file.test.ts` for one file).
-- Demo data (dev only): `bun run db:seed:demo` creates "Northwind Studio" (10 channels, threads, reactions, mentions, 5 DMs); log in as `maya_chen` / `demo-password`, or `SEED_USER=<your username> bun run db:seed:demo` to add your account. Re-running replaces it (demo users use the `@demo.relayx.local` email domain). Check UI work against this state.
+- Demo data (dev only): `bun run db:seed:demo` creates "Northwind Studio" (10 channels: threads, pins, edits, code, muted/pinned rooms, mentions, read receipts; 5 DMs) plus a second server "Climbing Crew"; every demo user is a real account with password `demo-password` (header of `apps/server/scripts/seed-demo.ts` maps each room to the feature it shows); log in as `maya_chen` / `demo-password`, or `SEED_USER=<your username> bun run db:seed:demo` to add your account. Re-running replaces it (demo users use the `@demo.relayx.local` email domain). Check UI work against this state.
 - Web: `bun run dev:web` (Vite on :5173). Its dev proxy maps `/api` → server and `/ws` → gateway so the auth cookie is same-origin; production needs the same reverse-proxy layout. `bun run --filter @app/web build` for a production build.
 
 ## Layout
