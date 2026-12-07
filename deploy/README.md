@@ -67,9 +67,15 @@ docker compose run --rm seed
 grep DEMO_PASSWORD .env
 ```
 
-Log in as `maya_chen` with that password. To take Maya's seat with your own account, sign up first and run `docker compose run --rm -e SEED_USER=<username> seed`.
+The sign-in page fills in `maya_chen` / `demo-password`, so any visitor can look around as Maya. The other demo accounts use the private `DEMO_PASSWORD`. Don't share anything private with Maya: every visitor can read it.
 
-Running the seed again **replaces** the demo servers and accounts, including anything posted in them.
+Maya owns Northwind Studio, so visitors can delete things there. Reset the demo every night at 04:00 IST (the server clock is UTC):
+
+```sh
+(crontab -l 2>/dev/null | grep -v 'run --rm -T seed'; echo '30 22 * * * cd /opt/relayx && docker compose run --rm -T seed > seed.log 2>&1') | crontab -
+```
+
+Each reset **replaces** the demo accounts and every server they own, including anything posted there, and signs demo users out. Other accounts and servers are kept, apart from messages the demo accounts sent and DMs with them.
 
 ## Day to day
 - **Deploy:** push, then run the Deploy workflow. Expect a few seconds of downtime; clients reconnect.

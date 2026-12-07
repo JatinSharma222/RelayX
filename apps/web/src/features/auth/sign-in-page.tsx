@@ -60,7 +60,9 @@ export function SignInPage() {
   const formError =
     error?.status === 401
       ? DEMO_LOGIN && values.emailOrUsername.trim() === DEMO_LOGIN.emailOrUsername
-        ? "The demo account doesn't exist yet. Run `bun run db:seed:demo` and try again."
+        ? import.meta.env.DEV
+          ? "The demo account doesn't exist yet. Run `bun run db:seed:demo` and try again."
+          : "The demo password is demo-password. If that doesn't work, try again in a minute."
         : "That username or password doesn't match."
       : error?.message;
 

@@ -29,6 +29,8 @@ RUN bun install --frozen-lockfile --filter @app/web
 COPY tsconfig.json ./
 COPY packages/shared packages/shared
 COPY apps/web apps/web
+# Fills in the public demo account (maya_chen) on the sign-in page.
+ENV VITE_DEMO_LOGIN=true
 RUN bun run --filter @app/web build
 
 FROM caddy:2-alpine AS web
