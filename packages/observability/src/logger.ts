@@ -17,12 +17,28 @@ function logDirectory(): string {
  *
  * - JSON lines to `logs/<service>.log` — tailed by Alloy and shipped to Loki.
  * - Human-readable lines to stdout for local development.
+ * - In production: JSON lines to stdout only, so Docker rotates them and no
+ *   log file grows on the server's disk.
  *
  * Level comes from LOG_LEVEL (default "info"). pino-pretty is used as a plain
  * stream rather than a worker-thread transport, which keeps it simple under Bun.
  */
 export function createLogger(service: string): Logger {
   const level = process.env.LOG_LEVEL ?? "info";
+  const options: pino.LoggerOptions = {
+    level,
+    base: { service },
+    timestamp: pino.stdTimeFunctions.isoTime,
+    formatters: {
+      // `level` as a word ("info") rather than a number, for readable Loki labels.
+      level: (label) => ({ level: label }),
+    },
+  };
+
+  if (process.env.NODE_ENV === "production") {
+    return pino(options, pino.destination({ dest: 1, sync: true }));
+  }
+
   const file = path.join(logDirectory(), `${service}.log`);
 
   const streams: pino.StreamEntry[] = [
@@ -43,16 +59,5 @@ export function createLogger(service: string): Logger {
     },
   ];
 
-  return pino(
-    {
-      level,
-      base: { service },
-      timestamp: pino.stdTimeFunctions.isoTime,
-      formatters: {
-        // `level` as a word ("info") rather than a number, for readable Loki labels.
-        level: (label) => ({ level: label }),
-      },
-    },
-    pino.multistream(streams)
-  );
+  return pino(options, pino.multistream(streams));
 }
