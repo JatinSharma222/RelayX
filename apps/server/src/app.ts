@@ -15,6 +15,10 @@ import { registry } from "./observability";
 
 const app = express();
 
+// In production the only way in is through Caddy, so its X-Forwarded-For is
+// the real client IP (used by the auth rate limits).
+if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
+
 app.use(requestObservability);
 app.get("/metrics", metricsHandler(registry));
 app.use(express.json());
