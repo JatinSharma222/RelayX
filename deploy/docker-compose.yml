@@ -1,0 +1,142 @@
+# Production stack for one small server. Lives in /opt/relayx next to .env;
+# the deploy workflow copies it there. See deploy/README.md.
+name: relayx-prod
+
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-app: &app
+  <<: *defaults
+  image: ghcr.io/jatinsharma222/relayx-app:${IMAGE_TAG:?set IMAGE_TAG in .env}
+
+x-database-url: &database-url postgresql://relayx:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/relayx
+
+services:
+  web:
+    <<: *defaults
+    image: ghcr.io/jatinsharma222/relayx-web:${IMAGE_TAG}
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - caddy_data:/data # certificates
+      - caddy_config:/config
+    depends_on:
+      server:
+        condition: service_healthy
+      ws:
+        condition: service_healthy
+    mem_limit: 128m
+
+  server:
+    <<: *app
+    command: ["bun", "apps/server/src/index.ts"]
+    environment:
+      DATABASE_URL: *database-url
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "bun", "-e", "process.exit((await fetch('http://127.0.0.1:3000/health')).ok ? 0 : 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    mem_limit: 512m
+
+  ws:
+    <<: *app
+    command: ["bun", "apps/ws/src/index.ts"]
+    environment:
+      DATABASE_URL: *database-url
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "process.exit((await fetch('http://127.0.0.1:9091/metrics')).ok ? 0 : 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    mem_limit: 384m
+
+  # Runs once per deploy; the apps only start if it succeeds.
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["bun", "packages/database/src/migrate.ts"]
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Only runs when asked: docker compose run --rm seed
+  seed:
+    <<: *app
+    profiles: [seed]
+    restart: "no"
+    command: ["bun", "apps/server/scripts/seed-demo.ts"]
+    environment:
+      DATABASE_URL: *database-url
+      ALLOW_DEMO_SEED: "true"
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      SEED_USER: ${SEED_USER:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  postgres:
+    <<: *defaults
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: relayx
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: relayx
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      # -h: don't report ready during the first-run setup, which is socket-only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U relayx -d relayx"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 1s
+    mem_limit: 512m
+
+  # Only used for pub/sub, so nothing is written to disk.
+  redis:
+    <<: *defaults
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+    mem_limit: 96m
+
+volumes:
+  pg_data:
+  caddy_data:
+  caddy_config:

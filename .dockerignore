@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+.git
+.github
+logs
+docs
+loadtest
+observability
+**/*.log
+**/*.png
+**/*.tsbuildinfo
+.DS_Store
