@@ -23,6 +23,11 @@ RelayX is a distributed real-time messaging backend (Discord-style servers/chann
 - `packages/observability` (`@repo/observability`) — server-only: `createLogger(service)` (pino → `logs/<service>.log` JSON for Loki + pretty stdout) and `createMetrics(service)` (prom-client registry with process metrics). Keep it out of `@repo/shared`, which the browser bundles.
 - `packages/shared` (`@repo/shared`) — Zod schemas + TS types shared by both apps: WS client/server event unions (`types/websocket.ts`), Redis event schema, `ErrorCodes`, `Limits`.
 
+## Deployment
+- Production is one ARM EC2 instance running `deploy/docker-compose.yml` at `relayx.jatin-sharma.tech`; setup and operations are in `deploy/README.md`. The root `Dockerfile` has two targets: `app` (API, gateway, migrations, seed — by command) and `web` (Caddy + Vite build, `deploy/Caddyfile`). `.github/workflows/deploy.yml` (manual) builds to GHCR and deploys over SSH.
+- The `app` image installs only `@app/server` and `@app/ws` dependencies, so every import must be declared in that workspace's own `package.json`; a new workspace also needs its `package.json` copied in the Dockerfile.
+- `NODE_ENV=production` switches on: JSON logs to stdout only, secure cookies, `trust proxy` (Caddy) and the login/signup rate limits. Migrations run on each deploy via `packages/database/src/migrate.ts`. The demo seed needs `ALLOW_DEMO_SEED=true` and a private `DEMO_PASSWORD` there.
+
 ## Key architecture points
 - **Horizontal fan-out via Redis pub/sub**: after persisting a message, the gateway publishes a `RedisRoomEvent` on channel `relayx:room-events`; every gateway instance subscribes and broadcasts `MESSAGE_NEW` to its local room members. The sender gets a direct `MESSAGE_ACK`. Presence and typing are **not** routed through Redis — they are per-instance only.
 - **Servers/channels** HTTP API lives in `apps/server/src/services/server.service.ts` (create/join by 8-char invite code/leave, members, channels; non-members get 404). On auth the gateway also joins sockets to all their channel rooms.
