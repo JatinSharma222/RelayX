@@ -127,7 +127,7 @@ async function main() {
 
   // Your account, if asked for: it takes Maya's place as the viewer.
   let viewerId: string = p.maya_chen;
-  const seedUser = process.env.SEED_USER?.trim();
+  const seedUser = process.env.SEED_USER?.trim() || undefined;
   if (seedUser) {
     const [found] = await db.select({ id: users.id }).from(users).where(eq(users.username, seedUser)).limit(1);
     if (!found) {
