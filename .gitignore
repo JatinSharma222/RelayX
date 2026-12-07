@@ -53,3 +53,6 @@ build/
 # VS Code
 .vscode/
 
+
+# Private deployment notes (local only)
+developement/
