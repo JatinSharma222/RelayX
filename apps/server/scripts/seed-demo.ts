@@ -1,5 +1,5 @@
 /**
- * Dev-only demo data: a small product studio, Northwind Studio, in the last
+ * Demo data: a small product studio, Northwind Studio, in the last
  * week before shipping v2 of their field-notes app, plus a weekend climbing
  * group. Every person is a real account (password `demo-password`), so you can
  * sign in as any of them in a second browser and watch things happen live.
@@ -22,6 +22,9 @@
  *   Mentions       several @you across rooms, for the Mentions & reactions page
  *   Climbing Crew  a second server you're a plain member of (owned by Theo)
  *
+ * In production it only runs with ALLOW_DEMO_SEED=true and a private
+ * DEMO_PASSWORD (see deploy/README.md), because `demo-password` is public.
+ *
  * Re-running replaces the previous demo data. Demo accounts use the
  * @demo.relayx.local email domain, which is how they're found and removed.
  */
@@ -43,13 +46,20 @@ import {
 
 import { hashPassword } from "../src/utils/password";
 
-if (process.env.NODE_ENV === "production") {
-  console.error("Refusing to seed demo data in production.");
+const DEV_PASSWORD = "demo-password";
+const isProduction = process.env.NODE_ENV === "production";
+const PASSWORD = process.env.DEMO_PASSWORD || DEV_PASSWORD;
+
+if (isProduction && process.env.ALLOW_DEMO_SEED !== "true") {
+  console.error("Refusing to seed demo data in production without ALLOW_DEMO_SEED=true.");
+  process.exit(1);
+}
+if (isProduction && (PASSWORD === DEV_PASSWORD || PASSWORD.length < 12)) {
+  console.error("Set DEMO_PASSWORD to a private password of at least 12 characters.");
   process.exit(1);
 }
 
 const DOMAIN = "demo.relayx.local";
-const PASSWORD = "demo-password";
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
@@ -460,8 +470,9 @@ async function main() {
 
   const others = PEOPLE.map(([username]) => username).filter((username) => p[username] !== me);
   console.log(`Seeded "Northwind Studio" (${CHANNELS.length} channels), "Climbing Crew" (2 channels) and 5 DMs.`);
-  console.log(`Log in as ${viewerName}${seedUser ? "" : ` / ${PASSWORD}`} and start in #launch.`);
-  console.log(`Every demo account uses the password "${PASSWORD}": ${others.join(", ")}.`);
+  const shownPassword = isProduction ? "your DEMO_PASSWORD" : PASSWORD;
+  console.log(`Log in as ${viewerName}${seedUser ? "" : ` / ${shownPassword}`} and start in #launch.`);
+  console.log(`Every demo account uses the same password (${shownPassword}): ${others.join(", ")}.`);
   process.exit(0);
 }
 
