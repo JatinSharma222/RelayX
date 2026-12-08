@@ -38,7 +38,7 @@ export function TopBar({
   return (
     <header
       className={cn(
-        "flex h-topbar shrink-0 items-center gap-2 border-b border-hairline pt-[env(safe-area-inset-top)] pr-3 pl-3 md:pl-4",
+        "flex h-[calc(var(--rx-topbar-h)+env(safe-area-inset-top,0px))] shrink-0 items-center gap-2 border-b border-hairline pt-safe-top pr-3 pl-3 md:pl-4",
         className
       )}
     >
@@ -62,7 +62,7 @@ export function TopBar({
       {/* The pill: the text area opens search; the two icons at its end are their own buttons. */}
       <div
         className={cn(
-          "flex h-8 w-full min-w-0 items-center rounded-full bg-pill pr-1 ring-1 ring-hairline transition-colors md:ml-1 md:w-[40%] md:max-w-xl",
+          "flex h-8 w-full min-w-0 items-center rounded-full bg-pill pr-1 ring-1 ring-hairline transition-colors touch:h-10 touch:pr-0 md:ml-1 md:w-[40%] md:max-w-xl md:max-lg:max-w-64",
           "focus-within:ring-foreground/25 hover:bg-row-active"
         )}
       >
@@ -70,7 +70,7 @@ export function TopBar({
           type="button"
           onClick={onSearch}
           aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-          className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-full pl-3.5 text-left text-[0.75rem] text-muted-foreground outline-none hover:text-foreground"
+          className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-full pl-3.5 text-left text-[0.75rem] text-muted-foreground outline-none hover:text-foreground touch:text-[0.9375rem]"
         >
           <span className="truncate">Search RelayX</span>
           <Kbd className="ml-auto hidden bg-transparent lg:inline-flex">{isMac ? "⌘K" : "Ctrl K"}</Kbd>
@@ -83,7 +83,7 @@ export function TopBar({
         >
           <SlidersHorizontal />
         </BarButton>
-        <BarButton label="Search" onClick={onSearch} className="size-6">
+        <BarButton label="Search" onClick={onSearch} className="size-6 max-md:hidden">
           <Search />
         </BarButton>
       </div>

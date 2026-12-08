@@ -22,12 +22,14 @@ import { useRealtime } from "@/realtime/use-realtime";
 import { ShortcutsDialog, useRoomShortcuts } from "./keyboard";
 import { ListColumn } from "./list-column";
 import { Rail } from "./rail";
+import { TabBar } from "./tab-bar";
 import { TopBar } from "./top-bar";
 
 export function AppShell() {
   const me = useCurrentUser();
   const { conversationId, serverId, channelId } = useParams();
   const mentionsOpen = useMatch("/mentions") !== null;
+  const catchUpOpen = useMatch("/catch-up") !== null;
   const [commandOpen, setCommandOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -51,13 +53,15 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // On mobile the navigation and the open room are separate screens.
-  const roomOpen = Boolean(conversationId || channelId || mentionsOpen);
+  // On phones the room list and the content are separate screens. Catch up and
+  // Mentions are tabs beside the list; an open room takes the whole screen.
+  const roomOpen = Boolean(conversationId || channelId);
+  const contentOpen = roomOpen || mentionsOpen || catchUpOpen;
   const [sidebarOpen, toggleSidebar] = useSidebarOpen();
 
   return (
     // One full-window glass surface over the warm ambient backdrop; columns split by hairlines.
-    <div className="h-dvh">
+    <div className="h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
       <div className="flex h-full flex-col overflow-hidden bg-glass backdrop-blur-2xl backdrop-saturate-150">
         <TopBar
           sidebarOpen={sidebarOpen}
@@ -72,13 +76,13 @@ export function AppShell() {
           <Rail
             activeServerId={serverId}
             onAddServer={() => setAddServer("create")}
-            className={cn(roomOpen && "max-md:hidden", !sidebarOpen && "md:hidden")}
+            className={cn(contentOpen && "max-md:hidden", !sidebarOpen && "md:hidden")}
           />
 
           <div
             className={cn(
-              "min-w-0 flex-1 border-r border-hairline md:w-sidebar md:flex-none",
-              roomOpen && "max-md:hidden",
+              "min-w-0 flex-1 border-hairline md:w-sidebar md:flex-none md:border-r",
+              contentOpen && "max-md:hidden",
               !sidebarOpen && "md:hidden"
             )}
           >
@@ -94,7 +98,7 @@ export function AppShell() {
             />
           </div>
 
-          <main ref={mainRef} className={cn("relative flex min-w-0 flex-1 flex-col", !roomOpen && "max-md:hidden")}>
+          <main ref={mainRef} className={cn("relative flex min-w-0 flex-1 flex-col", !contentOpen && "max-md:hidden")}>
             {mentionsOpen ? (
               <MentionsView />
             ) : conversationId ? (
@@ -112,6 +116,11 @@ export function AppShell() {
             )}
           </main>
         </div>
+
+        <TabBar
+          active={mentionsOpen ? "mentions" : catchUpOpen ? "catch-up" : "chats"}
+          className={cn(roomOpen && "hidden")}
+        />
       </div>
 
       <Island anchorRef={mainRef} />
@@ -209,7 +218,7 @@ function Welcome({
           />
         </div>
 
-        <p className="mt-8 text-sm text-subtle-foreground">
+        <p className="mt-8 text-sm text-subtle-foreground pointer-coarse:hidden">
           Tip: press <Kbd>{isMac ? "⌘K" : "Ctrl K"}</Kbd> anytime to search.
         </p>
       </div>

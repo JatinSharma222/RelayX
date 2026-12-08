@@ -41,7 +41,6 @@ export function MentionsView() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <RoomHeader
-        backTo="/"
         leading={
           <span className="grid size-8 place-items-center rounded-lg bg-foreground/[0.05]">
             <AtSign className="size-4 text-muted-foreground" />

@@ -102,7 +102,8 @@ export function ListColumn({
       )}
 
       <nav aria-label="Conversations and channels" className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-3 pb-4">
-        <ul className="space-y-0.5">
+        {/* Phones reach these from the tab bar, the top bar and the rail's "+". */}
+        <ul className="space-y-0.5 max-md:hidden">
           <li>
             <SoonRow icon={<MessagesSquare />} label="Threads" />
           </li>
@@ -122,7 +123,7 @@ export function ListColumn({
           </li>
         </ul>
 
-        <div className="-mx-2.5 mt-3 h-px bg-hairline" aria-hidden="true" />
+        <div className="-mx-2.5 mt-3 h-px bg-hairline max-md:hidden" aria-hidden="true" />
 
         {filter === "unread" && (
           <button

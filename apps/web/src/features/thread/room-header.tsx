@@ -17,8 +17,8 @@ export function RoomHeader({
   actions,
   onTitleClick,
 }: {
-  /** Where the mobile back button goes. */
-  backTo: string;
+  /** Where the phone back button goes; none on top-level screens. */
+  backTo?: string;
   leading?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
@@ -32,11 +32,13 @@ export function RoomHeader({
   return (
     <header className="sticky top-0 z-10 shrink-0 border-b border-hairline px-2 sm:px-3">
       <div className="flex h-pane-header items-center gap-1">
-        <Button asChild variant="ghost" size="icon" className="md:hidden" aria-label="Back">
-          <Link to={backTo}>
-            <ChevronLeft className="size-5" />
-          </Link>
-        </Button>
+        {backTo && (
+          <Button asChild variant="ghost" size="icon" className="max-md:size-10 md:hidden" aria-label="Back">
+            <Link to={backTo}>
+              <ChevronLeft className="size-6" />
+            </Link>
+          </Button>
+        )}
 
         <Title
           {...(onTitleClick ? { onClick: onTitleClick, type: "button" as const } : {})}

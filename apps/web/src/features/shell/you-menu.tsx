@@ -66,7 +66,7 @@ export function YouMenu({
   const shownStatus = connection.status === "open" ? self : "OFFLINE";
 
   // Narrow screens: no flyouts. A submenu slides in over the menu's contents (iOS-style).
-  const narrow = useMediaQuery("(max-width: 639px)");
+  const narrow = useMediaQuery("(max-width: 767.98px)");
   const [page, setPage] = useState<Page>("main");
   const [cameBack, setCameBack] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -247,7 +247,7 @@ export function YouMenu({
                 {notifications === "on" && <Check className="ml-auto" />}
               </DropdownMenuItem>
             )}
-            {onShowShortcuts && (
+            {onShowShortcuts && !narrow && (
               <DropdownMenuItem onSelect={onShowShortcuts}>
                 <Keyboard />
                 Keyboard shortcuts

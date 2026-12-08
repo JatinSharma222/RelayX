@@ -10,6 +10,7 @@ import { jumpToMessage } from "@/features/thread/message-actions";
 import { AvatarStack, HeaderAction, RoomHeader } from "@/features/thread/room-header";
 import { SidePanelFrame, ThreadPanel } from "@/features/thread/side-panel";
 import { roomKey, useMembers, usePins, useServer, type Room } from "@/lib/queries";
+import { PHONE, useMediaQuery } from "@/lib/use-media-query";
 import { joinRoom } from "@/realtime/sync";
 import { useIslandStore } from "@/state/island";
 import { useSidePanel, useSidePanelStore } from "@/state/side-panel";
@@ -24,11 +25,13 @@ function typingLabel(names: string[]): string {
   return "Several people are typing…";
 }
 
-/** `/s/:serverId` → first channel. */
+/** `/s/:serverId` → first channel. On phones it stays put: that route is the channel list. */
 export function ServerIndex({ serverId }: { serverId: string }) {
   const server = useServer(serverId);
   const first = server.data?.channels[0];
+  const phone = useMediaQuery(PHONE);
 
+  if (phone) return null;
   if (first) return <Navigate to={`/s/${serverId}/${first.id}`} replace />;
   if (server.isPending) return <div className="flex-1" aria-busy="true" />;
 
