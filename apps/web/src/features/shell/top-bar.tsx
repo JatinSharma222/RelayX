@@ -124,7 +124,7 @@ function BarButton({
           aria-label={label}
           aria-pressed={pressed}
           className={cn(
-            "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors [&_svg]:size-icon",
+            "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors touch:size-control [&_svg]:size-icon",
             "hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 aria-pressed:text-foreground",
             className
           )}

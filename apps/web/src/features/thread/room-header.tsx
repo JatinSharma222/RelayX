@@ -87,7 +87,7 @@ export function HeaderAction({
           aria-label={label}
           aria-pressed={pressed}
           className={cn(
-            "flex h-7 min-w-7 items-center justify-center gap-1.5 rounded-full px-1.5 text-[0.75rem] text-muted-foreground tabular-nums outline-none transition-colors",
+            "flex h-control min-w-control items-center justify-center gap-1.5 rounded-full px-1.5 text-[0.75rem] text-muted-foreground tabular-nums outline-none transition-colors",
             "hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-icon",
             pressed && "bg-row-active text-foreground"
           )}

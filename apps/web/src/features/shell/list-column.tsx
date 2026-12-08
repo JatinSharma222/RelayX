@@ -331,7 +331,7 @@ function ColumnHeader({ title, action }: { title: ReactNode; action?: ReactNode 
 }
 
 const COMPOSE_BUTTON = cn(
-  "grid size-7 shrink-0 place-items-center rounded-full bg-pill text-muted-foreground outline-none transition-colors [&_svg]:size-3.5",
+  "grid size-control shrink-0 place-items-center rounded-full bg-pill text-muted-foreground outline-none transition-colors [&_svg]:size-3.5 touch:[&_svg]:size-icon",
   "hover:bg-row-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 data-[state=open]:bg-row-active"
 );
 

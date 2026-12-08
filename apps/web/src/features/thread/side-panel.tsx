@@ -53,7 +53,7 @@ export function SidePanelFrame({
                 type="button"
                 onClick={() => close(roomKey(room))}
                 aria-label={`Close ${title.toLowerCase()}`}
-                className="grid size-7 place-items-center rounded-full bg-pill text-muted-foreground outline-none transition-colors hover:bg-row-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+                className="grid size-control place-items-center rounded-full bg-pill text-muted-foreground outline-none transition-colors hover:bg-row-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 <X className="size-4" />
               </button>
@@ -119,7 +119,7 @@ export function ThreadPanel({
               type="button"
               onClick={() => jumpToMessage(rootId)}
               aria-label="Show in channel"
-              className="grid size-7 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-icon"
+              className="grid size-control place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-icon"
             >
               <SquareArrowOutUpRight />
             </button>

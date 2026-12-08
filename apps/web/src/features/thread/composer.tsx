@@ -275,7 +275,7 @@ export function Composer({
       disabled={!canSend}
       aria-label={editing ? "Save edit" : "Send message"}
       className={cn(
-        "ml-1 grid size-6 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground outline-none transition-[opacity,transform] duration-150",
+        "ml-1 grid size-6 touch:size-9 touch:[&_svg]:size-5 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground outline-none transition-[opacity,transform] duration-150",
         "focus-visible:ring-3 focus-visible:ring-ring/50",
         canSend ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
       )}
@@ -309,7 +309,7 @@ export function Composer({
               type="button"
               onClick={() => cancelEdit(key)}
               aria-label="Cancel editing"
-              className="grid size-6 shrink-0 place-items-center rounded-full outline-none hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="grid size-6 shrink-0 place-items-center rounded-full outline-none touch:size-9 hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               <X className="size-3.5" />
             </button>
@@ -473,7 +473,7 @@ function useFormattingToggle(): [boolean, (show: boolean) => void] {
 }
 
 const TOOL = cn(
-  "grid size-7 shrink-0 place-items-center rounded-row text-subtle-foreground outline-none transition-colors [&_svg]:size-icon",
+  "grid size-control shrink-0 place-items-center rounded-row text-subtle-foreground outline-none transition-colors [&_svg]:size-icon",
   "hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40",
   "aria-pressed:text-foreground data-[state=open]:bg-row-active data-[state=open]:text-foreground"
 );
