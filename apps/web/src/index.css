@@ -200,6 +200,16 @@
   }
 }
 
+/* Phones held sideways: slimmer bars leave room for messages. */
+@media (height < 30rem) and (pointer: coarse) {
+  :root {
+    --rx-topbar-h: 2.75rem;
+    --rx-pane-header-h: 2.75rem;
+    --rx-control: 2.25rem;
+    --rx-msg-gap: 14px;
+  }
+}
+
 /* ---- Light ---- */
 :root {
   --radius: 0.75rem;

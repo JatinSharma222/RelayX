@@ -38,7 +38,7 @@ export function TopBar({
   return (
     <header
       className={cn(
-        "flex h-[calc(var(--rx-topbar-h)+env(safe-area-inset-top,0px))] shrink-0 items-center gap-2 border-b border-hairline pt-safe-top pr-3 pl-3 md:pl-4",
+        "flex h-[calc(var(--rx-topbar-h)+env(safe-area-inset-top,0px))] shrink-0 items-center gap-2 border-b border-hairline pt-safe-top pr-3 pl-3 md:pl-4 [@media(height<30rem)]:in-data-keyboard:hidden",
         className
       )}
     >
@@ -62,7 +62,7 @@ export function TopBar({
       {/* The pill: the text area opens search; the two icons at its end are their own buttons. */}
       <div
         className={cn(
-          "flex h-8 w-full min-w-0 items-center rounded-full bg-pill pr-1 ring-1 ring-hairline transition-colors touch:h-10 touch:pr-0 md:ml-1 md:w-[40%] md:max-w-xl md:max-lg:max-w-64",
+          "flex h-8 w-full min-w-0 items-center rounded-full bg-pill pr-1 ring-1 ring-hairline transition-colors touch:h-control touch:pr-0 md:ml-1 md:w-[40%] md:max-w-xl md:max-lg:max-w-64",
           "focus-within:ring-foreground/25 hover:bg-row-active"
         )}
       >

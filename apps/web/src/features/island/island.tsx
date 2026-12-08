@@ -214,7 +214,11 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
       </div>
 
       <div
-        className="pointer-events-none fixed top-[max(0.625rem,env(safe-area-inset-top))] left-1/2 z-40 flex -translate-x-1/2 justify-center md:top-[calc((var(--rx-topbar-h)-2rem)/2)]"
+        // Phones: just below the header, and only when there's something to say (the tabs show unread counts).
+        className={cn(
+          "pointer-events-none fixed top-[calc(env(safe-area-inset-top,0px)+var(--rx-pane-header-h)+0.5rem)] left-1/2 z-40 flex -translate-x-1/2 justify-center md:top-[calc((var(--rx-topbar-h)-2rem)/2)]",
+          resting && "max-md:hidden"
+        )}
         style={center !== null ? { left: center } : undefined}
       >
         <Morph
@@ -523,9 +527,9 @@ function Rest({ connected, expanded }: { connected: boolean; expanded: boolean }
 
 function Row({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex h-10 items-center gap-2.5 pr-1.5 pl-4 text-sm">
+    <div className="flex h-10 max-w-[calc(100vw-1rem)] items-center gap-2.5 pr-1.5 pl-4 text-sm touch:h-12 [&>svg]:shrink-0">
       {icon}
-      <div className="flex items-center gap-3 whitespace-nowrap">{children}</div>
+      <div className="flex min-w-0 items-center gap-3 whitespace-nowrap [&>span]:truncate">{children}</div>
     </div>
   );
 }
@@ -534,7 +538,7 @@ function IslandAction({ children, onClick }: { children: ReactNode; onClick: () 
   return (
     <button
       onClick={onClick}
-      className="flex h-7 items-center gap-1.5 rounded-full bg-island-foreground/12 px-3 text-xs font-medium outline-none transition-colors hover:bg-island-foreground/20 focus-visible:ring-2 focus-visible:ring-island-muted"
+      className="flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-island-foreground/12 px-3 touch:h-9 text-xs font-medium outline-none transition-colors hover:bg-island-foreground/20 focus-visible:ring-2 focus-visible:ring-island-muted"
     >
       {children}
     </button>
@@ -571,20 +575,20 @@ function IncomingCard({
         />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2 text-sm">
-            <span className="truncate font-medium">{activity.senderName}</span>
-            {activity.context && <span className="shrink-0 text-xs text-island-muted">{activity.context}</span>}
+            <span className="truncate font-medium max-md:max-w-[75%] max-md:shrink-0">{activity.senderName}</span>
+            {activity.context && <span className="shrink-0 truncate text-xs text-island-muted max-md:min-w-0 max-md:shrink">{activity.context}</span>}
             {more > 0 && <span className="shrink-0 text-xs text-island-muted">+{more} more</span>}
           </span>
           <span className="block truncate text-[0.8125rem] text-island-muted">{activity.preview}</span>
         </span>
       </button>
       <IslandAction onClick={onReply}>
-        <Reply className="size-3.5" />
-        Reply
+        <Reply className="size-3.5 max-md:size-4" />
+        <span className="max-md:sr-only">Reply</span>
       </IslandAction>
       <button
         onClick={onDismiss}
-        className="grid size-8 shrink-0 place-items-center rounded-full text-island-muted outline-none hover:bg-island-foreground/12 hover:text-island-foreground focus-visible:ring-2 focus-visible:ring-island-muted"
+        className="grid size-8 touch:size-9 shrink-0 place-items-center rounded-full text-island-muted outline-none hover:bg-island-foreground/12 hover:text-island-foreground focus-visible:ring-2 focus-visible:ring-island-muted"
         aria-label="Dismiss"
       >
         <X className="size-4" />
@@ -634,7 +638,7 @@ function QuickReply({
           type="button"
           onClick={onClose}
           aria-label="Close reply"
-          className="grid size-7 shrink-0 place-items-center rounded-full text-island-muted outline-none hover:bg-island-foreground/12 hover:text-island-foreground focus-visible:ring-2 focus-visible:ring-island-muted"
+          className="grid size-7 touch:size-9 shrink-0 place-items-center rounded-full text-island-muted outline-none hover:bg-island-foreground/12 hover:text-island-foreground focus-visible:ring-2 focus-visible:ring-island-muted"
         >
           <X className="size-4" />
         </button>
@@ -659,7 +663,7 @@ function QuickReply({
           type="submit"
           disabled={!text.trim()}
           aria-label="Send reply"
-          className="grid size-8 shrink-0 place-items-center rounded-full bg-island-foreground text-island outline-none transition-opacity disabled:opacity-30 focus-visible:ring-2 focus-visible:ring-island-muted"
+          className="grid size-8 touch:size-9 shrink-0 place-items-center rounded-full bg-island-foreground text-island outline-none transition-opacity disabled:opacity-30 focus-visible:ring-2 focus-visible:ring-island-muted"
         >
           <ArrowUp className="size-4" strokeWidth={2.5} />
         </button>

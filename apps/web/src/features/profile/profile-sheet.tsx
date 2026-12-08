@@ -66,7 +66,7 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full bg-sidebar sm:max-w-md">
+      <SheetContent className="w-full bg-sidebar sm:max-w-md max-md:bg-background max-md:pt-safe-top max-md:pb-safe-bottom max-md:data-[side=right]:w-full max-md:data-[side=right]:max-w-none">
         <form onSubmit={onSubmit} noValidate className="flex h-full flex-col">
           <SheetHeader>
             <SheetTitle className="text-xl font-semibold tracking-tight">Your profile</SheetTitle>

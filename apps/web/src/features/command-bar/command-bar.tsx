@@ -121,7 +121,7 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
           onValueChange={setQuery}
           placeholder="Search people, channels and servers…"
         />
-        <CommandList className="max-h-[min(24rem,60vh)]">
+        <CommandList className="max-h-[min(24rem,60vh)] max-md:max-h-[calc(var(--app-height,100dvh)-6rem)]">
           {!searching &&
             matchingConversations.length === 0 &&
             newPeople.length === 0 &&

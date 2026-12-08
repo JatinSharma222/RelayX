@@ -336,7 +336,8 @@ export function Composer({
           aria-invalid={tooLong || undefined}
           className={cn(
             "max-h-48 w-full resize-none border-0 bg-transparent px-4 text-body shadow-none placeholder:text-subtle-foreground focus-visible:ring-0 dark:bg-transparent",
-            thread ? "min-h-10 pt-3 pb-1.5" : "min-h-12 pt-3 pb-2"
+            thread ? "min-h-10 pt-3 pb-1.5" : "min-h-12 pt-3 pb-2",
+            "[@media(height<30rem)]:max-h-20 [@media(height<30rem)]:min-h-10 [@media(height<30rem)]:pt-2"
           )}
         />
 

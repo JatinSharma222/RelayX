@@ -40,10 +40,10 @@ export function Home({ onSearch }: { onSearch: () => void }) {
   const firstName = me.displayName.split(/\s+/)[0];
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-4xl px-6 pt-12 pb-10">
+    <div className="@container min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto w-full max-w-4xl px-6 pt-12 pb-10 max-md:px-4 max-md:pt-7 max-md:pb-6">
         <header className="mb-8">
-          <div className="flex items-baseline gap-4">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
             <time dateTime={now.toISOString()} className="text-[3.5rem] leading-none font-extralight tracking-[-0.03em] tabular-nums">
               {time}
             </time>
@@ -56,7 +56,7 @@ export function Home({ onSearch }: { onSearch: () => void }) {
           </p>
         </header>
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 @2xl:grid-cols-2">
           <NeedsYou servers={serverDetails} />
           <UnreadRooms servers={serverDetails} />
           <OnlineNow onSearch={onSearch} />
@@ -109,7 +109,7 @@ function HomeCard({ title, icon, children, className }: { title: string; icon: R
   );
 }
 
-const ITEM = "flex items-center gap-2.5 rounded-row px-2 py-1.5 text-nav outline-none transition-colors hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring/30";
+const ITEM = "flex touch:min-h-11 items-center gap-2.5 rounded-row px-2 py-1.5 text-nav outline-none transition-colors hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring/30";
 
 function Quiet({ children }: { children: ReactNode }) {
   return <p className="px-2 py-1.5 text-nav text-subtle-foreground">{children}</p>;
