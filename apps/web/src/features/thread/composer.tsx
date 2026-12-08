@@ -287,7 +287,7 @@ export function Composer({
   return (
     <form
       onSubmit={submit}
-      className={cn("shrink-0 px-gutter pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]", className)}
+      className={cn("shrink-0 px-gutter pt-1 pb-[max(1rem,env(safe-area-inset-bottom))] max-md:px-2.5 max-md:pb-[max(0.625rem,env(safe-area-inset-bottom))] in-data-keyboard:pb-2", className)}
     >
       <div
         className={cn(

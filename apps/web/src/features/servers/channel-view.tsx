@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth/session";
 import { Composer } from "@/features/thread/composer";
 import { MessageList, type Sender } from "@/features/thread/message-list";
-import { jumpToMessage } from "@/features/thread/message-actions";
 import { AvatarStack, HeaderAction, RoomHeader } from "@/features/thread/room-header";
-import { SidePanelFrame, ThreadPanel } from "@/features/thread/side-panel";
+import { jumpFromPanel, SidePanelFrame, ThreadPanel } from "@/features/thread/side-panel";
+import { usePanelHistory } from "@/features/thread/use-panel-history";
 import { roomKey, useMembers, usePins, useServer, type Room } from "@/lib/queries";
 import { PHONE, useMediaQuery } from "@/lib/use-media-query";
 import { joinRoom } from "@/realtime/sync";
@@ -54,6 +54,7 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
   const room: Room = { type: "CHANNEL", id: channelId };
   const key = roomKey(room);
   const panel = useSidePanel(key);
+  usePanelHistory(key);
   const togglePanel = useSidePanelStore((state) => state.toggle);
   const pins = usePins(room);
   const typists = useTypists(key);
@@ -113,7 +114,7 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
   const pinCount = pins.data?.length ?? 0;
 
   return (
-    <div className="relative flex min-h-0 flex-1">
+    <div className="@container/room relative flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <RoomHeader
           backTo={`/s/${serverId}`}
@@ -182,7 +183,7 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
         />
       ) : panel?.kind === "pins" ? (
         <SidePanelFrame room={room} title="Pinned" subtitle={`#${channel.name}`}>
-          <PinsPanel room={room} resolveSender={resolveSender} onJump={jumpToMessage} />
+          <PinsPanel room={room} resolveSender={resolveSender} onJump={(id) => jumpFromPanel(room, id)} />
         </SidePanelFrame>
       ) : panel?.kind === "members" ? (
         <SidePanelFrame room={room} title="Members" subtitle={server.data?.name}>

@@ -14,10 +14,10 @@ import { usePresence, useTypists } from "@/state/live";
 
 import { Composer } from "./composer";
 import { MessageList, type Sender } from "./message-list";
-import { jumpToMessage } from "./message-actions";
 import { PinsPanel } from "./pins-panel";
 import { HeaderAction, RoomHeader } from "./room-header";
-import { SidePanelFrame, ThreadPanel } from "./side-panel";
+import { jumpFromPanel, SidePanelFrame, ThreadPanel } from "./side-panel";
+import { usePanelHistory } from "./use-panel-history";
 
 export function ThreadView({ conversationId }: { conversationId: string }) {
   const me = useCurrentUser();
@@ -27,6 +27,7 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
   const room: Room = { type: "CONVERSATION", id: conversationId };
   const key = roomKey(room);
   const panel = useSidePanel(key);
+  usePanelHistory(key);
   const openPanel = useSidePanelStore((state) => state.open);
   const togglePanel = useSidePanelStore((state) => state.toggle);
   const pins = usePins(room);
@@ -66,7 +67,7 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
   const pinCount = pins.data?.length ?? 0;
 
   return (
-    <div className="relative flex min-h-0 flex-1">
+    <div className="@container/room relative flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <RoomHeader
           backTo="/"
@@ -134,7 +135,7 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
         />
       ) : panel?.kind === "pins" ? (
         <SidePanelFrame room={room} title="Pinned" subtitle={person.displayName}>
-          <PinsPanel room={room} resolveSender={resolveSender} onJump={jumpToMessage} />
+          <PinsPanel room={room} resolveSender={resolveSender} onJump={(id) => jumpFromPanel(room, id)} />
         </SidePanelFrame>
       ) : panel?.kind === "details" ? (
         <SidePanelFrame room={room} title="Details">

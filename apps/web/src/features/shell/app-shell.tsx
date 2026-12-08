@@ -16,6 +16,7 @@ import { MentionsView } from "@/features/mentions/mentions-view";
 import { ThreadView } from "@/features/thread/thread-view";
 import { useConversations, useServers } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+import { useAppHeight } from "@/lib/use-app-height";
 import { useUnreadTitle } from "@/lib/use-unread-title";
 import { useRealtime } from "@/realtime/use-realtime";
 
@@ -39,6 +40,7 @@ export function AppShell() {
 
   useRealtime(me);
   useUnreadTitle();
+  useAppHeight();
   useRoomShortcuts({ serverId, activeId: conversationId ?? channelId, onShowHelp: showShortcuts });
 
   // ⌘K / Ctrl+K opens search from anywhere.
@@ -61,7 +63,7 @@ export function AppShell() {
 
   return (
     // One full-window glass surface over the warm ambient backdrop; columns split by hairlines.
-    <div className="h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+    <div className="h-[var(--app-height,100dvh)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
       <div className="flex h-full flex-col overflow-hidden bg-glass backdrop-blur-2xl backdrop-saturate-150">
         <TopBar
           sidebarOpen={sidebarOpen}

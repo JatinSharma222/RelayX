@@ -14,8 +14,9 @@ import { jumpToMessage, MessageActionsProvider } from "./message-actions";
 import { MessageRow, useDisplayMessages, type Sender } from "./message-list";
 
 /**
- * The room's right-hand panel (thread, pins, members, details). Inline beside
- * the room on wide screens; on narrow ones it slides over the room.
+ * The room's right-hand panel (thread, pins, members, details). Beside the
+ * messages when the room area is wide enough for both, otherwise over them;
+ * on phones it's a full screen.
  */
 export function SidePanelFrame({
   room,
@@ -36,9 +37,10 @@ export function SidePanelFrame({
   return (
     <aside
       aria-label={title}
+      data-side-panel=""
       className={cn(
-        "flex w-full shrink-0 flex-col border-l border-hairline sm:w-panel",
-        "max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:bg-background/95 max-lg:shadow-[-16px_0_48px_rgb(0_0_0/0.18)] max-lg:backdrop-blur-2xl",
+        "flex w-full shrink-0 flex-col border-hairline max-md:pt-safe-top md:w-panel md:border-l",
+        "@max-[53rem]/room:absolute @max-[53rem]/room:inset-y-0 @max-[53rem]/room:right-0 @max-[53rem]/room:z-20 @max-[53rem]/room:bg-background @max-[53rem]/room:shadow-[-16px_0_48px_rgb(0_0_0/0.18)]",
         "animate-in fade-in slide-in-from-right-4 duration-200 motion-reduce:animate-none"
       )}
     >
@@ -65,6 +67,13 @@ export function SidePanelFrame({
       {children}
     </aside>
   );
+}
+
+/** Shows a message in the room, first closing the panel if it's covering the messages. */
+export function jumpFromPanel(room: Room, messageId: string): void {
+  const panel = document.querySelector("[data-side-panel]");
+  if (panel && getComputedStyle(panel).position === "absolute") useSidePanelStore.getState().close(roomKey(room));
+  jumpToMessage(messageId);
 }
 
 /** A message and every reply under it, with a composer that replies into the thread. */
@@ -117,7 +126,7 @@ export function ThreadPanel({
           <TooltipTrigger asChild>
             <button
               type="button"
-              onClick={() => jumpToMessage(rootId)}
+              onClick={() => jumpFromPanel(room, rootId)}
               aria-label="Show in channel"
               className="grid size-control place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-icon"
             >

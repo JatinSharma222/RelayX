@@ -278,6 +278,17 @@ export function MessageList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstKey, lastKey, typists.length > 0]);
 
+  // Stay at the bottom when the list itself changes height (on-screen keyboard, growing composer).
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      if (stickToBottom.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [history.isPending]);
+
   // Load older messages when the top comes into view.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = history;
   useEffect(() => {

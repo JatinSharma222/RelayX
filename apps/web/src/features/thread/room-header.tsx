@@ -30,11 +30,12 @@ export function RoomHeader({
   const Title = onTitleClick ? "button" : "div";
 
   return (
-    <header className="sticky top-0 z-10 shrink-0 border-b border-hairline px-2 sm:px-3">
+    <header className={cn("sticky top-0 z-10 shrink-0 border-b border-hairline px-2 sm:px-3", backTo && "max-md:pt-safe-top")}>
       <div className="flex h-pane-header items-center gap-1">
         {backTo && (
           <Button asChild variant="ghost" size="icon" className="max-md:size-10 md:hidden" aria-label="Back">
-            <Link to={backTo}>
+            {/* Replace, so the system Back doesn't re-open the room you just left. */}
+            <Link to={backTo} replace>
               <ChevronLeft className="size-6" />
             </Link>
           </Button>
