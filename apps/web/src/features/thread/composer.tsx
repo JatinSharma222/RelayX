@@ -34,6 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCurrentUser } from "@/features/auth/session";
 import { messagesKey, roomKey, type MessagesData, type Room } from "@/lib/queries";
+import { COARSE, matchesMedia, PHONE, TOUCH } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { editMessage, notifyTyping, sendMessage, stopTyping } from "@/realtime/sync";
 import { useComposerStore } from "@/state/composer";
@@ -109,8 +110,7 @@ export function Composer({
 
   useEffect(() => {
     setValue(getDraft(me.id, draftKey));
-    const isTouch = window.matchMedia("(pointer: coarse)").matches;
-    if (!isTouch) textareaRef.current?.focus();
+    if (!matchesMedia(COARSE)) textareaRef.current?.focus();
 
     return () => {
       if (idleTimer.current) clearTimeout(idleTimer.current);
@@ -248,7 +248,8 @@ export function Composer({
         return;
       }
     }
-    if (event.key === "Enter" && !event.shiftKey) {
+    // Phone keyboards have no handy Shift+Enter: Return is a new line there, the button sends.
+    if (event.key === "Enter" && !event.shiftKey && !(matchesMedia(PHONE) && matchesMedia(COARSE))) {
       event.preventDefault();
       submit();
     } else if (event.key === "Escape" && editing) {
@@ -275,7 +276,7 @@ export function Composer({
       disabled={!canSend}
       aria-label={editing ? "Save edit" : "Send message"}
       className={cn(
-        "ml-1 grid size-6 touch:size-9 touch:[&_svg]:size-5 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground outline-none transition-[opacity,transform] duration-150",
+        "ml-1 grid size-6 max-md:order-2 touch:size-9 touch:[&_svg]:size-5 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground outline-none transition-[opacity,transform] duration-150",
         "focus-visible:ring-3 focus-visible:ring-ring/50",
         canSend ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
       )}
@@ -287,7 +288,7 @@ export function Composer({
   return (
     <form
       onSubmit={submit}
-      className={cn("shrink-0 px-gutter pt-1 pb-[max(1rem,env(safe-area-inset-bottom))] max-md:px-2.5 max-md:pb-[max(0.625rem,env(safe-area-inset-bottom))] in-data-keyboard:pb-2", className)}
+      className={cn("@container/composer shrink-0 px-gutter pt-1 pb-[max(1rem,env(safe-area-inset-bottom))] max-md:px-2.5 max-md:pb-[max(0.625rem,env(safe-area-inset-bottom))] in-data-keyboard:pb-2", className)}
     >
       <div
         className={cn(
@@ -340,7 +341,7 @@ export function Composer({
         />
 
         {/* Toolbar strip, a shade darker than the text area. */}
-        <div className="flex items-center gap-0.5 rounded-b-composer border-t border-hairline bg-foreground/[0.03] px-1.5 py-1">
+        <div className="flex flex-wrap items-center gap-0.5 rounded-b-composer border-t border-hairline bg-foreground/[0.03] px-1.5 py-1">
           {thread ? (
             <>
               <ToolButton label="Code" onClick={format.code}>
@@ -367,8 +368,9 @@ export function Composer({
             <>
               <ShortcutsButton />
               {showFormatting && (
-                <>
-                  <span className="mx-1 h-4 w-px bg-hairline" aria-hidden="true" />
+                // Its own row above the strip when the composer is narrow.
+                <div className="flex items-center gap-0.5 @max-[32rem]/composer:order-first @max-[32rem]/composer:basis-full">
+                  <span className="mx-1 h-4 w-px bg-hairline pointer-coarse:hidden @max-[32rem]/composer:hidden" aria-hidden="true" />
                   <ToolButton label={`Bold (${MOD} B)`} onClick={format.bold}>
                     <Bold />
                   </ToolButton>
@@ -384,20 +386,19 @@ export function Composer({
                   <ToolButton label="Link" onClick={format.link}>
                     <Link2 />
                   </ToolButton>
-                  <ToolButton label="Bulleted list" onClick={format.list} className="max-sm:hidden">
+                  <ToolButton label="Bulleted list" onClick={format.list}>
                     <List />
                   </ToolButton>
                   <MoreFormatting items={[{ label: "Code block", icon: <Code />, onSelect: format.codeBlock }]} />
-                </>
+                </div>
               )}
 
-              <span className="ml-auto hidden truncate pr-2 text-meta text-subtle-foreground sm:inline">{status}</span>
+              <span className="min-w-0 flex-1 truncate pr-2 text-right text-meta text-subtle-foreground max-md:order-1">{status}</span>
 
               <ToolButton
                 label={showFormatting ? "Hide formatting" : "Show formatting"}
                 onClick={() => setShowFormatting(!showFormatting)}
                 pressed={showFormatting}
-                className="max-sm:ml-auto"
               >
                 <Type />
               </ToolButton>
@@ -430,7 +431,7 @@ export function Composer({
               <Tooltip>
                 <TooltipTrigger asChild>
                   {/* Attachments aren't supported by the backend yet. */}
-                  <span tabIndex={0} className={cn(TOOL, "cursor-not-allowed opacity-50 hover:bg-transparent")} aria-label="Attach a file (coming soon)">
+                  <span tabIndex={0} className={cn(TOOL, "touch:hidden cursor-not-allowed opacity-50 hover:bg-transparent")} aria-label="Attach a file (coming soon)">
                     <Paperclip />
                   </span>
                 </TooltipTrigger>
@@ -441,20 +442,16 @@ export function Composer({
           )}
         </div>
       </div>
-      {offline && (
-        <p className="mt-1.5 px-3 text-[length:max(0.6875rem,10px)] text-subtle-foreground sm:hidden">
-          You're offline — messages will send when you reconnect.
-        </p>
-      )}
     </form>
   );
 }
 
-/** Aa: show or hide the formatting buttons, remembered across visits. */
+/** Aa: show or hide the formatting buttons, remembered across visits. Touch screens start without them. */
 function useFormattingToggle(): [boolean, (show: boolean) => void] {
   const [show, setShow] = useState(() => {
     try {
-      return localStorage.getItem(FORMATTING_KEY) !== "hidden";
+      const saved = localStorage.getItem(FORMATTING_KEY);
+      return saved ? saved !== "hidden" : !matchesMedia(TOUCH);
     } catch {
       return true;
     }
@@ -557,7 +554,7 @@ function ShortcutsButton() {
     <Popover>
       <Tooltip>
         <TooltipTrigger asChild>
-          <PopoverTrigger type="button" aria-label="Shortcuts" className={TOOL}>
+          <PopoverTrigger type="button" aria-label="Shortcuts" className={cn(TOOL, "touch:hidden")}>
             <Zap />
           </PopoverTrigger>
         </TooltipTrigger>

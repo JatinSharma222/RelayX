@@ -598,19 +598,19 @@ function ThreadLink({
     <button
       type="button"
       onClick={onOpen}
-      className="group/thread -ml-1 mt-1.5 flex items-center gap-2.5 rounded-row py-1 pr-2.5 pl-1 outline-none ring-1 ring-transparent transition-colors hover:bg-glass-strong hover:ring-hairline focus-visible:ring-2 focus-visible:ring-ring/30"
+      className="group/thread -ml-1 mt-1.5 flex max-w-full items-center gap-2.5 rounded-row py-1 pr-2.5 pl-1 outline-none ring-1 ring-transparent transition-colors hover:bg-glass-strong hover:ring-hairline focus-visible:ring-2 focus-visible:ring-ring/30"
     >
       {resolveSender && (
-        <span className="flex gap-1">
+        <span className="flex shrink-0 gap-1">
           {thread.senderIds.slice(0, 4).map((id) => (
             <UserAvatar key={id} user={resolveSender(id)} size="tiny" className="rounded-[0.3125rem]" />
           ))}
         </span>
       )}
-      <span className="text-[0.75rem] font-medium text-link">
+      <span className="text-[0.75rem] font-medium whitespace-nowrap text-link">
         {thread.count} {thread.count === 1 ? "reply" : "replies"}
       </span>
-      <span className="text-meta text-subtle-foreground group-hover/thread:hidden">
+      <span className="min-w-0 truncate text-meta text-subtle-foreground group-hover/thread:hidden">
         Last reply {relativeDay(thread.lastAt)}
       </span>
       <span className="hidden text-meta text-subtle-foreground group-hover/thread:inline">View thread</span>
