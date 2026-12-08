@@ -31,6 +31,12 @@ export const useSidePanelStore = create<SidePanelStore>((set) => ({
     })),
 }));
 
+/** Closes the room's panel if it's on top of the messages (phones, narrow rooms) rather than beside them. */
+export function closeCoveringPanel(roomKey: string): void {
+  const panel = document.querySelector("[data-side-panel]");
+  if (panel && getComputedStyle(panel).position === "absolute") useSidePanelStore.getState().close(roomKey);
+}
+
 export function useSidePanel(roomKey: string): SidePanel | undefined {
   return useSidePanelStore((state) => state.panels[roomKey]);
 }

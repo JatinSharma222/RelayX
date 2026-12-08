@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import { useRef, type ComponentType, type ReactNode } from "react";
 import { Bell, BellOff, CircleDot, MoreHorizontal, Pin, PinOff, Trash2 } from "lucide-react";
 
 import {
@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ignoreRelease, movedTooFar, type PressPoint } from "@/lib/long-press";
 import { roomKey, type Room } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { markRoomUnread, setRoomPrefs } from "@/realtime/sync";
@@ -83,11 +84,25 @@ const DROPDOWN_KIT: Kit = {
   Separator: () => <DropdownMenuSeparator />,
 };
 
-/** Right-click a sidebar row for its room actions. */
+/** Right-click (or long-press) a sidebar row for its room actions. */
 export function RoomContextMenu({ children, ...options }: RoomMenuOptions & { children: ReactNode }) {
+  const touch = useRef<PressPoint | null>(null);
+
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+    <ContextMenu onOpenChange={(open) => open && touch.current && ignoreRelease()}>
+      <ContextMenuTrigger
+        asChild
+        className="[&_a]:[-webkit-user-drag:none]"
+        onPointerDownCapture={(event) => {
+          touch.current = event.pointerType === "touch" ? { x: event.clientX, y: event.clientY } : null;
+        }}
+        // Radix gives up on a long press at the first pixel of movement, unless the event is prevented.
+        onPointerMove={(event) => {
+          if (touch.current && !movedTooFar(touch.current, event)) event.preventDefault();
+        }}
+      >
+        {children}
+      </ContextMenuTrigger>
       <ContextMenuContent className="w-48">
         <RoomMenuItems {...options} kit={CONTEXT_KIT} />
       </ContextMenuContent>
@@ -95,14 +110,14 @@ export function RoomContextMenu({ children, ...options }: RoomMenuOptions & { ch
   );
 }
 
-/** The same actions behind a "…" that appears when hovering the row (parent needs `group/row`). */
+/** The same actions behind a "…" that appears when hovering the row (parent needs `group/row`). Touch screens long-press the row instead. */
 export function RoomMenuButton({ label, className, ...options }: RoomMenuOptions & { label: string; className?: string }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`${label} options`}
         className={cn(
-          "grid size-6 place-items-center rounded-md text-subtle-foreground opacity-0 outline-none transition-opacity",
+          "grid size-6 place-items-center rounded-md text-subtle-foreground opacity-0 outline-none transition-opacity pointer-coarse:hidden",
           "group-hover/row:opacity-100 hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30 data-[state=open]:opacity-100",
           className
         )}

@@ -101,7 +101,7 @@ export function ListColumn({
         />
       )}
 
-      <nav aria-label="Conversations and channels" className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-3 pb-4">
+      <nav aria-label="Conversations and channels" className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-3 pb-4 max-md:pt-0">
         {/* Phones reach these from the tab bar, the top bar and the rail's "+". */}
         <ul className="space-y-0.5 max-md:hidden">
           <li>
@@ -358,7 +358,7 @@ function SectionAction({ label, onClick, children }: { label: string; onClick: (
           type="button"
           onClick={onClick}
           aria-label={label}
-          className="grid size-6 place-items-center rounded-md text-subtle-foreground opacity-0 outline-none transition-opacity group-hover/heading:opacity-100 hover:bg-row-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-3.5"
+          className="grid size-6 pointer-coarse:size-10 pointer-coarse:opacity-100 pointer-coarse:[&_svg]:size-icon place-items-center rounded-md text-subtle-foreground opacity-0 outline-none transition-opacity group-hover/heading:opacity-100 hover:bg-row-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-3.5"
         >
           {children}
         </button>

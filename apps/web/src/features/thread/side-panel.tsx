@@ -6,7 +6,7 @@ import { useCurrentUser } from "@/features/auth/session";
 import { roomKey, useMessages, type Room } from "@/lib/queries";
 import { buildThreadIndex } from "@/lib/threads";
 import { cn } from "@/lib/utils";
-import { useSidePanelStore } from "@/state/side-panel";
+import { closeCoveringPanel, useSidePanelStore } from "@/state/side-panel";
 
 import { Composer } from "./composer";
 import type { MentionCandidate } from "./mention-picker";
@@ -71,8 +71,7 @@ export function SidePanelFrame({
 
 /** Shows a message in the room, first closing the panel if it's covering the messages. */
 export function jumpFromPanel(room: Room, messageId: string): void {
-  const panel = document.querySelector("[data-side-panel]");
-  if (panel && getComputedStyle(panel).position === "absolute") useSidePanelStore.getState().close(roomKey(room));
+  closeCoveringPanel(roomKey(room));
   jumpToMessage(messageId);
 }
 

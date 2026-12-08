@@ -74,7 +74,7 @@ export function PinsPanel({
                     </p>
                   )}
                 </div>
-                <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover/pin:opacity-100 focus-within:opacity-100">
+                <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover/pin:opacity-100 focus-within:opacity-100 pointer-coarse:-mr-1 pointer-coarse:flex-col pointer-coarse:opacity-100">
                   <PinAction label="Show in chat" onClick={() => onJump(message.id)}>
                     <CornerDownRight className="size-4" />
                   </PinAction>
@@ -99,7 +99,7 @@ function PinAction({ label, onClick, children }: { label: string; onClick: () =>
           type="button"
           onClick={onClick}
           aria-label={label}
-          className="grid size-8 place-items-center rounded-full text-subtle-foreground outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+          className="grid size-8 touch:size-10 place-items-center rounded-full text-subtle-foreground outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
         >
           {children}
         </button>

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 
 import { EMOJI_CATEGORIES, type EmojiEntry } from "@/lib/emoji-data";
+import { COARSE, matchesMedia } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
 const RECENT_KEY = "relayx:recent-emoji";
@@ -28,8 +29,8 @@ function rememberRecent(emoji: string): void {
 const ALL = EMOJI_CATEGORIES.flatMap((c) => c.emojis);
 const BY_EMOJI = new Map(ALL.map((e) => [e.emoji, e]));
 
-/** Searchable emoji grid with a "Recent" row. Put it inside a popover. */
-export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
+/** Searchable emoji grid with a "Recent" row. Put it inside a popover or sheet. */
+export function EmojiPicker({ onPick, className }: { onPick: (emoji: string) => void; className?: string }) {
   const [query, setQuery] = useState("");
   const [recent] = useState(loadRecent);
   const [hovered, setHovered] = useState<EmojiEntry | null>(null);
@@ -50,11 +51,11 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
   }
 
   return (
-    <div className="flex w-[19rem] flex-col">
+    <div className={cn("flex w-[min(19rem,calc(100vw-2.5rem))] flex-col", className)}>
       <label className="flex h-9 items-center gap-2 rounded-full bg-pill px-3 text-sm">
         <Search className="size-4 shrink-0 text-muted-foreground" />
         <input
-          autoFocus
+          autoFocus={!matchesMedia(COARSE)} // don't pop up the keyboard
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
