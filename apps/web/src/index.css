@@ -363,15 +363,27 @@
 
   html {
     /* Global UI scale: everything sized in rem (all Tailwind sizes and the
-       --rx-* size tokens) is 80% of the browser default. Change this one value
-       to make the whole app larger or smaller. Touch screens use 100%. */
-    font-size: 80%;
-    @apply font-sans touch:text-[100%];
+       --rx-* size tokens) follows this. Desktop 88%, tablets 110%, phones 100%
+       of the browser default; change these to make the app larger or smaller. */
+    font-size: 88%;
+    @apply font-sans;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* In this order: a phone with a touch screen gets 100%, not the tablet size. */
+  @media (pointer: coarse) {
+    html {
+      font-size: 110%;
+    }
+  }
+  @media (width < 48rem) {
+    html {
+      font-size: 100%;
+    }
   }
 
   html,
