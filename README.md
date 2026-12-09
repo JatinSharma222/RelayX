@@ -52,6 +52,40 @@ The load test spreads simulated users across the gateways, so most messages have
 
 ## Load test results
 
+### Four gateways
+
+Four gateway processes (`bun run dev:ws:cluster 4`), with simulated users spread across them so most messages travel through Redis. Each run was three minutes at full load plus ramp-up and ramp-down, on 9 December 2026, on the same MacBook as below. Each user sends about once a second.
+
+| | Direct messages | Channel, 100 users | Channel, 200 users |
+|---|---|---|---|
+| Simulated users | 500, chatting in pairs | 100, all in one channel | 200, all in one channel |
+| Messages sent | 111,928 (380/s) | 22,504 (80/s) | 45,085 (158/s) |
+| Messages delivered | 110,502 (375/s) | 2,066,325 (7,305/s) | 8,335,609 (**29,140/s**, ~38,500/s at full load) |
+| Send → confirmed, median / p95 | 2 ms / 5 ms | 3 ms / 8 ms | 3 ms / 9 ms |
+| Saved → delivered, median / p95 | 1 ms / 3 ms | 3 ms / 6 ms | 3 ms / 8 ms |
+| Failed connections | 31 of 3,882 (0.8%) | 3 of 776 (0.4%) | 4 of 1,552 (0.3%) |
+
+- **Doubling a channel quadruples the work.** Going from 100 to 200 users doubled the messages sent and quadrupled the deliveries, because every message goes to everyone in the room.
+- **The gateways were far from their limit.** At 200 users each gateway used about 22% of one CPU core, and event-loop lag p99 stayed around 3 ms.
+- **The CPU spike before each run is test setup.** The API hashes every test user's password with argon2 when k6 signs them up. That briefly took it to about 350% CPU.
+
+| 100 users in one channel | 200 users in one channel |
+|---|---|
+| ![Deliveries per second, 100 users](docs/loadtest/channel-100-throughput.png) | ![Deliveries per second, 200 users](docs/loadtest/channel-200-throughput.png) |
+
+![CPU during the 200-user run](docs/loadtest/channel-200-cpu.png)
+
+To reproduce:
+
+```bash
+ulimit -n 10240               # macOS allows 256 open sockets per shell by default
+WS_RATE_LIMIT_MULTIPLIER=100 bun run dev:ws:cluster 4
+bun run loadtest:dm -- -e GATEWAYS=4 -e VUS=500 -e DURATION=3m -e MSG_INTERVAL=1000
+bun run loadtest:channel -- -e GATEWAYS=4 -e VUS=200 -e DURATION=3m -e MSG_INTERVAL=1000
+```
+
+### One gateway
+
 One gateway, five minutes at full load plus ramp-up and ramp-down, in December 2026. Everything (API, gateway, Postgres, Redis and k6) ran on the same MacBook: Apple M4, 10 cores, 24 GB.
 
 | | Direct messages | One busy channel |
