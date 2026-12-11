@@ -16,6 +16,6 @@
   },
   "devDependencies": {
     "drizzle-kit": "^0.28.1",
-    "@types/node": "^22.0.0"
+    "@types/node": "^26.6.11"
   }
 }
