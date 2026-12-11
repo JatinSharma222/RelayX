@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 
-import { Client, open, prepareDatabase, startApi, startGateway, stopAll, type Api, type Gateway, type User } from "./cluster";
+import { Client, open, PASSWORD, prepareDatabase, startApi, startGateway, stopAll, type Api, type Gateway, type User } from "./cluster";
 
 setDefaultTimeout(30_000);
 
@@ -78,6 +78,38 @@ test("lists devices and signs them out one by one or all at once", async () => {
   expect(await devices(here)).toHaveLength(1);
 });
 
+test("changing the password signs out the other devices and retires the old one", async () => {
+  const here = await api.signUp();
+  const elsewhere = await Client.connect(two, await api.signIn(here));
+  const tab = await Client.connect(one, here);
+  const change = (currentPassword: string, newPassword: string) =>
+    api.requestRaw(here, "POST", "/api/auth/password", { currentPassword, newPassword });
+
+  // Refusals don't count as being signed out (401), and change nothing.
+  await expect(change("wrong-password", "brand-new-password")).rejects.toThrow("400");
+  await expect(change(PASSWORD, "short")).rejects.toThrow("400");
+  await expect(change(PASSWORD, PASSWORD)).rejects.toThrow("400");
+  await expect(api.requestRaw(null, "POST", "/api/auth/password", {})).rejects.toThrow("401");
+  expect(elsewhere.socket.readyState).toBe(WebSocket.OPEN);
+
+  await change(PASSWORD, "brand-new-password");
+  expect(await elsewhere.closed).toBe(SESSION_ENDED);
+  expect(await signedIn(here)).toBe(true);
+  expect(tab.socket.readyState).toBe(WebSocket.OPEN);
+
+  await expect(api.signIn(here)).rejects.toThrow();
+  expect(await signedIn(await api.signIn(here, "test", "brand-new-password"))).toBe(true);
+});
+
+test("guessing the current password is rate limited", async () => {
+  const limited = await startApi({ API_RATE_LIMITS: "on" });
+  const user = await api.signUp();
+  const guess = () =>
+    limited.requestRaw(user, "POST", "/api/auth/password", { currentPassword: "guess", newPassword: "long-enough" });
+  for (let i = 0; i < 10; i++) await expect(guess()).rejects.toThrow("400");
+  await expect(guess()).rejects.toThrow("429");
+});
+
 test("people sharing an account can't see or end each other's sessions", async () => {
   const visitor = await api.signUp();
   const another = await api.signIn(visitor, "Another visitor");
@@ -87,6 +119,9 @@ test("people sharing an account can't see or end each other's sessions", async (
   const [theirs] = await shared.request(another, "GET", "/api/auth/sessions");
   await expect(shared.request(visitor, "DELETE", `/api/auth/sessions/${theirs.id}`)).rejects.toThrow("403");
   await expect(shared.request(visitor, "DELETE", "/api/auth/sessions")).rejects.toThrow("403");
+  await expect(
+    shared.requestRaw(visitor, "POST", "/api/auth/password", { currentPassword: PASSWORD, newPassword: "locked-out!" })
+  ).rejects.toThrow("403");
   expect(await signedIn(another)).toBe(true);
 
   await shared.requestRaw(visitor, "POST", "/api/auth/logout");

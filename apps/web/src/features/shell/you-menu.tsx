@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Bell, BellOff, Check, ChevronLeft, ChevronRight, Keyboard, LogOut, Monitor, MonitorSmartphone, Moon, MoonStar, Sun, UserRound } from "lucide-react";
+import { Bell, BellOff, Check, ChevronLeft, ChevronRight, Keyboard, KeyRound, LogOut, Monitor, MonitorSmartphone, Moon, MoonStar, Sun, UserRound } from "lucide-react";
 
 import { PRESENCE_LABEL, PresenceDot } from "@/components/presence";
 import { UserAvatar } from "@/components/user-avatar";
@@ -18,6 +18,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ChangePasswordDialog } from "@/features/auth/change-password-dialog";
 import { DevicesDialog } from "@/features/auth/devices-dialog";
 import { useCurrentUser, useLogout } from "@/features/auth/session";
 import { setNotificationsEnabled, useNotificationSetting } from "@/realtime/notifications";
@@ -59,6 +60,7 @@ export function YouMenu({
   const connection = useConnection();
   const logout = useLogout();
   const [devicesOpen, setDevicesOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const { preference, setPreference } = useTheme();
   const notifications = useNotificationSetting();
   const focus = useFocusStore((state) => state.session);
@@ -225,6 +227,10 @@ export function YouMenu({
                 <MonitorSmartphone />
                 Signed-in devices
               </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setPasswordOpen(true)}>
+                <KeyRound />
+                Change password
+              </DropdownMenuItem>
               {narrow ? (
                 <DropdownMenuItem onSelect={drillIn("appearance")}>
                   {appearanceRow}
@@ -273,6 +279,7 @@ export function YouMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       <DevicesDialog open={devicesOpen} onOpenChange={setDevicesOpen} />
+      <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
     </>
   );
 }

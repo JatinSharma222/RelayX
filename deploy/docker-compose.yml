@@ -43,7 +43,7 @@ services:
       DATABASE_URL: *database-url
       REDIS_URL: redis://redis:6379 # tells the gateway about membership and channel changes
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-      SHARED_ACCOUNTS: maya_chen # the public demo login: visitors can't see or end each other's sessions
+      SHARED_ACCOUNTS: maya_chen # the public demo login: visitors can't change its password or end each other's sessions
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       migrate:

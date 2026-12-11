@@ -1,5 +1,6 @@
 import { loginUser, registerUser, getUserById } from "../services/auth.service";
 import {
+  changePassword,
   createSession,
   endOtherSessions,
   endOwnSession,
@@ -135,6 +136,15 @@ export async function deleteSession(req: AuthenticatedRequest, res: Response, ne
     const { sessionId } = req.params;
     if (typeof sessionId !== "string" || !sessionId) throw new HttpError(400, "Valid sessionId is required");
     await endSession(viewer(req), sessionId);
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updatePassword(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  try {
+    await changePassword(viewer(req), req.body);
     res.json({ success: true });
   } catch (error) {
     next(error);

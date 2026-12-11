@@ -1,4 +1,4 @@
-import type { Message, PublicUser, ServerRole, ThreadSummary } from "@repo/shared";
+import type { ChangePasswordInput, Message, PublicUser, ServerRole, ThreadSummary } from "@repo/shared";
 
 // ---------------------------------------------------------------------------
 // Wire types (dates arrive as ISO strings over JSON)
@@ -227,6 +227,9 @@ export const api = {
     request<{ user: Me }>("/api/auth/signup", { method: "POST", body }).then((r) => r.user),
 
   logout: () => request<unknown>("/api/auth/logout", { method: "POST" }),
+
+  changePassword: (body: ChangePasswordInput) =>
+    request<unknown>("/api/auth/password", { method: "POST", body }),
 
   devices: () => request<{ data: DeviceSession[] }>("/api/auth/sessions").then((r) => r.data),
 

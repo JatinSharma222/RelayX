@@ -109,7 +109,7 @@ export async function startApi(extraEnv: Record<string, string> = {}): Promise<A
 export type User = { id: string; username: string; token: string };
 
 let counter = 0;
-const PASSWORD = "test-password-1";
+export const PASSWORD = "test-password-1";
 
 export class Api {
   constructor(private readonly baseUrl: string) {}
@@ -134,11 +134,11 @@ export class Api {
   }
 
   /** Signs in again, as if on another device. */
-  async signIn(user: User, userAgent = "test"): Promise<User> {
+  async signIn(user: User, userAgent = "test", password = PASSWORD): Promise<User> {
     const login = await fetch(`${this.baseUrl}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "User-Agent": userAgent },
-      body: JSON.stringify({ emailOrUsername: user.username, password: PASSWORD }),
+      body: JSON.stringify({ emailOrUsername: user.username, password }),
     });
     const token = /relayx_access_token=([^;]+)/.exec(login.headers.get("set-cookie") ?? "")?.[1];
     if (!token) throw new Error("login did not set the auth cookie");

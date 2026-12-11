@@ -2,7 +2,9 @@
 export class HttpError extends Error {
   constructor(
     public readonly status: number,
-    message: string
+    message: string,
+    /** The input field that's wrong, if it's one, so forms can show the message there. */
+    public readonly field?: string
   ) {
     super(message);
     this.name = "HttpError";

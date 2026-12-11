@@ -32,6 +32,9 @@ const TOO_MANY_REQUESTS = "Too many requests. Please wait a moment.";
 export const loginLimiter = limiter(15, 20, TOO_MANY_ATTEMPTS);
 export const signupLimiter = limiter(60, 10, TOO_MANY_ATTEMPTS);
 
+/** Guessing the current password from a session someone left open. Goes after `authenticate`. */
+export const changePasswordLimiter = limiter(15, 10, TOO_MANY_ATTEMPTS, (req) => req.userId ?? "");
+
 /** Everything, per IP. Far above normal use, also for an office sharing one address. */
 export const apiLimiter = limiter(1, 1_200, TOO_MANY_REQUESTS);
 

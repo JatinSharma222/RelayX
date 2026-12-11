@@ -26,10 +26,12 @@ export const PublicUserSchema = UserSchema.pick({
 export type PublicUser = z.infer<typeof PublicUserSchema>;
 
 // Auth DTOs
+export const PasswordSchema = z.string().min(8).max(128);
+
 export const RegisterInputSchema = z.object({
   username: z.string().min(3).max(32).regex(/^[a-z0-9_]+$/),
   email: z.string().email(),
-  password: z.string().min(8).max(128),
+  password: PasswordSchema,
   displayName: z.string().min(1).max(64).optional(),
 });
 export type RegisterInput = z.infer<typeof RegisterInputSchema>;
@@ -39,6 +41,13 @@ export const LoginInputSchema = z.object({
   password: z.string().min(1),
 });
 export type LoginInput = z.infer<typeof LoginInputSchema>;
+
+export const ChangePasswordSchema = z.object({
+  // Not checked against today's rules: it only has to match.
+  currentPassword: z.string().min(1).max(1024),
+  newPassword: PasswordSchema,
+});
+export type ChangePasswordInput = z.infer<typeof ChangePasswordSchema>;
 
 export interface AuthSession {
   user: PublicUser;
