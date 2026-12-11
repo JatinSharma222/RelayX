@@ -38,14 +38,14 @@ export function useRealtime(currentUser: { id: string; username: string }): void
     return "";
   }
 
-  // The gateway rejected our session: confirm with the API, then send the user to sign in.
+  // Couldn't connect: the gateway may be down, or our session may be over. Only
+  // the API can tell; if it's the session, send the user to sign in.
   useEffect(
     () =>
-      relay.subscribe((state) => {
-        if (state.status !== "unauthorized") return;
-
+      relay.onRefused(() => {
         api.me().catch((error: unknown) => {
           if (error instanceof ApiError && (error.status === 401 || error.status === 404)) {
+            relay.endSession();
             queryClient.clear();
             queryClient.setQueryData(meQueryKey, null);
             navigate("/signin?expired=1", { replace: true });

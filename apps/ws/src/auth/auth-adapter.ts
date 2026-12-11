@@ -1,3 +1,4 @@
+import type { IncomingHttpHeaders } from "node:http";
 import jwt from "jsonwebtoken";
 import { eq } from "drizzle-orm";
 import { db, users } from "@repo/database";
@@ -16,7 +17,16 @@ function getJwtSecret(): string {
   return secret;
 }
 
-export function readTokenFromCookieHeader(
+/**
+ * The session token on a connection request: browsers send it in the cookie,
+ * other clients can use `Authorization: Bearer <token>`.
+ */
+export function readToken(headers: IncomingHttpHeaders): string | null {
+  const bearer = /^Bearer (\S+)$/i.exec(headers.authorization ?? "")?.[1];
+  return bearer ?? readTokenFromCookieHeader(headers.cookie);
+}
+
+function readTokenFromCookieHeader(
   cookieHeader: string | undefined
 ): string | null {
   if (!cookieHeader) return null;
@@ -28,8 +38,8 @@ export function readTokenFromCookieHeader(
     const name = part.slice(0, separatorIndex).trim();
 
     if (name === AUTH_COOKIE_NAME) {
-      const value = part.slice(separatorIndex + 1).trim();
-      return value ? decodeURIComponent(value) : null;
+      // Tokens are URL-safe, so there's nothing to decode (and junk can't throw).
+      return part.slice(separatorIndex + 1).trim() || null;
     }
   }
 
@@ -37,6 +47,7 @@ export function readTokenFromCookieHeader(
 }
 
 export class AuthAdapter {
+  /** The signed-in user, or null if the token isn't valid. Rejects if the lookup itself fails. */
   public async authenticate(
     token: string
   ): Promise<PublicUser | null> {

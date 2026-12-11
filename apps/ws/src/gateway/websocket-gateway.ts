@@ -19,9 +19,17 @@ import {
   ROOM_EVENTS_CHANNEL,
 } from "@repo/shared";
 
+import {
+  AddressCounter,
+  FloodGuard,
+  frameBytes,
+  MAX_BUFFERED_BYTES,
+  MAX_CONNECTIONS,
+  MAX_FRAME_BYTES,
+} from "../managers/connection-guard";
 import { ConnectionManager } from "../managers/connection-manager";
 import { RoomManager, type RoomKey } from "../managers/room-manager";
-import { AuthAdapter, readTokenFromCookieHeader } from "../auth/auth-adapter";
+import { AuthAdapter, readToken } from "../auth/auth-adapter";
 import { MessageService } from "../services/message-service";
 import { ReadStateService } from "../services/read-state-service";
 import { RoomAuthorizationService } from "../services/room-authorization-service";
@@ -32,6 +40,7 @@ import { publisher, subscriber } from "../lib/redis";
 import {
   authAttempts,
   connectionsClosed,
+  connectionsDropped,
   connectionsOpened,
   deliveryLag,
   errorsSent,
@@ -52,13 +61,22 @@ import {
 } from "../observability";
 
 /**
- * Load-test knob: scales every rate limit (e.g. 100 for stress tests).
+ * Load-test knob: scales every rate and connection limit (e.g. 100 for stress tests).
  * Defaults to 1 — the production limits.
  */
 const RATE_LIMIT_MULTIPLIER = Math.max(1, Number(process.env.WS_RATE_LIMIT_MULTIPLIER ?? 1) || 1);
 
 /** Events about a server itself, rather than something said in one of its rooms. */
 type RedisServerChange = Extract<RedisRoomEvent, { serverId: string }>;
+
+/**
+ * The client's address. In production Caddy is the only way in; it adds the
+ * real one to X-Forwarded-For, so only the last entry can be trusted.
+ */
+function clientAddress(req: IncomingMessage): string {
+  const forwarded = process.env.NODE_ENV === "production" ? req.headers["x-forwarded-for"] : undefined;
+  return String(forwarded ?? "").split(",").pop()?.trim() || req.socket.remoteAddress || "unknown";
+}
 
 export class WebSocketGateway {
   private wss!: WebSocketServer;
@@ -72,6 +90,11 @@ export class WebSocketGateway {
 
   // Associates each authenticated socket with its user
   private authenticatedSockets = new Map<WebSocket, PublicUser>();
+
+  // Who each accepted connection request is from, until its socket opens.
+  private admitted = new WeakMap<IncomingMessage, PublicUser>();
+  private addresses = new AddressCounter();
+  private floodGuard = new FloodGuard(RATE_LIMIT_MULTIPLIER);
 
   private messageService: MessageService;
   private readStateService: ReadStateService;
@@ -124,7 +147,14 @@ export class WebSocketGateway {
     await this.initializeRedisSubscriber();
     await this.presenceManager.start();
 
-    this.wss = new WebSocketServer({ port });
+    this.wss = new WebSocketServer({
+      port,
+      maxPayload: MAX_FRAME_BYTES,
+      // Decided before the WebSocket exists, so strangers can't send us anything.
+      verifyClient: ({ req }, done) => {
+        void this.admit(req).then((status) => (status === 200 ? done(true) : done(false, status)));
+      },
+    });
 
     registerGatewayGauges(() => {
       let outboundBufferedBytes = 0;
@@ -140,8 +170,16 @@ export class WebSocketGateway {
 
     this.wss.on("connection", (ws: WebSocket, req: IncomingMessage) => {
       connectionsOpened.inc();
-      logger.debug("connection opened");
 
+      const user = this.admitted.get(req);
+      if (!user) {
+        ws.terminate();
+        return;
+      }
+      this.admitted.delete(req);
+
+      const address = clientAddress(req);
+      this.addresses.add(address);
       this.aliveSockets.set(ws, true);
 
       ws.on("pong", () => {
@@ -154,6 +192,7 @@ export class WebSocketGateway {
 
       ws.on("close", () => {
         connectionsClosed.inc();
+        this.addresses.remove(address);
         this.handleDisconnect(ws);
       });
 
@@ -161,22 +200,7 @@ export class WebSocketGateway {
         logger.warn({ err: error }, "socket error");
       });
 
-      // Browsers can't read the httpOnly auth cookie, so authenticate
-      // from the upgrade request. Token clients can still send AUTH.
-      const cookieToken = readTokenFromCookieHeader(req.headers.cookie);
-
-      if (cookieToken) {
-        this.handleAuth(ws, cookieToken, "cookie").catch((error) => {
-          logger.error({ err: error }, "cookie authentication error");
-          this.send(ws, {
-            type: "ERROR",
-            payload: {
-              code: "INTERNAL_ERROR",
-              message: "Authentication failed",
-            },
-          });
-        });
-      }
+      this.handleConnection(ws, user);
     });
 
     this.heartbeatInterval = setInterval(() => {
@@ -214,6 +238,33 @@ export class WebSocketGateway {
     if (event.type === "ERROR") errorsSent.inc({ code: event.payload.code });
 
     ws.send(JSON.stringify(event));
+
+    // It isn't reading as fast as we send. It can reconnect and catch up from
+    // history; what piles up here would cost everyone else the memory.
+    if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+      connectionsDropped.inc({ reason: "too_slow" });
+      logger.warn({ userId: this.authenticatedSockets.get(ws)?.id }, "dropped a connection that fell behind");
+      ws.terminate();
+    }
+  }
+
+  /** Closes a misbehaving connection. Anything it sends meanwhile is ignored. */
+  private drop(ws: WebSocket, reason: "too_big" | "flood"): void {
+    connectionsDropped.inc({ reason });
+    logger.warn({ userId: this.authenticatedSockets.get(ws)?.id, reason }, "dropped a misbehaving connection");
+    if (reason === "too_big") ws.close(1009, "Message too big");
+    else ws.close(1008, "Too many messages");
+    // Don't wait for a client that won't finish closing.
+    setTimeout(() => ws.terminate(), 1_000);
+  }
+
+  /** Answers a frame that isn't a valid event; drops the connection if it keeps sending them. */
+  private rejectFrame(ws: WebSocket, message: string): void {
+    if (!this.floodGuard.allowInvalid(ws)) {
+      this.drop(ws, "flood");
+      return;
+    }
+    this.send(ws, { type: "ERROR", payload: { code: "BAD_REQUEST", message } });
   }
 
   private async handleMessage(
@@ -232,40 +283,29 @@ export class WebSocketGateway {
       return;
     }
 
+    if (ws.readyState !== WebSocket.OPEN) return; // already being dropped
+    if (frameBytes(data) > MAX_FRAME_BYTES) return this.drop(ws, "too_big");
+    if (!this.floodGuard.allowFrame(ws)) return this.drop(ws, "flood");
+
+    let parsed: unknown;
     try {
-      const parsed: unknown = JSON.parse(data.toString());
+      parsed = JSON.parse(data.toString());
+    } catch {
+      return this.rejectFrame(ws, "Invalid event format");
+    }
 
-      if (
-        typeof parsed !== "object" ||
-        parsed === null ||
-        !("type" in parsed)
-      ) {
-        this.send(ws, {
-          type: "ERROR",
-          payload: {
-            code: "BAD_REQUEST",
-            message: "Invalid event format",
-          },
-        });
-        return;
-      }
+    const result = ClientWsEventSchema.safeParse(parsed);
+    if (!result.success) {
+      return this.rejectFrame(
+        ws,
+        result.error.issues
+          .slice(0, 5)
+          .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+          .join("; ")
+      );
+    }
 
-      const result = ClientWsEventSchema.safeParse(parsed);
-
-      if (!result.success) {
-        this.send(ws, {
-          type: "ERROR",
-          payload: {
-            code: "BAD_REQUEST",
-            message: result.error.issues
-              .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-              .join("; "),
-          },
-        });
-
-        return;
-      }
-
+    try {
       const event = result.data;
 
       eventsReceived.inc({ type: event.type });
@@ -289,23 +329,7 @@ export class WebSocketGateway {
   }
 
   private async dispatch(ws: WebSocket, event: ClientWsEvent): Promise<void> {
-    // Authentication must happen first
-    if (event.type === "AUTH") {
-      await this.handleAuth(ws, event.payload.token, "event");
-      return;
-    }
-
-    // Other events require authentication
-    if (!this.authenticatedSockets.has(ws)) {
-      this.send(ws, {
-        type: "ERROR",
-        payload: {
-          code: "UNAUTHORIZED",
-          message: "Authenticate before sending events",
-        },
-      });
-      return;
-    }
+    if (!this.authenticatedSockets.has(ws)) return; // disconnected meanwhile
 
     if (event.type === "ROOM_JOIN") {
       await this.handleRoomJoin(
@@ -371,53 +395,41 @@ export class WebSocketGateway {
     }
   }
 
-  private async handleAuth(
-    ws: WebSocket,
-    token: string,
-    method: "cookie" | "event"
-  ): Promise<void> {
-    if (this.authenticatedSockets.has(ws)) {
-      this.send(ws, {
-        type: "ERROR",
-        payload: {
-          code: "BAD_REQUEST",
-          message: "Already authenticated",
-        },
-      });
-      return;
+  /** Decides whether a connection request may become a WebSocket, as an HTTP status. */
+  private async admit(req: IncomingMessage): Promise<number> {
+    if (this.isShuttingDown) return 503;
+
+    const limit = (max: number) => max * RATE_LIMIT_MULTIPLIER;
+    if (this.addresses.count(clientAddress(req)) >= limit(MAX_CONNECTIONS.perAddress)) {
+      authAttempts.inc({ result: "limited" });
+      return 429;
     }
 
-    if (typeof token !== "string" || !token) {
-      this.send(ws, {
-        type: "ERROR",
-        payload: {
-          code: "UNAUTHORIZED",
-          message: "Invalid token",
-        },
-      });
-      return;
-    }
-
-    const user = await this.authAdapter.authenticate(token);
-
-    // The socket may have closed, or authenticated via another path, while we awaited.
-    if (ws.readyState !== WebSocket.OPEN || this.authenticatedSockets.has(ws)) {
-      return;
+    const token = readToken(req.headers);
+    let user: PublicUser | null = null;
+    try {
+      if (token) user = await this.authAdapter.authenticate(token);
+    } catch (error) {
+      logger.error({ err: error }, "could not check who is connecting");
+      authAttempts.inc({ result: "error" });
+      return 503;
     }
 
     if (!user) {
-      authAttempts.inc({ method, result: "failure" });
-      this.send(ws, {
-        type: "ERROR",
-        payload: {
-          code: "UNAUTHORIZED",
-          message: "Authentication failed",
-        },
-      });
-      return;
+      authAttempts.inc({ result: "failure" });
+      return 401;
+    }
+    if (this.connectionManager.getConnections(user.id).size >= limit(MAX_CONNECTIONS.perUser)) {
+      authAttempts.inc({ result: "limited" });
+      return 429;
     }
 
-    authAttempts.inc({ method, result: "success" });
+    authAttempts.inc({ result: "success" });
+    this.admitted.set(req, user);
+    return 200;
+  }
+
+  private handleConnection(ws: WebSocket, user: PublicUser): void {
     const userId: UserId = user.id;
 
     const wasOnline = this.connectionManager.isOnline(userId);
@@ -442,13 +454,11 @@ export class WebSocketGateway {
       payload: { user },
     });
 
-    logger.debug({ userId, username: user.username, method }, "authenticated");
+    logger.debug({ userId, username: user.username }, "connected");
 
-    try {
-      await this.syncRooms(userId, [ws]);
-    } catch (error) {
+    this.syncRooms(userId, [ws]).catch((error) => {
       logger.error({ err: error, userId }, "failed to subscribe socket to rooms");
-    }
+    });
   }
 
   /**

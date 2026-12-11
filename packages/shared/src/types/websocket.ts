@@ -21,13 +21,6 @@ export type RoomType = z.infer<typeof RoomTypeSchema>;
 // Client -> Server Event Schemas
 // ==========================================
 
-export const AuthEventSchema = z.object({
-  type: z.literal('AUTH'),
-  payload: z.object({
-    token: z.string().min(1),
-  }),
-});
-
 export const RoomJoinEventSchema = z.object({
   type: z.literal('ROOM_JOIN'),
   payload: z.object({
@@ -140,7 +133,6 @@ export const PinSetEventSchema = z.object({
 // ==========================================
 
 export const ClientWsEventSchema = z.discriminatedUnion('type', [
-  AuthEventSchema,
   RoomJoinEventSchema,
   RoomLeaveEventSchema,
   MessageSendEventSchema,
@@ -163,6 +155,7 @@ export type ClientWsEvent = z.infer<typeof ClientWsEventSchema>;
 
 export type ServerWsEvent =
   | {
+    // Sent first on every connection: the gateway only accepts signed-in users.
     type: 'AUTH_SUCCESS';
     payload: {
       user: PublicUser;

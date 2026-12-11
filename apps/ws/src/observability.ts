@@ -38,8 +38,15 @@ export const heartbeatTerminations = new Counter({
 
 export const authAttempts = new Counter({
   name: `${P}auth_total`,
-  help: "Authentication attempts by method (cookie on upgrade, or AUTH event) and result",
-  labelNames: ["method", "result"] as const,
+  help: "Connection attempts by result: success, failure (not signed in), limited (too many connections) or error",
+  labelNames: ["result"] as const,
+  registers: [registry],
+});
+
+export const connectionsDropped = new Counter({
+  name: `${P}connections_dropped_total`,
+  help: "Connections the gateway closed for misbehaving: too_big, flood or too_slow",
+  labelNames: ["reason"] as const,
   registers: [registry],
 });
 

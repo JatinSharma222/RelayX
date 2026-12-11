@@ -11,6 +11,7 @@ import mentionRoutes from "./routes/mentions.routes";
 import threadRoutes from "./routes/threads.routes";
 import searchRoutes from "./routes/search.routes";
 import { errorHandler } from "./middleware/error.middleware";
+import { apiLimiter } from "./middleware/rate-limit.middleware";
 import { requestObservability } from "./middleware/observability.middleware";
 import { metricsHandler } from "@repo/observability";
 import { registry } from "./observability";
@@ -18,11 +19,12 @@ import { registry } from "./observability";
 const app = express();
 
 // In production the only way in is through Caddy, so its X-Forwarded-For is
-// the real client IP (used by the auth rate limits).
+// the real client IP (used by the rate limits).
 if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
 
 app.use(requestObservability);
 app.get("/metrics", metricsHandler(registry));
+app.use("/api", apiLimiter);
 app.use(express.json());
 app.use(cookieParser());
 app.use("/api/auth", authRoutes);

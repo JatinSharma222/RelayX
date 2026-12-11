@@ -163,12 +163,23 @@ export class Api {
 
 type Payloads = { [E in ServerWsEvent as E["type"]]: E["payload"] };
 
+/** A raw connection; without a valid token the gateway refuses it. */
+export function open(gateway: Gateway, token?: string): WebSocket {
+  // Bun's WebSocket takes headers, which the browser type doesn't know about.
+  const options = { headers: token ? { Authorization: `Bearer ${token}` } : {} } as unknown as string[];
+  return new WebSocket(gateway.url, options);
+}
+
 /** A signed-in socket that records everything it receives. */
 export class Client {
   readonly events: ServerWsEvent[] = [];
   private readonly listeners = new Set<() => void>();
 
-  private constructor(private readonly socket: WebSocket) {
+  /** Resolves to the close code once the connection ends. */
+  readonly closed: Promise<number>;
+
+  private constructor(readonly socket: WebSocket) {
+    this.closed = new Promise((resolve) => socket.addEventListener("close", (event) => resolve(event.code)));
     socket.addEventListener("message", ({ data }) => {
       this.events.push(JSON.parse(String(data)) as ServerWsEvent);
       this.listeners.forEach((listener) => listener());
@@ -177,13 +188,12 @@ export class Client {
 
   /** Resolves once the gateway has put the socket in all its rooms. */
   static async connect(gateway: Gateway, user: User): Promise<Client> {
-    const socket = new WebSocket(gateway.url);
+    const socket = open(gateway, user.token);
     const client = new Client(socket);
     await new Promise((resolve, reject) => {
       socket.addEventListener("open", resolve, { once: true });
       socket.addEventListener("error", reject, { once: true });
     });
-    client.send({ type: "AUTH", payload: { token: user.token } });
     await client.next("PRESENCE_SNAPSHOT");
     return client;
   }
@@ -224,7 +234,8 @@ export class Client {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.listeners.delete(check);
-        reject(new Error(`no ${type} within ${timeoutMs}ms; got: ${this.events.map((e) => e.type).join(", ")}`));
+        const recent = this.events.slice(-10).map((event) => event.type);
+        reject(new Error(`no ${type} within ${timeoutMs}ms; latest events: ${recent.join(", ")}`));
       }, timeoutMs);
       const check = () => {
         const payload = this.received(type, match);

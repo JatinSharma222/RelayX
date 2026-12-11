@@ -3,11 +3,13 @@ import type { ClientWsEvent, ServerWsEvent } from "@repo/shared";
 /**
  * Framework-free WebSocket client for the RelayX gateway.
  *
- * - Authenticates with the httpOnly cookie on the upgrade request; the
- *   connection only counts as "open" once AUTH_SUCCESS arrives.
+ * - Authenticates with the httpOnly cookie on the upgrade request; the gateway
+ *   refuses the connection without a valid session, and AUTH_SUCCESS is the
+ *   first event on an accepted one.
  * - Reconnects with exponential backoff + jitter, and immediately when the
  *   browser comes back online.
- * - Stops (no reconnect loop) when the server rejects the session.
+ * - Stops (no reconnect loop) when told the session is over. Browsers hide why
+ *   a connection was refused, so `onRefused` lets the app ask the API.
  */
 
 export type ConnectionStatus =
@@ -47,6 +49,7 @@ export class RelayClient {
   private readonly handlers = new Map<ServerWsEvent["type"], Set<(event: ServerWsEvent) => void>>();
   private readonly stateListeners = new Set<(state: ConnectionState) => void>();
   private readonly openListeners = new Set<(reconnected: boolean) => void>();
+  private readonly refusedListeners = new Set<() => void>();
 
   // ---- lifecycle -----------------------------------------------------------
 
@@ -118,6 +121,20 @@ export class RelayClient {
     return () => this.openListeners.delete(listener);
   }
 
+  /** Called when a connection fails before it opens: the gateway is down, or won't have us. */
+  onRefused(listener: () => void): () => void {
+    this.refusedListeners.add(listener);
+    return () => this.refusedListeners.delete(listener);
+  }
+
+  /** Stops reconnecting because the session is no longer valid. */
+  endSession(): void {
+    if (this.stopped) return;
+    this.clearRetry();
+    this.setState({ status: "unauthorized", nextRetryAt: null });
+    this.socket?.close(1000, "Signed out");
+  }
+
   getState(): ConnectionState {
     return this.state;
   }
@@ -156,23 +173,14 @@ export class RelayClient {
         return;
       }
 
-      if (!authenticated) {
-        if (event.type === "AUTH_SUCCESS") {
-          authenticated = true;
-          const reconnected = this.everConnected;
-          this.everConnected = true;
-          this.setState({ status: "open", attempt: 0, nextRetryAt: null });
-          this.emit(event);
-          this.openListeners.forEach((listener) => listener(reconnected));
-          return;
-        }
-
-        if (event.type === "ERROR" && event.payload.code === "UNAUTHORIZED") {
-          this.setState({ status: "unauthorized", nextRetryAt: null });
-          this.emit(event);
-          socket.close(1000, "Unauthorized");
-          return;
-        }
+      if (!authenticated && event.type === "AUTH_SUCCESS") {
+        authenticated = true;
+        const reconnected = this.everConnected;
+        this.everConnected = true;
+        this.setState({ status: "open", attempt: 0, nextRetryAt: null });
+        this.emit(event);
+        this.openListeners.forEach((listener) => listener(reconnected));
+        return;
       }
 
       this.emit(event);
@@ -190,6 +198,7 @@ export class RelayClient {
       }
 
       this.scheduleRetry();
+      if (!authenticated) this.refusedListeners.forEach((listener) => listener());
     };
 
     // onerror is always followed by onclose; nothing extra to do.

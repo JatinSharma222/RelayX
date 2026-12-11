@@ -112,10 +112,6 @@ export function chatSession(user, room) {
 
       case "ERROR": {
         serverErrors.add(1, { code: message.payload.code });
-        if (message.payload.code === "UNAUTHORIZED" && !authenticated) {
-          authSuccess.add(false);
-          ws.close();
-        }
         break;
       }
     }
@@ -127,6 +123,8 @@ export function chatSession(user, room) {
 
   ws.onclose = () => {
     if (sender) clearInterval(sender);
+    // Refused while connecting: not signed in, or over a connection limit.
+    if (!authenticated) authSuccess.add(false);
     messagesUnacked.add(pending.size);
   };
 
