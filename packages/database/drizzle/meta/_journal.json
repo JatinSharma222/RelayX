@@ -78,6 +78,13 @@
       "when": 1796991947529,
       "tag": "0010_message_search",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796998445609,
+      "tag": "0011_sessions",
+      "breakpoints": true
     }
   ]
 }

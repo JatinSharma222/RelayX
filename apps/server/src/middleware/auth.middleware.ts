@@ -1,36 +1,41 @@
 import type { Request, Response, NextFunction } from "express";
-import { verifyAccessToken } from "../utils/jwt";
+import { getSessionUser } from "@repo/database";
+
 import { AUTH_COOKIE_NAME } from "../config/cookie";
+import { verifyAccessToken } from "../utils/jwt";
 
 export interface AuthenticatedRequest extends Request {
   userId?: string;
+  username?: string;
+  sessionId?: string;
 }
 
-export function authenticate(
+/** Requires a token whose session hasn't ended. */
+export async function authenticate(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   try {
-    const token = req.cookies?.[AUTH_COOKIE_NAME];
+    const token = verifyAccessToken(req.cookies?.[AUTH_COOKIE_NAME]);
+    const user = token && (await getSessionUser(token.sessionId, token.userId));
 
-    if (!token) {
+    if (!user) {
       res.status(401).json({
         success: false,
-        message: "Authentication required",
+        message: "Please sign in",
       });
       return;
     }
 
-    const payload = verifyAccessToken(token);
-
-    req.userId = payload.userId;
-
-    next();
-  } catch {
-    res.status(401).json({
-      success: false,
-      message: "Invalid or expired authentication token",
-    });
+    req.userId = user.id;
+    req.username = user.username;
+    req.sessionId = token.sessionId;
+  } catch (error) {
+    // We couldn't check. That's our problem, not a reason to sign anyone out.
+    next(error);
+    return;
   }
+
+  next();
 }

@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 
 import { clearSessions } from "@/lib/local-session";
 import { resetDrafts } from "@/state/drafts";
+import { useIslandStore } from "@/state/island";
 import { api, ApiError, onSessionExpired, type Me } from "@/lib/api";
 
 export const meQueryKey = ["me"] as const;
@@ -71,13 +72,26 @@ export function useSignup() {
   });
 }
 
+const logoutKey = ["logout"] as const;
+
+/** Whether you're signing out yourself right now (so losing the session is no surprise). */
+export function isSigningOut(queryClient: QueryClient): boolean {
+  return queryClient.isMutating({ mutationKey: logoutKey }) > 0;
+}
+
 export function useLogout() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
   return useMutation({
+    mutationKey: logoutKey,
     mutationFn: api.logout,
-    onSettled: () => {
+    // Only the server can end the session and remove its cookie: if it can't be
+    // reached you're still signed in, and looking signed out would be a lie.
+    onError: () => {
+      useIslandStore.getState().showFlash({ kind: "notice", text: "Couldn't sign you out. Try again" });
+    },
+    onSuccess: () => {
       resetDrafts();
       clearSessions();
       queryClient.clear();
@@ -98,7 +112,7 @@ export function useSessionExpiryHandler() {
   useEffect(
     () =>
       onSessionExpired(() => {
-        if (!queryClient.getQueryData(meQueryKey)) return;
+        if (!queryClient.getQueryData(meQueryKey) || isSigningOut(queryClient)) return;
         queryClient.clear();
         queryClient.setQueryData(meQueryKey, null);
         navigate("/signin?expired=1", { replace: true });

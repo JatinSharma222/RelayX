@@ -20,6 +20,15 @@ export type Me = PublicUser & {
   createdAt: string;
 };
 
+/** Somewhere you're signed in. */
+export type DeviceSession = {
+  id: string;
+  userAgent: string | null;
+  createdAt: string;
+  lastUsedAt: string;
+  current: boolean;
+};
+
 export type ConversationSummary = {
   id: string;
   createdAt: string;
@@ -218,6 +227,13 @@ export const api = {
     request<{ user: Me }>("/api/auth/signup", { method: "POST", body }).then((r) => r.user),
 
   logout: () => request<unknown>("/api/auth/logout", { method: "POST" }),
+
+  devices: () => request<{ data: DeviceSession[] }>("/api/auth/sessions").then((r) => r.data),
+
+  signOutDevice: (sessionId: string) =>
+    request<unknown>(`/api/auth/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }),
+
+  signOutOtherDevices: () => request<unknown>("/api/auth/sessions", { method: "DELETE" }),
 
   updateProfile: (body: { displayName?: string; bio?: string | null; avatarUrl?: string | null }) =>
     request<{ user: Me }>("/api/users/me", { method: "PATCH", body }).then((r) => r.user),

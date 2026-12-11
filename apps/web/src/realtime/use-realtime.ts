@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 
-import { meQueryKey } from "@/features/auth/session";
+import { isSigningOut, meQueryKey } from "@/features/auth/session";
 import { api, ApiError } from "@/lib/api";
 
 import { relay } from "./relay-client";
@@ -38,12 +38,13 @@ export function useRealtime(currentUser: { id: string; username: string }): void
     return "";
   }
 
-  // Couldn't connect: the gateway may be down, or our session may be over. Only
+  // Couldn't connect, or the gateway hung up on our session. Only
   // the API can tell; if it's the session, send the user to sign in.
   useEffect(
     () =>
       relay.onRefused(() => {
         api.me().catch((error: unknown) => {
+          if (isSigningOut(queryClient) || !queryClient.getQueryData(meQueryKey)) return; // already on it
           if (error instanceof ApiError && (error.status === 401 || error.status === 404)) {
             relay.endSession();
             queryClient.clear();

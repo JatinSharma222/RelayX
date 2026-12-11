@@ -181,3 +181,17 @@ export const messagePins = pgTable('message_pins', {
   pinnedBy: text('pinned_by').references(() => users.id, { onDelete: 'set null' }),
   pinnedAt: timestamp('pinned_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+// --------------------------------------------------------------------------
+// 11. Sessions (one per sign-in; the auth token is only valid while its row exists)
+// --------------------------------------------------------------------------
+export const sessions = pgTable('sessions', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  userAgent: text('user_agent'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, (table) => [
+  index('sessions_user_idx').on(table.userId),
+]);

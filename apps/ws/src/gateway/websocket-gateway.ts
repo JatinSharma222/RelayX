@@ -5,8 +5,10 @@ import {
 } from "ws";
 import type { IncomingMessage } from "node:http";
 
+import { checkActiveSessions } from "@repo/database";
 import {
   can,
+  CloseCodes,
   ClientWsEventSchema,
   type UserId,
   type ServerWsEvent,
@@ -29,7 +31,7 @@ import {
 } from "../managers/connection-guard";
 import { ConnectionManager } from "../managers/connection-manager";
 import { RoomManager, type RoomKey } from "../managers/room-manager";
-import { AuthAdapter, readToken } from "../auth/auth-adapter";
+import { AuthAdapter, readToken, type Session } from "../auth/auth-adapter";
 import { MessageService } from "../services/message-service";
 import { ReadStateService } from "../services/read-state-service";
 import { RoomAuthorizationService } from "../services/room-authorization-service";
@@ -66,6 +68,12 @@ import {
  */
 const RATE_LIMIT_MULTIPLIER = Math.max(1, Number(process.env.WS_RATE_LIMIT_MULTIPLIER ?? 1) || 1);
 
+/**
+ * How often open connections are checked against the database. Signing out is
+ * announced and takes effect at once; this catches expiry and missed events.
+ */
+const SESSION_CHECK_MS = Math.max(100, Number(process.env.WS_SESSION_CHECK_MS) || 60_000);
+
 /** Events about a server itself, rather than something said in one of its rooms. */
 type RedisServerChange = Extract<RedisRoomEvent, { serverId: string }>;
 
@@ -92,7 +100,12 @@ export class WebSocketGateway {
   private authenticatedSockets = new Map<WebSocket, PublicUser>();
 
   // Who each accepted connection request is from, until its socket opens.
-  private admitted = new WeakMap<IncomingMessage, PublicUser>();
+  private admitted = new WeakMap<IncomingMessage, Session>();
+
+  // The session each socket was opened with, to close it when that ends.
+  private socketSessions = new Map<WebSocket, string>();
+  private sessionCheckInterval!: ReturnType<typeof setInterval>;
+
   private addresses = new AddressCounter();
   private floodGuard = new FloodGuard(RATE_LIMIT_MULTIPLIER);
 
@@ -171,8 +184,8 @@ export class WebSocketGateway {
     this.wss.on("connection", (ws: WebSocket, req: IncomingMessage) => {
       connectionsOpened.inc();
 
-      const user = this.admitted.get(req);
-      if (!user) {
+      const session = this.admitted.get(req);
+      if (!session) {
         ws.terminate();
         return;
       }
@@ -200,7 +213,7 @@ export class WebSocketGateway {
         logger.warn({ err: error }, "socket error");
       });
 
-      this.handleConnection(ws, user);
+      this.handleConnection(ws, session);
     });
 
     this.heartbeatInterval = setInterval(() => {
@@ -215,6 +228,9 @@ export class WebSocketGateway {
       void this.maintainPresence();
     }, PRESENCE_LEASE_MS / 3);
 
+    this.sessionCheckInterval = setInterval(() => {
+      void this.closeDeadSessions();
+    }, SESSION_CHECK_MS);
 
     logger.info(
       { port, rateLimitMultiplier: RATE_LIMIT_MULTIPLIER },
@@ -406,35 +422,36 @@ export class WebSocketGateway {
     }
 
     const token = readToken(req.headers);
-    let user: PublicUser | null = null;
+    let session: Session | null = null;
     try {
-      if (token) user = await this.authAdapter.authenticate(token);
+      if (token) session = await this.authAdapter.authenticate(token);
     } catch (error) {
       logger.error({ err: error }, "could not check who is connecting");
       authAttempts.inc({ result: "error" });
       return 503;
     }
 
-    if (!user) {
+    if (!session) {
       authAttempts.inc({ result: "failure" });
       return 401;
     }
-    if (this.connectionManager.getConnections(user.id).size >= limit(MAX_CONNECTIONS.perUser)) {
+    if (this.connectionManager.getConnections(session.user.id).size >= limit(MAX_CONNECTIONS.perUser)) {
       authAttempts.inc({ result: "limited" });
       return 429;
     }
 
     authAttempts.inc({ result: "success" });
-    this.admitted.set(req, user);
+    this.admitted.set(req, session);
     return 200;
   }
 
-  private handleConnection(ws: WebSocket, user: PublicUser): void {
+  private handleConnection(ws: WebSocket, { id: sessionId, user }: Session): void {
     const userId: UserId = user.id;
 
     const wasOnline = this.connectionManager.isOnline(userId);
 
     this.authenticatedSockets.set(ws, user);
+    this.socketSessions.set(ws, sessionId);
     this.connectionManager.addConnection(userId, ws);
 
     if (!wasOnline) {
@@ -551,6 +568,7 @@ export class WebSocketGateway {
     this.roomManager.removeSocketFromAllRooms(ws);
 
     this.authenticatedSockets.delete(ws);
+    this.socketSessions.delete(ws);
 
     logger.debug({ userId: user.id, username: user.username }, "disconnected");
   }
@@ -1318,6 +1336,23 @@ export class WebSocketGateway {
     this.broadcastPresence(user.id);
   }
 
+  private endSession(ws: WebSocket): void {
+    ws.close(CloseCodes.SESSION_ENDED, "Session ended");
+    // It must not receive anything more, even if it won't finish closing.
+    this.roomManager.removeSocketFromAllRooms(ws);
+    setTimeout(() => ws.terminate(), 1_000);
+  }
+
+  private async closeDeadSessions(): Promise<void> {
+    try {
+      const checked = [...this.socketSessions];
+      const live = await checkActiveSessions([...new Set(checked.map(([, sessionId]) => sessionId))]);
+      for (const [ws, sessionId] of checked) if (!live.has(sessionId)) this.endSession(ws);
+    } catch (error) {
+      logger.error({ err: error }, "failed to check sessions");
+    }
+  }
+
   private heartbeat(): void {
 
     for (const client of this.wss.clients) {
@@ -1352,6 +1387,7 @@ export class WebSocketGateway {
     clearInterval(this.heartbeatInterval);
     clearInterval(this.typingCleanupInterval);
     clearInterval(this.presenceInterval);
+    clearInterval(this.sessionCheckInterval);
 
     this.presenceManager.release().catch((error) => {
       logger.error({ err: error }, "failed to release presence");
@@ -1540,6 +1576,15 @@ export class WebSocketGateway {
   private broadcastRedisEvent(event: RedisRoomEvent): void {
     if ("serverId" in event) {
       this.handleServerChange(event);
+      return;
+    }
+
+    if (event.type === "SESSIONS_ENDED") {
+      const ended = new Set(event.payload.sessionIds);
+      for (const socket of [...this.connectionManager.getConnections(event.userId)]) {
+        const sessionId = this.socketSessions.get(socket);
+        if (sessionId && ended.has(sessionId)) this.endSession(socket);
+      }
       return;
     }
 

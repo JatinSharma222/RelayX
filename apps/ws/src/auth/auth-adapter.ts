@@ -1,7 +1,6 @@
 import type { IncomingHttpHeaders } from "node:http";
 import jwt from "jsonwebtoken";
-import { eq } from "drizzle-orm";
-import { db, users } from "@repo/database";
+import { getSessionUser } from "@repo/database";
 import type { PublicUser } from "@repo/shared";
 
 // Must match the cookie name set by the HTTP server (apps/server/src/config/cookie.ts)
@@ -46,38 +45,32 @@ function readTokenFromCookieHeader(
   return null;
 }
 
+export type Session = { id: string; user: PublicUser };
+
 export class AuthAdapter {
-  /** The signed-in user, or null if the token isn't valid. Rejects if the lookup itself fails. */
-  public async authenticate(
-    token: string
-  ): Promise<PublicUser | null> {
-    let userId: string;
+  /**
+   * The session a token belongs to, or null if it's forged, expired or signed
+   * out. Rejects if the lookup itself fails.
+   */
+  public async authenticate(token: string): Promise<Session | null> {
+    const secret = getJwtSecret();
+    let payload: string | jwt.JwtPayload;
 
     try {
-      const payload = jwt.verify(token, getJwtSecret(), {
-        algorithms: ["HS256"],
-      });
-
-      if (typeof payload === "string" || typeof payload.userId !== "string") {
-        return null;
-      }
-
-      userId = payload.userId;
+      payload = jwt.verify(token, secret, { algorithms: ["HS256"] });
     } catch {
       return null;
     }
 
-    const [user] = await db
-      .select({
-        id: users.id,
-        username: users.username,
-        displayName: users.displayName,
-        avatarUrl: users.avatarUrl,
-      })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    if (
+      typeof payload === "string" ||
+      typeof payload.userId !== "string" ||
+      typeof payload.sessionId !== "string"
+    ) {
+      return null;
+    }
 
-    return user ?? null;
+    const user = await getSessionUser(payload.sessionId, payload.userId);
+    return user && { id: payload.sessionId, user };
   }
 }

@@ -162,7 +162,15 @@ export const RedisServerDeletedEventSchema = z.object({
   payload: z.object({ channelIds: z.array(z.string().min(1)) }),
 });
 
+// Someone signed out, or signed out their other devices.
+export const RedisSessionsEndedEventSchema = z.object({
+  type: z.literal("SESSIONS_ENDED"),
+  userId: z.string().min(1),
+  payload: z.object({ sessionIds: z.array(z.string().min(1)) }),
+});
+
 export const RedisRoomEventSchema = z.discriminatedUnion("type", [
+  RedisSessionsEndedEventSchema,
   RedisTypingUpdateEventSchema,
   RedisPresenceUpdateEventSchema,
   RedisMemberAddedEventSchema,

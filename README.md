@@ -17,6 +17,7 @@ Everything else (sign-in, servers, channels, history) goes through a normal HTTP
 A few details that matter:
 - **No duplicate messages.** Each message carries an ID made by the client, so a retried send is never stored twice.
 - **Access is checked on every action.** Each room action (send, edit, react, read) re-checks that the user is allowed in that room.
+- **Signing out really signs you out.** Each sign-in is a session that can be ended, from any device, and its open connections close right away.
 - **Only signed-in users can connect.** The gateway checks who you are before a live connection opens, and drops connections that send too much, too fast, or can't keep up.
 - **Deleted messages keep their place.** A delete clears the text but keeps the row, so scrolling back through history still works.
 

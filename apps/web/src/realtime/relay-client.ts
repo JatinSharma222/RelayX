@@ -1,4 +1,4 @@
-import type { ClientWsEvent, ServerWsEvent } from "@repo/shared";
+import { CloseCodes, type ClientWsEvent, type ServerWsEvent } from "@repo/shared";
 
 /**
  * Framework-free WebSocket client for the RelayX gateway.
@@ -121,7 +121,7 @@ export class RelayClient {
     return () => this.openListeners.delete(listener);
   }
 
-  /** Called when a connection fails before it opens: the gateway is down, or won't have us. */
+  /** Called when the gateway is down, won't have us, or says our session ended. */
   onRefused(listener: () => void): () => void {
     this.refusedListeners.add(listener);
     return () => this.refusedListeners.delete(listener);
@@ -186,7 +186,7 @@ export class RelayClient {
       this.emit(event);
     };
 
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       if (this.socket !== socket) return; // superseded or stopped
       this.socket = null;
 
@@ -198,7 +198,9 @@ export class RelayClient {
       }
 
       this.scheduleRetry();
-      if (!authenticated) this.refusedListeners.forEach((listener) => listener());
+      if (!authenticated || event.code === CloseCodes.SESSION_ENDED) {
+        this.refusedListeners.forEach((listener) => listener());
+      }
     };
 
     // onerror is always followed by onclose; nothing extra to do.
