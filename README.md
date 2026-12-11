@@ -12,7 +12,7 @@ The interesting part is that it scales horizontally. You can run as many real-ti
 2. When she sends a message, that gateway saves it to PostgreSQL first, so it's never lost, and confirms it back to her.
 3. The gateway then publishes the message to Redis. Every gateway listens there, and each one passes it on to its own connected users in that room. That's how Bob, on another gateway, gets it.
 
-Everything else (sign-in, servers, channels, history) goes through a normal HTTP API. Typing indicators and online status stay on each gateway, because they don't need to be saved.
+Everything else (sign-in, servers, channels, history) goes through a normal HTTP API. The API also publishes to Redis when someone joins or leaves a server or a channel changes, so gateways update who receives what right away. Typing indicators and online status are shared between gateways through Redis too, but never saved to PostgreSQL.
 
 A few details that matter:
 - **No duplicate messages.** Each message carries an ID made by the client, so a retried send is never stored twice.
@@ -49,6 +49,14 @@ bun run loadtest:dm -- -e GATEWAYS=4
 ```
 
 The load test spreads simulated users across the gateways, so most messages have to travel through Redis. You can watch it live in Grafana at http://localhost:3001: message rates, delivery latency, connections and logs. No login needed.
+
+## Run the tests
+
+```bash
+bun test                      # needs Postgres and Redis running
+```
+
+These start the real API and several gateways on free ports, with their own database, and check that messages, membership changes, presence and typing cross between gateways, including when one crashes.
 
 ## Load test results
 

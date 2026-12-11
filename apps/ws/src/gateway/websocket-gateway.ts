@@ -23,7 +23,7 @@ import { AuthAdapter, readTokenFromCookieHeader } from "../auth/auth-adapter";
 import { MessageService } from "../services/message-service";
 import { ReadStateService } from "../services/read-state-service";
 import { RoomAuthorizationService } from "../services/room-authorization-service";
-import { PresenceManager } from "../managers/presence-manager";
+import { PRESENCE_LEASE_MS, PresenceManager } from "../managers/presence-manager";
 import { RateLimiter } from "../managers/rate-limit-manager";
 import { TypingManager } from "../managers/typing-manager";
 import { publisher, subscriber } from "../lib/redis";
@@ -100,6 +100,9 @@ export class WebSocketGateway {
 
   private typingCleanupInterval!: ReturnType<typeof setInterval>;
 
+  private presenceInterval!: ReturnType<typeof setInterval>;
+  private maintainingPresence = false;
+
   constructor() {
 
     this.connectionManager = new ConnectionManager();
@@ -117,6 +120,7 @@ export class WebSocketGateway {
   private async initialize(port: number): Promise<void> {
 
     await this.initializeRedisSubscriber();
+    await this.presenceManager.start();
 
     this.wss = new WebSocketServer({ port });
 
@@ -180,6 +184,10 @@ export class WebSocketGateway {
     this.typingCleanupInterval = setInterval(() => {
       this.handleExpiredTypingSessions();
     }, 1000);
+
+    this.presenceInterval = setInterval(() => {
+      void this.maintainPresence();
+    }, PRESENCE_LEASE_MS / 3);
 
 
     logger.info(
@@ -331,7 +339,7 @@ export class WebSocketGateway {
     }
 
     if (event.type === "PRESENCE_SET") {
-      this.handlePresenceSet(ws, event);
+      await this.handlePresenceSet(ws, event);
       return;
     }
 
@@ -416,8 +424,15 @@ export class WebSocketGateway {
     this.connectionManager.addConnection(userId, ws);
 
     if (!wasOnline) {
-      this.presenceManager.removeStatus(userId);
-      this.broadcastPresence(userId);
+      this.presenceManager
+        .connect(userId)
+        .then((cameOnline) => {
+          // Already online through another gateway otherwise.
+          if (cameOnline) this.broadcastPresence(userId);
+        })
+        .catch((error) => {
+          logger.error({ err: error, userId }, "failed to record the user as online");
+        });
     }
 
     this.send(ws, {
@@ -482,15 +497,16 @@ export class WebSocketGateway {
     const peerIds = new Set<UserId>(serverPeerIds);
     for (const { peerId } of userConversations) peerIds.add(peerId);
 
-    const snapshot: ServerWsEvent = {
-      type: "PRESENCE_SNAPSHOT",
-      payload: {
-        presences: [...peerIds].map((peerId) =>
-          this.presenceManager.getUserPresence(peerId, this.connectionManager)
-        ),
-      },
-    };
-    for (const socket of openSockets) this.send(socket, snapshot);
+    // Read after joining the server rooms, so no change slips in between.
+    try {
+      const snapshot: ServerWsEvent = {
+        type: "PRESENCE_SNAPSHOT",
+        payload: { presences: await this.presenceManager.getPresences(peerIds) },
+      };
+      for (const socket of openSockets) this.send(socket, snapshot);
+    } catch (error) {
+      logger.error({ err: error, userId }, "failed to read presence");
+    }
   }
 
   private handleDisconnect(ws: WebSocket): void {
@@ -502,36 +518,22 @@ export class WebSocketGateway {
 
     this.connectionManager.removeConnection(user.id, ws);
 
-    if (!this.connectionManager.isOnline(user.id)) {
-
-      const stoppedSessions = this.typingManager.stopAllTyping(user.id);
-
-      for (const session of stoppedSessions) {
-        const roomKey: RoomKey =
-          session.roomType === "CHANNEL"
-            ? `channel:${session.roomId}`
-            : `conversation:${session.roomId}`;
-
-        const members = this.roomManager.getRoomMembers(roomKey);
-
-        const typingEvent: ServerWsEvent = {
-          type: "TYPING_UPDATE",
-          payload: {
-            roomId: session.roomId,
-            roomType: session.roomType,
-            userId: session.userId,
-            username: session.username,
-            isTyping: false,
-          },
-        };
-
-        for (const memberSocket of members) {
-          this.send(memberSocket, typingEvent);
-        }
+    // While shutting down, users stay online until they reconnect elsewhere or
+    // the lease runs out (see PresenceManager.release).
+    if (!this.connectionManager.isOnline(user.id) && !this.isShuttingDown) {
+      for (const session of this.typingManager.stopAllTyping(user.id)) {
+        this.publishTyping(session, false);
       }
 
-      this.presenceManager.updateLastSeen(user.id);
-      this.broadcastPresence(user.id);
+      this.presenceManager
+        .disconnect(user.id)
+        .then((wentOffline) => {
+          // Still online through another gateway otherwise.
+          if (wentOffline) this.broadcastPresence(user.id);
+        })
+        .catch((error) => {
+          logger.error({ err: error, userId: user.id }, "failed to record the user as offline");
+        });
     }
 
     this.roomManager.removeSocketFromAllRooms(ws);
@@ -629,30 +631,7 @@ export class WebSocketGateway {
       roomType
     );
 
-    if (session) {
-      const typingEvent: ServerWsEvent = {
-        type: "TYPING_UPDATE",
-        payload: {
-          roomId: session.roomId,
-          roomType: session.roomType,
-          userId: session.userId,
-          username: session.username,
-          isTyping: false,
-        },
-      };
-
-      const roomKey: RoomKey =
-        roomType === "CHANNEL"
-          ? `channel:${roomId}`
-          : `conversation:${roomId}`;
-
-      const members = this.roomManager.getRoomMembers(roomKey);
-
-      for (const memberSocket of members) {
-        if (memberSocket === ws) continue;
-        this.send(memberSocket, typingEvent);
-      }
-    }
+    if (session) this.publishTyping(session, false);
 
     const roomKey: RoomKey =
       roomType === "CHANNEL"
@@ -944,8 +923,6 @@ export class WebSocketGateway {
       return;
     }
 
-    const members = this.roomManager.getRoomMembers(roomKey);
-
     if (event.payload.isTyping) {
       this.typingManager.startTyping(
         user.id,
@@ -962,22 +939,32 @@ export class WebSocketGateway {
       );
     }
 
-    const typingEvent: ServerWsEvent = {
-      type: "TYPING_UPDATE",
-      payload: {
+    this.publishTyping(
+      {
         roomId: event.payload.roomId,
-        roomType: event.payload.roomType, // ADD THIS
+        roomType: event.payload.roomType,
         userId: user.id,
         username: user.username,
-        isTyping: event.payload.isTyping,
       },
-    };
+      event.payload.isTyping
+    );
+  }
 
-    for (const memberSocket of members) {
-      if (memberSocket === ws) continue;
-
-      this.send(memberSocket, typingEvent);
-    }
+  /** Tells the room, on every gateway. A lost event is harmless: clients drop stale typists. */
+  private publishTyping(
+    typist: { roomId: string; roomType: RoomType; userId: UserId; username: string },
+    isTyping: boolean
+  ): void {
+    const { roomId, roomType, userId, username } = typist;
+    this.publishRedisEvent({
+      type: "TYPING_UPDATE",
+      roomId,
+      roomType,
+      payload: { userId, username, isTyping },
+    }).catch((error) => {
+      redisPublishFailures.inc();
+      logger.error({ err: error, roomId }, "failed to publish typing to Redis");
+    });
   }
 
   private async handleRoomRead(
@@ -1205,34 +1192,40 @@ export class WebSocketGateway {
     }
   }
 
-  // Presence goes only to the user's DM partners and server co-members that are
-  // connected to this instance — never to every socket.
+  // Presence goes only to the user's DM partners and server co-members, on
+  // whichever gateway they're connected to.
   private broadcastPresence(userId: UserId): void {
     this.roomAuthorizationService
-      .getPresencePeerIds(userId)
-      .then((peerIds) => {
-        // Read presence after the lookup so a quick reconnect isn't overwritten
-        // by a stale offline update.
-        const event: ServerWsEvent = {
-          type: "PRESENCE_UPDATE",
-          payload: this.presenceManager.getUserPresence(userId, this.connectionManager),
-        };
-
-        for (const peerId of peerIds) {
-          for (const socket of this.connectionManager.getConnections(peerId)) {
-            this.send(socket, event);
-          }
-        }
-      })
+      .getPresenceAudience(userId)
+      .then((audience) => this.presenceManager.publish(userId, audience))
       .catch((error) => {
+        redisPublishFailures.inc();
         logger.error({ err: error, userId }, "failed to broadcast presence");
       });
   }
 
-  private handlePresenceSet(
+  // Renews this gateway's lease and signs out the users of gateways that died.
+  private async maintainPresence(): Promise<void> {
+    if (this.maintainingPresence) return; // Redis is slow or down; the last run is still waiting
+    this.maintainingPresence = true;
+    try {
+      const cameOnline = await this.presenceManager.renew(() => this.connectionManager.userIds);
+      const wentOffline = await this.presenceManager.sweep();
+      if (wentOffline.length > 0) {
+        logger.warn({ users: wentOffline.length }, "signed out users of a gateway that stopped");
+      }
+      for (const userId of [...cameOnline, ...wentOffline]) this.broadcastPresence(userId);
+    } catch (error) {
+      logger.error({ err: error }, "failed to maintain presence");
+    } finally {
+      this.maintainingPresence = false;
+    }
+  }
+
+  private async handlePresenceSet(
     ws: WebSocket,
     event: Extract<ClientWsEvent, { type: "PRESENCE_SET" }>
-  ): void {
+  ): Promise<void> {
     const user = this.authenticatedSockets.get(ws);
 
     if (!user) {
@@ -1271,12 +1264,7 @@ export class WebSocketGateway {
       return;
     }
 
-    if (status === "ONLINE") {
-      this.presenceManager.removeStatus(user.id);
-    } else {
-      this.presenceManager.setStatus(user.id, status);
-    }
-
+    await this.presenceManager.setStatus(user.id, status);
     this.broadcastPresence(user.id);
   }
 
@@ -1313,6 +1301,11 @@ export class WebSocketGateway {
 
     clearInterval(this.heartbeatInterval);
     clearInterval(this.typingCleanupInterval);
+    clearInterval(this.presenceInterval);
+
+    this.presenceManager.release().catch((error) => {
+      logger.error({ err: error }, "failed to release presence");
+    });
 
     this.rateLimiter.shutdown();
 
@@ -1377,33 +1370,10 @@ export class WebSocketGateway {
   }
 
   private handleExpiredTypingSessions(): void {
-    const expiredSessions = this.typingManager.getExpiredSessions();
-
-    for (const session of expiredSessions) {
-      const typingEvent: ServerWsEvent = {
-        type: "TYPING_UPDATE",
-        payload: {
-          roomId: session.roomId,
-          roomType: session.roomType,
-          userId: session.userId,
-          username: session.username,
-          isTyping: false,
-        },
-      };
-
-      const roomKey: RoomKey =
-        session.roomType === "CHANNEL"
-          ? `channel:${session.roomId}`
-          : `conversation:${session.roomId}`;
-
-      const members = this.roomManager.getRoomMembers(roomKey);
-
-      for (const memberSocket of members) {
-        this.send(memberSocket, typingEvent);
-      }
+    for (const session of this.typingManager.getExpiredSessions()) {
+      this.publishTyping(session, false);
     }
   }
-
 
   private async initializeRedisSubscriber(): Promise<void> {
     await subscriber.subscribe(ROOM_EVENTS_CHANNEL, (rawMessage) => {
@@ -1507,6 +1477,22 @@ export class WebSocketGateway {
       return;
     }
 
+    if (event.type === "PRESENCE_UPDATE") {
+      const { userId } = event.payload;
+      const recipients = new Set<WebSocket>();
+      for (const serverId of event.serverIds) {
+        for (const socket of this.roomManager.getRoomMembers(`server:${serverId}`)) recipients.add(socket);
+      }
+      for (const peerId of event.peerIds) {
+        for (const socket of this.connectionManager.getConnections(peerId)) recipients.add(socket);
+      }
+      for (const socket of this.connectionManager.getConnections(userId)) recipients.delete(socket);
+
+      const serverEvent: ServerWsEvent = { type: "PRESENCE_UPDATE", payload: event.payload };
+      for (const socket of recipients) this.send(socket, serverEvent);
+      return;
+    }
+
     if (event.type === "READ_UPDATE") {
       const serverEvent: ServerWsEvent = {
         type: "READ_UPDATE",
@@ -1524,6 +1510,18 @@ export class WebSocketGateway {
       event.roomType === "CHANNEL"
         ? `channel:${event.roomId}`
         : `conversation:${event.roomId}`;
+
+    if (event.type === "TYPING_UPDATE") {
+      const serverEvent: ServerWsEvent = {
+        type: "TYPING_UPDATE",
+        payload: { roomId: event.roomId, roomType: event.roomType, ...event.payload },
+      };
+      const ownSockets = this.connectionManager.getConnections(event.payload.userId);
+      for (const socket of this.roomManager.getRoomMembers(roomKey)) {
+        if (!ownSockets.has(socket)) this.send(socket, serverEvent);
+      }
+      return;
+    }
 
     if (event.type === "PIN_UPDATE") {
       const serverEvent: ServerWsEvent = {

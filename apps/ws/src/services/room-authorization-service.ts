@@ -104,33 +104,38 @@ export class RoomAuthorizationService {
     };
   }
 
-  // People who share at least one server with the user (capped unless limit is null).
-  public async getServerPeerIds(userId: UserId, limit: number | null = 500): Promise<UserId[]> {
+  // People who share at least one server with the user (capped).
+  public async getServerPeerIds(userId: UserId, limit = 500): Promise<UserId[]> {
     const myServers = db
       .select({ serverId: serverMembers.serverId })
       .from(serverMembers)
       .where(eq(serverMembers.userId, userId));
 
-    const query = db
+    const rows = await db
       .selectDistinct({ userId: serverMembers.userId })
       .from(serverMembers)
-      .where(and(inArray(serverMembers.serverId, myServers), ne(serverMembers.userId, userId)));
-
-    const rows = limit === null ? await query : await query.limit(limit);
+      .where(and(inArray(serverMembers.serverId, myServers), ne(serverMembers.userId, userId)))
+      .limit(limit);
 
     return rows.map((row) => row.userId);
   }
 
-  // Everyone allowed to see the user's presence: DM partners and server co-members.
-  public async getPresencePeerIds(userId: UserId): Promise<Set<UserId>> {
-    const [userConversations, serverPeerIds] = await Promise.all([
+  // Everyone allowed to see the user's presence: server co-members and DM partners.
+  public async getPresenceAudience(
+    userId: UserId
+  ): Promise<{ serverIds: string[]; peerIds: UserId[] }> {
+    const [memberships, userConversations] = await Promise.all([
+      db
+        .select({ serverId: serverMembers.serverId })
+        .from(serverMembers)
+        .where(eq(serverMembers.userId, userId)),
       this.getUserConversations(userId),
-      this.getServerPeerIds(userId, null),
     ]);
 
-    const peerIds = new Set<UserId>(serverPeerIds);
-    for (const { peerId } of userConversations) peerIds.add(peerId);
-    return peerIds;
+    return {
+      serverIds: memberships.map((row) => row.serverId),
+      peerIds: userConversations.map(({ peerId }) => peerId),
+    };
   }
 
   public async canAccessConversation(

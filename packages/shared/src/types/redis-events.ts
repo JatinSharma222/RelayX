@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ChannelSchema } from "./channel.ts";
 import { MessageSchema } from "./message.ts";
+import { PresenceStatusSchema } from "./presence.ts";
 
 const RedisMessageSchema = MessageSchema.extend({
   createdAt: z.coerce.date(),
@@ -79,6 +80,30 @@ export const RedisPinUpdateEventSchema = z.object({
   }),
 });
 
+// Someone started or stopped typing. Never stored.
+export const RedisTypingUpdateEventSchema = z.object({
+  type: z.literal("TYPING_UPDATE"),
+  roomId: z.string().min(1),
+  roomType: RoomTypeSchema,
+  payload: z.object({
+    userId: z.string().min(1),
+    username: z.string(),
+    isTyping: z.boolean(),
+  }),
+});
+
+// Delivered to everyone in the user's servers and to their DM partners.
+export const RedisPresenceUpdateEventSchema = z.object({
+  type: z.literal("PRESENCE_UPDATE"),
+  serverIds: z.array(z.string().min(1)),
+  peerIds: z.array(z.string().min(1)),
+  payload: z.object({
+    userId: z.string().min(1),
+    status: PresenceStatusSchema,
+    lastSeenAt: z.string().nullable(),
+  }),
+});
+
 // Membership and channel changes, published by the HTTP API once they are
 // committed, so gateways can update their rooms and tell connected clients.
 export const RedisMemberAddedEventSchema = z.object({
@@ -117,6 +142,8 @@ export const RedisServerDeletedEventSchema = z.object({
 });
 
 export const RedisRoomEventSchema = z.discriminatedUnion("type", [
+  RedisTypingUpdateEventSchema,
+  RedisPresenceUpdateEventSchema,
   RedisMemberAddedEventSchema,
   RedisMemberRemovedEventSchema,
   RedisChannelCreatedEventSchema,

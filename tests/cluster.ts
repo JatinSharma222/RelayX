@@ -21,13 +21,16 @@ function withPath(url: string, pathname: string): string {
 
 const ADMIN_URL = process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/relayx";
 
+/** Safe to flush: nothing but these tests uses this database. */
+export const REDIS_URL = withPath(process.env.REDIS_URL ?? "redis://localhost:6379", "/15");
+
 const env = {
   ...process.env,
   NODE_ENV: "test",
   LOG_LEVEL: "error",
   JWT_SECRET: "integration-test-secret",
   DATABASE_URL: withPath(ADMIN_URL, `/${TEST_DATABASE}`),
-  REDIS_URL: withPath(process.env.REDIS_URL ?? "redis://localhost:6379", "/15"),
+  REDIS_URL,
   WS_RATE_LIMIT_MULTIPLIER: "100",
 };
 

@@ -125,7 +125,7 @@ services:
       start_interval: 1s
     mem_limit: 512m
 
-  # Only used for pub/sub, so nothing is written to disk.
+  # Pub/sub and presence, which gateways rebuild after a restart, so nothing is written to disk.
   redis:
     <<: *defaults
     image: redis:7-alpine

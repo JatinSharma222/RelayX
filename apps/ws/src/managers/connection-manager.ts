@@ -34,6 +34,11 @@ export class ConnectionManager {
     return this.activeConnections.get(userId) ?? new Set<WebSocket>();
   }
 
+  /** Users with at least one connection. */
+  public get userIds(): Iterable<UserId> {
+    return this.activeConnections.keys();
+  }
+
   /** Distinct users with at least one connection. */
   public get userCount(): number {
     return this.activeConnections.size;
