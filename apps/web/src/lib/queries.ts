@@ -7,7 +7,7 @@ import {
 
 import type { ReplyPreview } from "@repo/shared";
 
-import { api, type ConversationSummary, type MessagePage, type WireMessage } from "./api";
+import { api, type Channel, type ConversationSummary, type MessagePage, type ServerDetail, type ServerSummary, type WireMessage } from "./api";
 
 // ---------------------------------------------------------------------------
 // Rooms: a DM conversation or a server channel
@@ -90,6 +90,34 @@ export function useMembers(serverId: string | undefined) {
     enabled: Boolean(serverId),
     staleTime: 60_000,
   });
+}
+
+/** Adds a new channel to its server's cached list (no-op if it's already there). */
+export function insertChannel(queryClient: QueryClient, serverId: string, channel: Channel): void {
+  queryClient.setQueryData<ServerDetail>(serverKey(serverId), (server) =>
+    !server || server.channels.some((c) => c.id === channel.id)
+      ? server
+      : { ...server, channels: [...server.channels, channel] }
+  );
+}
+
+/** Drops a deleted channel and its cached history. */
+export function removeChannel(queryClient: QueryClient, serverId: string, channelId: string): void {
+  queryClient.setQueryData<ServerDetail>(serverKey(serverId), (server) =>
+    server ? { ...server, channels: server.channels.filter((c) => c.id !== channelId) } : server
+  );
+  queryClient.removeQueries({ queryKey: messagesKey({ type: "CHANNEL", id: channelId }) });
+}
+
+/** Drops everything cached about a server you left or that was deleted. */
+export function removeServer(queryClient: QueryClient, serverId: string): void {
+  const server = queryClient.getQueryData<ServerDetail>(serverKey(serverId));
+  for (const channel of server?.channels ?? []) {
+    queryClient.removeQueries({ queryKey: messagesKey({ type: "CHANNEL", id: channel.id }) });
+  }
+  queryClient.setQueryData<ServerSummary[]>(serversKey, (servers) => servers?.filter((s) => s.id !== serverId));
+  queryClient.removeQueries({ queryKey: serverKey(serverId) });
+  queryClient.removeQueries({ queryKey: membersKey(serverId) });
 }
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ChannelSchema } from "./channel.ts";
 import { MessageSchema } from "./message.ts";
 
 const RedisMessageSchema = MessageSchema.extend({
@@ -8,6 +9,9 @@ const RedisMessageSchema = MessageSchema.extend({
 });
 
 const RoomTypeSchema = z.enum(["CHANNEL", "CONVERSATION"]);
+
+/** Pub/sub channel every gateway subscribes to. */
+export const ROOM_EVENTS_CHANNEL = "relayx:room-events";
 
 export const RedisMessageNewEventSchema = z.object({
   type: z.literal("MESSAGE_NEW"),
@@ -75,7 +79,49 @@ export const RedisPinUpdateEventSchema = z.object({
   }),
 });
 
+// Membership and channel changes, published by the HTTP API once they are
+// committed, so gateways can update their rooms and tell connected clients.
+export const RedisMemberAddedEventSchema = z.object({
+  type: z.literal("MEMBER_ADDED"),
+  serverId: z.string().min(1),
+  payload: z.object({ userId: z.string().min(1) }),
+});
+
+export const RedisMemberRemovedEventSchema = z.object({
+  type: z.literal("MEMBER_REMOVED"),
+  serverId: z.string().min(1),
+  payload: z.object({ userId: z.string().min(1) }),
+});
+
+export const RedisChannelCreatedEventSchema = z.object({
+  type: z.literal("CHANNEL_CREATED"),
+  serverId: z.string().min(1),
+  payload: z.object({
+    channel: ChannelSchema.extend({
+      createdAt: z.coerce.date(),
+      updatedAt: z.coerce.date(),
+    }),
+  }),
+});
+
+export const RedisChannelDeletedEventSchema = z.object({
+  type: z.literal("CHANNEL_DELETED"),
+  serverId: z.string().min(1),
+  payload: z.object({ channelId: z.string().min(1) }),
+});
+
+export const RedisServerDeletedEventSchema = z.object({
+  type: z.literal("SERVER_DELETED"),
+  serverId: z.string().min(1),
+  payload: z.object({ channelIds: z.array(z.string().min(1)) }),
+});
+
 export const RedisRoomEventSchema = z.discriminatedUnion("type", [
+  RedisMemberAddedEventSchema,
+  RedisMemberRemovedEventSchema,
+  RedisChannelCreatedEventSchema,
+  RedisChannelDeletedEventSchema,
+  RedisServerDeletedEventSchema,
   RedisPinUpdateEventSchema,
   RedisReactionUpdateEventSchema,
   RedisMessageNewEventSchema,

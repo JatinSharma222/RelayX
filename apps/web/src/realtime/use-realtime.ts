@@ -15,8 +15,14 @@ export function useRealtime(currentUser: { id: string; username: string }): void
 
   useEffect(
     () =>
-      startRealtime(queryClient, currentUser, (room) =>
-        navigate(room.type === "CONVERSATION" ? `/c/${room.id}` : `/s/${serverOfChannel(room.id)}/${room.id}`)
+      startRealtime(
+        queryClient,
+        currentUser,
+        (room) => navigate(room.type === "CONVERSATION" ? `/c/${room.id}` : `/s/${serverOfChannel(room.id)}/${room.id}`),
+        (serverId) => {
+          const { pathname } = window.location;
+          if (pathname === `/s/${serverId}` || pathname.startsWith(`/s/${serverId}/`)) navigate("/", { replace: true });
+        }
       ),
     // navigate is stable enough; restarting the socket on every render would be wrong.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -14,6 +14,7 @@ import {
   type RoomType,
   type RedisRoomEvent,
   RedisRoomEventSchema,
+  ROOM_EVENTS_CHANNEL,
 } from "@repo/shared";
 
 import { ConnectionManager } from "../managers/connection-manager";
@@ -54,12 +55,18 @@ import {
  */
 const RATE_LIMIT_MULTIPLIER = Math.max(1, Number(process.env.WS_RATE_LIMIT_MULTIPLIER ?? 1) || 1);
 
+/** Events about a server itself, rather than something said in one of its rooms. */
+type RedisServerChange = Extract<RedisRoomEvent, { serverId: string }>;
+
 export class WebSocketGateway {
   private wss!: WebSocketServer;
 
   private connectionManager: ConnectionManager;
   private roomManager: RoomManager;
   private authAdapter: AuthAdapter;
+
+  // Bumped whenever the API reports a membership or channel change; see readMembership().
+  private membershipVersion = 0;
 
   // Associates each authenticated socket with its user
   private authenticatedSockets = new Map<WebSocket, PublicUser>();
@@ -421,45 +428,69 @@ export class WebSocketGateway {
     logger.debug({ userId, username: user.username, method }, "authenticated");
 
     try {
-      await this.subscribeToConversations(ws, userId);
+      await this.syncRooms(userId, [ws]);
     } catch (error) {
       logger.error({ err: error, userId }, "failed to subscribe socket to rooms");
     }
   }
 
-  // Join the socket to every DM and channel the user belongs to, then send
-  // the current presence of their DM partners and server co-members.
-  private async subscribeToConversations(
-    ws: WebSocket,
-    userId: UserId
-  ): Promise<void> {
-    const [userConversations, channelIds, serverPeerIds] = await Promise.all([
-      this.roomAuthorizationService.getUserConversations(userId),
-      this.roomAuthorizationService.getUserChannelIds(userId),
-      this.roomAuthorizationService.getServerPeerIds(userId),
+  /**
+   * Runs a room-access query, again if memberships or channels changed while it was in flight.
+   * The API publishes after it commits, so a result read across a change may be
+   * stale; acting on it could put a socket back in a room it was just removed
+   * from. Callers must act on the result right away, without another await.
+   */
+  private async readMembership<T>(query: () => Promise<T>): Promise<T> {
+    for (;;) {
+      const version = this.membershipVersion;
+      const result = await query();
+      if (version === this.membershipVersion) return result;
+    }
+  }
+
+  // Put the user's sockets in exactly the rooms they belong to (every DM, server
+  // and channel), then send the presence of their DM partners and co-members.
+  private async syncRooms(userId: UserId, sockets: Iterable<WebSocket>): Promise<void> {
+    const { userConversations, serverRooms, serverPeerIds } = await this.readMembership(async () => {
+      const [userConversations, serverRooms, serverPeerIds] = await Promise.all([
+        this.roomAuthorizationService.getUserConversations(userId),
+        this.roomAuthorizationService.getUserServerRooms(userId),
+        this.roomAuthorizationService.getServerPeerIds(userId),
+      ]);
+      return { userConversations, serverRooms, serverPeerIds };
+    });
+
+    const openSockets = [...sockets].filter((socket) => socket.readyState === WebSocket.OPEN);
+    if (openSockets.length === 0) return;
+
+    const allowed = new Set<RoomKey>([
+      ...userConversations.map(({ conversationId }): RoomKey => `conversation:${conversationId}`),
+      ...serverRooms.serverIds.map((serverId): RoomKey => `server:${serverId}`),
+      ...serverRooms.channelIds.map((channelId): RoomKey => `channel:${channelId}`),
     ]);
 
-    if (ws.readyState !== WebSocket.OPEN) return;
+    for (const socket of openSockets) {
+      for (const room of [...this.roomManager.getSocketRooms(socket)]) {
+        // DMs can't be left, and one created since the query may be missing here.
+        if (!allowed.has(room) && !room.startsWith("conversation:")) {
+          this.roomManager.leaveRoom(room, socket);
+        }
+      }
+      for (const room of allowed) this.roomManager.joinRoom(room, socket);
+    }
 
     const peerIds = new Set<UserId>(serverPeerIds);
+    for (const { peerId } of userConversations) peerIds.add(peerId);
 
-    for (const { conversationId, peerId } of userConversations) {
-      this.roomManager.joinRoom(`conversation:${conversationId}`, ws);
-      peerIds.add(peerId);
-    }
-
-    for (const channelId of channelIds) {
-      this.roomManager.joinRoom(`channel:${channelId}`, ws);
-    }
-
-    this.send(ws, {
+    const snapshot: ServerWsEvent = {
       type: "PRESENCE_SNAPSHOT",
       payload: {
         presences: [...peerIds].map((peerId) =>
           this.presenceManager.getUserPresence(peerId, this.connectionManager)
         ),
       },
-    });
+    };
+    for (const socket of openSockets) this.send(socket, snapshot);
   }
 
   private handleDisconnect(ws: WebSocket): void {
@@ -544,9 +575,8 @@ export class WebSocketGateway {
 
     if (roomType === "CHANNEL") {
       const hasAccess =
-        await this.roomAuthorizationService.canAccessChannel(
-          user.id,
-          roomId
+        await this.readMembership(() =>
+          this.roomAuthorizationService.canAccessChannel(user.id, roomId)
         );
 
       if (!hasAccess) {
@@ -1376,7 +1406,7 @@ export class WebSocketGateway {
 
 
   private async initializeRedisSubscriber(): Promise<void> {
-    await subscriber.subscribe("relayx:room-events", (rawMessage) => {
+    await subscriber.subscribe(ROOM_EVENTS_CHANNEL, (rawMessage) => {
       redisEventsReceived.inc();
       let parsed: unknown;
 
@@ -1401,10 +1431,82 @@ export class WebSocketGateway {
       this.broadcastRedisEvent(event);
     });
 
-    logger.info({ channel: "relayx:room-events" }, "subscribed to Redis");
+    logger.info({ channel: ROOM_EVENTS_CHANNEL }, "subscribed to Redis");
+  }
+
+  private sendToRoom(roomKey: RoomKey, event: ServerWsEvent): void {
+    for (const socket of this.roomManager.getRoomMembers(roomKey)) this.send(socket, event);
+  }
+
+  /** The API committed a change to who is in a server or which channels it has. */
+  private handleServerChange(event: RedisServerChange): void {
+    const { serverId } = event;
+    const serverRoom: RoomKey = `server:${serverId}`;
+    this.membershipVersion++;
+
+    switch (event.type) {
+      case "MEMBER_ADDED":
+      case "MEMBER_REMOVED": {
+        const { userId } = event.payload;
+        const sockets = this.connectionManager.getConnections(userId);
+        const serverEvent: ServerWsEvent = { type: event.type, payload: { serverId, userId } };
+
+        // The user hears about it on all their devices, whether or not they're in the room.
+        if (event.type === "MEMBER_REMOVED") {
+          for (const socket of sockets) this.roomManager.leaveRoom(serverRoom, socket);
+        }
+        this.sendToRoom(serverRoom, serverEvent);
+        for (const socket of sockets) {
+          if (!this.roomManager.getSocketRooms(socket).has(serverRoom)) this.send(socket, serverEvent);
+        }
+
+        if (sockets.size === 0) return;
+        this.syncRooms(userId, sockets)
+          .then(() => {
+            // New co-members haven't seen this user's presence yet.
+            if (event.type === "MEMBER_ADDED") this.broadcastPresence(userId);
+          })
+          .catch((error) => {
+            // We can't tell which rooms they may stay in, so make them reconnect.
+            logger.error({ err: error, userId }, "failed to sync rooms after a membership change");
+            for (const socket of [...this.connectionManager.getConnections(userId)]) {
+              socket.close(1011, "Please reconnect");
+            }
+          });
+        return;
+      }
+
+      case "CHANNEL_CREATED": {
+        const { channel } = event.payload;
+        for (const socket of this.roomManager.getRoomMembers(serverRoom)) {
+          this.roomManager.joinRoom(`channel:${channel.id}`, socket);
+        }
+        this.sendToRoom(serverRoom, { type: "CHANNEL_CREATED", payload: { serverId, channel } });
+        return;
+      }
+
+      case "CHANNEL_DELETED": {
+        const { channelId } = event.payload;
+        this.roomManager.closeRoom(`channel:${channelId}`);
+        this.sendToRoom(serverRoom, { type: "CHANNEL_DELETED", payload: { serverId, channelId } });
+        return;
+      }
+
+      case "SERVER_DELETED": {
+        for (const channelId of event.payload.channelIds) this.roomManager.closeRoom(`channel:${channelId}`);
+        this.sendToRoom(serverRoom, { type: "SERVER_DELETED", payload: { serverId } });
+        this.roomManager.closeRoom(serverRoom);
+        return;
+      }
+    }
   }
 
   private broadcastRedisEvent(event: RedisRoomEvent): void {
+    if ("serverId" in event) {
+      this.handleServerChange(event);
+      return;
+    }
+
     if (event.type === "READ_UPDATE") {
       const serverEvent: ServerWsEvent = {
         type: "READ_UPDATE",
@@ -1490,7 +1592,7 @@ export class WebSocketGateway {
     const stopTimer = redisPublishDuration.startTimer();
     try {
       await publisher.publish(
-        "relayx:room-events",
+        ROOM_EVENTS_CHANNEL,
         JSON.stringify(event)
       );
     } finally {

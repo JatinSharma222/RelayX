@@ -5,6 +5,7 @@ import { channels, db, serverMembers, servers, users } from "@repo/database";
 import { CreateServerInputSchema } from "@repo/shared";
 import { z } from "zod";
 
+import { publishRoomEvent } from "../lib/redis";
 import { HttpError } from "../utils/http-error";
 
 type ServerRole = "OWNER" | "ADMIN" | "MEMBER";
@@ -77,7 +78,7 @@ async function requireMembership(serverId: string, userId: string, roles?: Serve
 export async function createServer(ownerId: string, input: unknown) {
   const data = CreateServerInputSchema.parse(input);
 
-  return db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     // Retry on the (very unlikely) invite-code collision.
     for (let attempt = 0; attempt < 5; attempt++) {
       const [server] = await tx
@@ -111,6 +112,9 @@ export async function createServer(ownerId: string, input: unknown) {
 
     throw new Error("Failed to generate a unique invite code");
   });
+
+  await publishRoomEvent({ type: "MEMBER_ADDED", serverId: created.id, payload: { userId: ownerId } });
+  return created;
 }
 
 export async function getUserServers(userId: string) {
@@ -179,6 +183,10 @@ export async function joinServer(userId: string, input: unknown) {
     .onConflictDoNothing({ target: [serverMembers.serverId, serverMembers.userId] })
     .returning({ id: serverMembers.id });
 
+  if (inserted) {
+    await publishRoomEvent({ type: "MEMBER_ADDED", serverId: server.id, payload: { userId } });
+  }
+
   return { server, joined: Boolean(inserted) };
 }
 
@@ -192,6 +200,9 @@ export async function leaveServer(serverId: string, userId: string) {
   await db
     .delete(serverMembers)
     .where(and(eq(serverMembers.serverId, serverId), eq(serverMembers.userId, userId)));
+
+  // Stops delivery to every socket the user still has open.
+  await publishRoomEvent({ type: "MEMBER_REMOVED", serverId, payload: { userId } });
 }
 
 export async function getServerMembers(serverId: string, userId: string) {
@@ -216,7 +227,19 @@ export async function getServerMembers(serverId: string, userId: string) {
 /** Owner only. Members, channels and their messages are removed by FK cascades. */
 export async function deleteServer(serverId: string, userId: string) {
   await requireMembership(serverId, userId, ["OWNER"]);
+
+  const serverChannels = await db
+    .select({ id: channels.id })
+    .from(channels)
+    .where(eq(channels.serverId, serverId));
+
   await db.delete(servers).where(eq(servers.id, serverId));
+
+  await publishRoomEvent({
+    type: "SERVER_DELETED",
+    serverId,
+    payload: { channelIds: serverChannels.map((channel) => channel.id) },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -235,6 +258,8 @@ export async function deleteChannel(serverId: string, channelId: string, userId:
   if (!deleted) {
     throw new HttpError(404, "Channel not found");
   }
+
+  await publishRoomEvent({ type: "CHANNEL_DELETED", serverId, payload: { channelId } });
 }
 
 export async function createChannel(serverId: string, userId: string, input: unknown) {
@@ -267,6 +292,9 @@ export async function createChannel(serverId: string, userId: string, input: unk
     })
     .returning();
 
+  if (!channel) throw new Error("Failed to create channel");
+
+  await publishRoomEvent({ type: "CHANNEL_CREATED", serverId, payload: { channel } });
   return channel;
 }
 

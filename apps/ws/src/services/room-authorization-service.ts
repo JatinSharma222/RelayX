@@ -88,17 +88,20 @@ export class RoomAuthorizationService {
     }));
   }
 
-  // Every channel in every server the user belongs to.
-  public async getUserChannelIds(userId: UserId): Promise<string[]> {
+  // Every server the user belongs to, and every channel in them.
+  public async getUserServerRooms(
+    userId: UserId
+  ): Promise<{ serverIds: string[]; channelIds: string[] }> {
     const rows = await db
-      .select({ id: channels.id })
-      .from(channels)
-      .innerJoin(
-        serverMembers,
-        and(eq(serverMembers.serverId, channels.serverId), eq(serverMembers.userId, userId))
-      );
+      .select({ serverId: serverMembers.serverId, channelId: channels.id })
+      .from(serverMembers)
+      .leftJoin(channels, eq(channels.serverId, serverMembers.serverId))
+      .where(eq(serverMembers.userId, userId));
 
-    return rows.map((row) => row.id);
+    return {
+      serverIds: [...new Set(rows.map((row) => row.serverId))],
+      channelIds: rows.flatMap((row) => (row.channelId ? [row.channelId] : [])),
+    };
   }
 
   // People who share at least one server with the user (capped unless limit is null).

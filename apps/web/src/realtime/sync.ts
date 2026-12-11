@@ -2,16 +2,19 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import type { ReplyPreview } from "@repo/shared";
 
-import { api, type ConversationSummary, type ServerDetail, type WireMessage } from "@/lib/api";
+import { api, type Channel, type ConversationSummary, type ServerDetail, type WireMessage } from "@/lib/api";
 import {
   applyPin,
   applyReaction,
   conversationsKey,
+  insertChannel,
   insertMessage,
   membersKey,
   messagesKey,
   patchMessage,
+  removeChannel,
   removeMessage,
+  removeServer,
   replaceMessage,
   roomKey,
   roomOfMessage,
@@ -443,7 +446,9 @@ export function startRealtime(
   queryClient: QueryClient,
   currentUser: { id: string; username: string },
   /** Opens a room (used when a desktop notification is clicked). */
-  openRoom: (room: Room) => void
+  openRoom: (room: Room) => void,
+  /** Called when you're no longer in a server, so its pages can be closed. */
+  onServerGone: (serverId: string) => void
 ): () => void {
   const currentUserId = currentUser.id;
   const unsubscribers: (() => void)[] = [];
@@ -490,6 +495,46 @@ export function startRealtime(
 
   on("MESSAGE_DELETED", (event) => {
     removeMessage(queryClient, { type: event.payload.roomType, id: event.payload.roomId }, event.payload.messageId);
+  });
+
+  on("CHANNEL_CREATED", (event) => {
+    insertChannel(queryClient, event.payload.serverId, event.payload.channel as unknown as Channel);
+    refreshReadSummarySoon(); // maps the channel to its server for unread badges
+  });
+
+  on("CHANNEL_DELETED", (event) => {
+    removeChannel(queryClient, event.payload.serverId, event.payload.channelId);
+    refreshReadSummarySoon(); // drops its unread count
+  });
+
+  const dropServer = (serverId: string) => {
+    onServerGone(serverId);
+    removeServer(queryClient, serverId);
+    refreshReadSummarySoon();
+  };
+
+  const refreshMembers = (serverId: string) => {
+    void queryClient.invalidateQueries({ queryKey: membersKey(serverId) });
+    void queryClient.invalidateQueries({ queryKey: serverKey(serverId) }); // member count
+  };
+
+  on("SERVER_DELETED", (event) => dropServer(event.payload.serverId));
+
+  on("MEMBER_REMOVED", (event) => {
+    const { serverId, userId } = event.payload;
+    if (userId === currentUserId) dropServer(serverId);
+    else refreshMembers(serverId);
+  });
+
+  on("MEMBER_ADDED", (event) => {
+    const { serverId, userId } = event.payload;
+    if (userId !== currentUserId) {
+      refreshMembers(serverId);
+      return;
+    }
+    // Joined or created on another device.
+    void queryClient.invalidateQueries({ queryKey: serversKey });
+    refreshReadSummarySoon();
   });
 
   on("MESSAGE_ACK", (event) => {
@@ -605,6 +650,8 @@ export function startRealtime(
       if (reconnected) {
         // Catch up on anything we missed while away.
         void queryClient.invalidateQueries({ queryKey: conversationsKey });
+        void queryClient.invalidateQueries({ queryKey: serversKey });
+        void queryClient.invalidateQueries({ queryKey: ["server"] });
         void queryClient.invalidateQueries({ queryKey: ["members"] });
         if (activeRoom) void queryClient.invalidateQueries({ queryKey: messagesKey(activeRoom) });
         useIslandStore.getState().showFlash({ kind: "restored", sent: pending.length });

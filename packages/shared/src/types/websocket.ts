@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { type UserId, type PublicUser } from './user';
+import { type Channel } from './channel';
 import { type Message, ReactionEmojiSchema } from './message';
 import { type UserPresence } from './presence';
 
@@ -252,6 +253,42 @@ export type ServerWsEvent =
       lastReadAt: string;
       // The marker moved back (you marked the room unread).
       markedUnread?: boolean;
+    };
+  }
+  | {
+    // Someone joined a server you're in, or you did (on any device).
+    type: 'MEMBER_ADDED';
+    payload: {
+      serverId: string;
+      userId: UserId;
+    };
+  }
+  | {
+    // Someone left a server you're in, or you did (on any device).
+    type: 'MEMBER_REMOVED';
+    payload: {
+      serverId: string;
+      userId: UserId;
+    };
+  }
+  | {
+    type: 'CHANNEL_CREATED';
+    payload: {
+      serverId: string;
+      channel: Channel;
+    };
+  }
+  | {
+    type: 'CHANNEL_DELETED';
+    payload: {
+      serverId: string;
+      channelId: string;
+    };
+  }
+  | {
+    type: 'SERVER_DELETED';
+    payload: {
+      serverId: string;
     };
   }
   | {

@@ -26,7 +26,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FormField } from "@/features/auth/form-field";
 import { api, ApiError, type ServerDetail } from "@/lib/api";
-import { membersKey, messagesKey, serverKey, serversKey } from "@/lib/queries";
+import { insertChannel, removeChannel, removeServer, serverKey, serversKey } from "@/lib/queries";
 import { joinRoom, leaveRoom } from "@/realtime/sync";
 
 function errorMessage(error: unknown): string | null {
@@ -210,9 +210,7 @@ export function CreateChannelDialog({
   const create = useMutation({
     mutationFn: () => api.createChannel(serverId, { name: slug, topic: topic.trim() || undefined }),
     onSuccess: (channel) => {
-      queryClient.setQueryData<ServerDetail>(serverKey(serverId), (server) =>
-        server ? { ...server, channels: [...server.channels, channel] } : server
-      );
+      insertChannel(queryClient, serverId, channel);
       joinRoom({ type: "CHANNEL", id: channel.id });
       onOpenChange(false);
       navigate(`/s/${serverId}/${channel.id}`);
@@ -400,14 +398,10 @@ export function DeleteServerDialog({
   const remove = useMutation({
     mutationFn: () => api.deleteServer(server.id),
     onSuccess: async () => {
-      server.channels.forEach((c) => {
-        leaveRoom({ type: "CHANNEL", id: c.id });
-        queryClient.removeQueries({ queryKey: messagesKey({ type: "CHANNEL", id: c.id }) });
-      });
+      server.channels.forEach((c) => leaveRoom({ type: "CHANNEL", id: c.id }));
       onOpenChange(false);
       navigate("/", { replace: true });
-      queryClient.removeQueries({ queryKey: serverKey(server.id) });
-      queryClient.removeQueries({ queryKey: membersKey(server.id) });
+      removeServer(queryClient, server.id);
       await queryClient.invalidateQueries({ queryKey: serversKey });
     },
   });
@@ -446,14 +440,10 @@ export function LeaveServerDialog({
   const leave = useMutation({
     mutationFn: () => api.leaveServer(server.id),
     onSuccess: async () => {
-      server.channels.forEach((c) => {
-        leaveRoom({ type: "CHANNEL", id: c.id });
-        queryClient.removeQueries({ queryKey: messagesKey({ type: "CHANNEL", id: c.id }) });
-      });
+      server.channels.forEach((c) => leaveRoom({ type: "CHANNEL", id: c.id }));
       onOpenChange(false);
       navigate("/", { replace: true });
-      queryClient.removeQueries({ queryKey: serverKey(server.id) });
-      queryClient.removeQueries({ queryKey: membersKey(server.id) });
+      removeServer(queryClient, server.id);
       await queryClient.invalidateQueries({ queryKey: serversKey });
     },
   });
@@ -500,10 +490,7 @@ export function DeleteChannelDialog({
       leaveRoom({ type: "CHANNEL", id: channel.id });
       onOpenChange(false);
       if (active) navigate(`/s/${serverId}`, { replace: true });
-      queryClient.setQueryData<ServerDetail>(serverKey(serverId), (server) =>
-        server ? { ...server, channels: server.channels.filter((c) => c.id !== channel.id) } : server
-      );
-      queryClient.removeQueries({ queryKey: messagesKey({ type: "CHANNEL", id: channel.id }) });
+      removeChannel(queryClient, serverId, channel.id);
     },
   });
 

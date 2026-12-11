@@ -4,6 +4,8 @@ import WebSocket from "ws";
 
 export type RoomKey =
   | `channel:${string}`
+  // Everyone connected from a server's members; carries membership and channel changes.
+  | `server:${string}`
   | `conversation:${string}`;
 
 export class RoomManager {
@@ -65,6 +67,11 @@ export class RoomManager {
     if (joinedRooms.size === 0) {
       this.socketRooms.delete(ws);
     }
+  }
+
+  /** Empties a room that no longer exists (e.g. a deleted channel). */
+  public closeRoom(roomId: RoomKey): void {
+    for (const ws of [...this.getRoomMembers(roomId)]) this.leaveRoom(roomId, ws);
   }
 
   public getRoomMembers(roomId: RoomKey): ReadonlySet<WebSocket> {
