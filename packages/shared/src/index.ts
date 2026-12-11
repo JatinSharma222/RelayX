@@ -6,5 +6,6 @@ export * from './types/message';
 export * from './types/presence';
 export * from './types/websocket';
 export * from "./types/redis-events";
+export * from './permissions';
 export * from './constants/errors';
 export * from './constants/limits';

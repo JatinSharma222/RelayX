@@ -18,6 +18,7 @@ import {
   Trash2,
   UserPlus,
 } from "lucide-react";
+import { can } from "@repo/shared";
 
 import {
   DropdownMenu,
@@ -40,6 +41,7 @@ import {
   CreateChannelDialog,
   DeleteChannelDialog,
   DeleteServerDialog,
+  EditChannelDialog,
   InviteDialog,
   LeaveServerDialog,
 } from "@/features/servers/server-dialogs";
@@ -402,7 +404,8 @@ function ServerHeaderContent({ server, onSearch }: { server: ServerDetail; onSea
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
-  const canManage = server.role === "OWNER" || server.role === "ADMIN";
+  const canManageChannels = can(server.role, "MANAGE_CHANNELS");
+  const canInvite = can(server.role, "MANAGE_INVITES");
 
   return (
     <>
@@ -417,17 +420,17 @@ function ServerHeaderContent({ server, onSearch }: { server: ServerDetail; onSea
               <DropdownMenuLabel className="font-normal text-muted-foreground">
                 {server.memberCount} {server.memberCount === 1 ? "member" : "members"}
               </DropdownMenuLabel>
-              {canManage && (
-                <>
-                  <DropdownMenuItem onSelect={() => setInviteOpen(true)}>
-                    <UserPlus />
-                    Invite People…
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setCreateOpen(true)}>
-                    <Hash />
-                    New Channel…
-                  </DropdownMenuItem>
-                </>
+              {canInvite && (
+                <DropdownMenuItem onSelect={() => setInviteOpen(true)}>
+                  <UserPlus />
+                  Invite People…
+                </DropdownMenuItem>
+              )}
+              {canManageChannels && (
+                <DropdownMenuItem onSelect={() => setCreateOpen(true)}>
+                  <Hash />
+                  New Channel…
+                </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
               {server.role === "OWNER" ? (
@@ -445,7 +448,7 @@ function ServerHeaderContent({ server, onSearch }: { server: ServerDetail; onSea
           </DropdownMenu>
         }
         action={
-          canManage ? (
+          canManageChannels ? (
             <DropdownMenu>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -498,7 +501,7 @@ function ChannelsSection({
   const server = useServer(serverId);
   const prefs = useIslandStore((state) => state.prefs);
   const [createOpen, setCreateOpen] = useState(false);
-  const canManage = server.data?.role === "OWNER" || server.data?.role === "ADMIN";
+  const canManage = can(server.data?.role, "MANAGE_CHANNELS");
 
   if (server.isPending) {
     return (
@@ -530,8 +533,7 @@ function ChannelsSection({
           <li key={channel.id}>
             <ChannelRow
               serverId={serverId}
-              channelId={channel.id}
-              name={channel.name}
+              channel={channel}
               active={channel.id === activeChannelId}
               canManage={canManage}
               filter={filter}
@@ -547,28 +549,28 @@ function ChannelsSection({
 
 export function ChannelRow({
   serverId,
-  channelId,
-  name,
+  channel,
   active,
   canManage,
   filter,
   server,
 }: {
   serverId: string;
-  channelId: string;
-  name: string;
+  channel: { id: string; name: string; topic: string | null };
   active: boolean;
   canManage: boolean;
   filter: ListFilter;
   /** Its server, shown as a small tile after the name (in the Pinned section, where servers mix). */
   server?: { id: string; name: string; iconUrl?: string | null };
 }) {
+  const { id: channelId, name } = channel;
   const room = { type: "CHANNEL" as const, id: channelId };
   const key = roomKey(room);
   const unread = useUnread(key);
   const { muted } = useRoomPrefs(key);
   const mentionCount = useMentionCount(key);
   const typing = useTypists(key).length > 0;
+  const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   if (filter === "unread" && unread === 0 && !active) return null;
@@ -578,6 +580,7 @@ export function ChannelRow({
     <>
       <RoomContextMenu
         room={room}
+        onEdit={canManage ? () => setEditOpen(true) : undefined}
         onDelete={canManage ? () => setDeleteOpen(true) : undefined}
         deleteLabel="Delete Channel…"
       >
@@ -613,6 +616,7 @@ export function ChannelRow({
           <RoomMenuButton
             room={room}
             label={`#${name}`}
+            onEdit={canManage ? () => setEditOpen(true) : undefined}
             onDelete={canManage ? () => setDeleteOpen(true) : undefined}
             deleteLabel="Delete Channel…"
             className="absolute top-1 right-1"
@@ -620,13 +624,16 @@ export function ChannelRow({
         </div>
       </RoomContextMenu>
       {canManage && (
-        <DeleteChannelDialog
-          serverId={serverId}
-          channel={{ id: channelId, name }}
-          active={active}
-          open={deleteOpen}
-          onOpenChange={setDeleteOpen}
-        />
+        <>
+          <EditChannelDialog serverId={serverId} channel={channel} open={editOpen} onOpenChange={setEditOpen} />
+          <DeleteChannelDialog
+            serverId={serverId}
+            channel={channel}
+            active={active}
+            open={deleteOpen}
+            onOpenChange={setDeleteOpen}
+          />
+        </>
       )}
     </>
   );
@@ -676,10 +683,9 @@ function PinnedSection({
         node: (
           <ChannelRow
             serverId={server.id}
-            channelId={id}
-            name={channel.name}
+            channel={channel}
             active={id === activeChannelId}
-            canManage={server.role === "OWNER" || server.role === "ADMIN"}
+            canManage={can(server.role, "MANAGE_CHANNELS")}
             filter={filter}
             server={server}
           />

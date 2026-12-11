@@ -4,6 +4,7 @@ import { type UserId, type PublicUser } from './user';
 import { type Channel } from './channel';
 import { type Message, ReactionEmojiSchema } from './message';
 import { type UserPresence } from './presence';
+import { type ServerRole } from './server';
 
 // ==========================================
 // Shared WebSocket Types
@@ -269,10 +270,28 @@ export type ServerWsEvent =
     payload: {
       serverId: string;
       userId: UserId;
+      // Removed by an owner or admin, rather than leaving.
+      kicked: boolean;
+    };
+  }
+  | {
+    type: 'MEMBER_UPDATED';
+    payload: {
+      serverId: string;
+      userId: UserId;
+      role: ServerRole;
     };
   }
   | {
     type: 'CHANNEL_CREATED';
+    payload: {
+      serverId: string;
+      channel: Channel;
+    };
+  }
+  | {
+    // Renamed, or its topic changed.
+    type: 'CHANNEL_UPDATED';
     payload: {
       serverId: string;
       channel: Channel;

@@ -5,9 +5,18 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
-import type { ReplyPreview } from "@repo/shared";
+import type { ReplyPreview, ServerRole } from "@repo/shared";
 
-import { api, type Channel, type ConversationSummary, type MessagePage, type ServerDetail, type ServerSummary, type WireMessage } from "./api";
+import {
+  api,
+  type Channel,
+  type ConversationSummary,
+  type MessagePage,
+  type ServerDetail,
+  type ServerMember,
+  type ServerSummary,
+  type WireMessage,
+} from "./api";
 
 // ---------------------------------------------------------------------------
 // Rooms: a DM conversation or a server channel
@@ -98,6 +107,19 @@ export function insertChannel(queryClient: QueryClient, serverId: string, channe
     !server || server.channels.some((c) => c.id === channel.id)
       ? server
       : { ...server, channels: [...server.channels, channel] }
+  );
+}
+
+/** Applies a channel's new name or topic. */
+export function replaceChannel(queryClient: QueryClient, serverId: string, channel: Channel): void {
+  queryClient.setQueryData<ServerDetail>(serverKey(serverId), (server) =>
+    server ? { ...server, channels: server.channels.map((c) => (c.id === channel.id ? channel : c)) } : server
+  );
+}
+
+export function setMemberRole(queryClient: QueryClient, serverId: string, userId: string, role: ServerRole): void {
+  queryClient.setQueryData<ServerMember[]>(membersKey(serverId), (members) =>
+    members?.map((member) => (member.id === userId ? { ...member, role } : member))
   );
 }
 

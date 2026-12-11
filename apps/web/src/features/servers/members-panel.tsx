@@ -1,18 +1,28 @@
-import type { PresenceStatus } from "@repo/shared";
-import { Crown, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { can, kickableRoles, type PresenceStatus } from "@repo/shared";
+import { Crown, MoreHorizontal, ShieldCheck, ShieldOff, UserMinus } from "lucide-react";
 
 import { PRESENCE_LABEL } from "@/components/presence";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/user-avatar";
-import type { ServerMember } from "@/lib/api";
+import type { ServerDetail, ServerMember } from "@/lib/api";
 import { useMembers } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useConnection, usePresenceStore } from "@/state/live";
 import { useCurrentUser } from "@/features/auth/session";
 
-export function MembersPanel({ serverId }: { serverId: string }) {
+import { MemberActionDialog, type MemberAction } from "./member-dialogs";
+
+export function MembersPanel({ server }: { server: ServerDetail }) {
   const me = useCurrentUser();
-  const members = useMembers(serverId);
+  const members = useMembers(server.id);
   const presence = usePresenceStore((state) => state.byUser);
   const self = usePresenceStore((state) => state.self);
   const connection = useConnection();
@@ -44,20 +54,28 @@ export function MembersPanel({ serverId }: { serverId: string }) {
 
   return (
     <div className="space-y-5 p-3">
-      <MemberGroup title={`Online — ${online.length}`} members={online} statusOf={statusOf} />
+      <MemberGroup server={server} title={`Online — ${online.length}`} members={online} statusOf={statusOf} />
       {offline.length > 0 && (
-        <MemberGroup title={`Offline — ${offline.length}`} members={offline} statusOf={statusOf} dimmed />
+        <MemberGroup
+          server={server}
+          title={`Offline — ${offline.length}`}
+          members={offline}
+          statusOf={statusOf}
+          dimmed
+        />
       )}
     </div>
   );
 }
 
 function MemberGroup({
+  server,
   title,
   members,
   statusOf,
   dimmed,
 }: {
+  server: ServerDetail;
   title: string;
   members: ServerMember[];
   statusOf: (member: ServerMember) => PresenceStatus;
@@ -74,10 +92,16 @@ function MemberGroup({
           return (
             <li
               key={member.id}
-              className={cn("flex items-center gap-3 rounded-lg px-2 py-1.5", dimmed && "opacity-55")}
+              className="group/member flex items-center gap-3 rounded-lg px-2 py-1.5"
             >
-              <UserAvatar user={member} size="sm" presence={status} presenceRingClassName="ring-presence-ring" />
-              <span className="min-w-0 flex-1">
+              <UserAvatar
+                user={member}
+                size="sm"
+                presence={status}
+                presenceRingClassName="ring-presence-ring"
+                className={cn(dimmed && "opacity-55")}
+              />
+              <span className={cn("min-w-0 flex-1", dimmed && "opacity-55")}>
                 <span className="flex items-center gap-1.5">
                   <span className="truncate text-sm font-medium">{member.nickname || member.displayName}</span>
                   {member.role === "OWNER" && (
@@ -91,10 +115,62 @@ function MemberGroup({
                   {status === "OFFLINE" ? `@${member.username}` : PRESENCE_LABEL[status]}
                 </span>
               </span>
+              <MemberMenu server={server} member={member} />
             </li>
           );
         })}
       </ul>
     </section>
+  );
+}
+
+/** What your role lets you do to this member, behind a "…"; nothing if that's nothing. */
+function MemberMenu({ server, member }: { server: ServerDetail; member: ServerMember }) {
+  const me = useCurrentUser();
+  const [action, setAction] = useState<MemberAction>("kick");
+  const [open, setOpen] = useState(false);
+
+  const canChangeRole = can(server.role, "MANAGE_ROLES") && member.role !== "OWNER";
+  const canKick = kickableRoles(server.role).includes(member.role);
+  if (member.id === me.id || (!canChangeRole && !canKick)) return null;
+
+  const choose = (next: MemberAction) => () => {
+    setAction(next);
+    setOpen(true);
+  };
+
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={`Manage ${member.nickname || member.displayName}`}
+          className="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground opacity-0 outline-none transition-opacity group-hover/member:opacity-100 hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30 data-[state=open]:opacity-100 pointer-coarse:size-10 pointer-coarse:opacity-100"
+        >
+          <MoreHorizontal className="size-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          {canChangeRole && (
+            <>
+              <DropdownMenuItem onSelect={choose(member.role === "ADMIN" ? "demote" : "promote")}>
+                {member.role === "ADMIN" ? <ShieldOff /> : <ShieldCheck />}
+                {member.role === "ADMIN" ? "Remove as Admin…" : "Make Admin…"}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={choose("transfer")}>
+                <Crown />
+                Transfer Ownership…
+              </DropdownMenuItem>
+            </>
+          )}
+          {canChangeRole && canKick && <DropdownMenuSeparator />}
+          {canKick && (
+            <DropdownMenuItem variant="destructive" onSelect={choose("kick")}>
+              <UserMinus />
+              Remove from Server…
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <MemberActionDialog server={server} member={member} action={action} open={open} onOpenChange={setOpen} />
+    </>
   );
 }

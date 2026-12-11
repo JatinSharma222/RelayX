@@ -6,6 +6,7 @@ import {
 import type { IncomingMessage } from "node:http";
 
 import {
+  can,
   ClientWsEventSchema,
   type UserId,
   type ServerWsEvent,
@@ -1061,13 +1062,28 @@ export class WebSocketGateway {
       return;
     }
 
+    // People who left or were removed can't change the room's history, even their own messages.
+    const target = await this.messageService.getMessage(event.payload.messageId);
+    const hasAccess = target?.channelId
+      ? await this.roomAuthorizationService.canAccessChannel(user.id, target.channelId)
+      : target?.conversationId
+        ? await this.roomAuthorizationService.canAccessConversation(user.id, target.conversationId)
+        : false;
+
+    if (!hasAccess) {
+      this.send(ws, { type: "ERROR", payload: { code: "NOT_FOUND", message: "Message not found" } });
+      return;
+    }
+
     const result =
       event.type === "MESSAGE_EDIT"
         ? await this.messageService.editMessage(user.id, event.payload.messageId, event.payload.content)
         : await this.messageService.deleteMessage(user.id, event.payload.messageId, async (message) => {
           if (!message.channelId) return false;
-          const role = await this.roomAuthorizationService.getChannelRole(user.id, message.channelId);
-          return role === "OWNER" || role === "ADMIN";
+          return can(
+            await this.roomAuthorizationService.getChannelRole(user.id, message.channelId),
+            "MODERATE_MESSAGES"
+          );
         });
 
     if (!result.ok) {
@@ -1080,13 +1096,6 @@ export class WebSocketGateway {
       });
       return;
     }
-
-    // Senders who have since lost access to the room can't change its history.
-    const stillHasAccess =
-      result.roomType === "CHANNEL"
-        ? await this.roomAuthorizationService.canAccessChannel(user.id, result.roomId)
-        : await this.roomAuthorizationService.canAccessConversation(user.id, result.roomId);
-    if (!stillHasAccess) return;
 
     const redisEvent: RedisRoomEvent =
       event.type === "MESSAGE_EDIT"
@@ -1419,7 +1428,10 @@ export class WebSocketGateway {
       case "MEMBER_REMOVED": {
         const { userId } = event.payload;
         const sockets = this.connectionManager.getConnections(userId);
-        const serverEvent: ServerWsEvent = { type: event.type, payload: { serverId, userId } };
+        const serverEvent: ServerWsEvent =
+          event.type === "MEMBER_ADDED"
+            ? { type: "MEMBER_ADDED", payload: { serverId, userId } }
+            : { type: "MEMBER_REMOVED", payload: { serverId, userId, kicked: event.payload.kicked } };
 
         // The user hears about it on all their devices, whether or not they're in the room.
         if (event.type === "MEMBER_REMOVED") {
@@ -1443,6 +1455,19 @@ export class WebSocketGateway {
               socket.close(1011, "Please reconnect");
             }
           });
+        return;
+      }
+
+      case "MEMBER_UPDATED": {
+        this.sendToRoom(serverRoom, { type: "MEMBER_UPDATED", payload: { serverId, ...event.payload } });
+        return;
+      }
+
+      case "CHANNEL_UPDATED": {
+        this.sendToRoom(serverRoom, {
+          type: "CHANNEL_UPDATED",
+          payload: { serverId, channel: event.payload.channel },
+        });
         return;
       }
 

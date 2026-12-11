@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import type { ReplyPreview } from "@repo/shared";
 
-import { api, type Channel, type ConversationSummary, type ServerDetail, type WireMessage } from "@/lib/api";
+import { api, type Channel, type ConversationSummary, type ServerDetail, type ServerSummary, type WireMessage } from "@/lib/api";
 import {
   applyPin,
   applyReaction,
@@ -15,11 +15,13 @@ import {
   removeChannel,
   removeMessage,
   removeServer,
+  replaceChannel,
   replaceMessage,
   roomKey,
   roomOfMessage,
   serverKey,
   serversKey,
+  setMemberRole,
   type Room,
 } from "@/lib/queries";
 import { loadSession, saveSession } from "@/lib/local-session";
@@ -502,6 +504,10 @@ export function startRealtime(
     refreshReadSummarySoon(); // maps the channel to its server for unread badges
   });
 
+  on("CHANNEL_UPDATED", (event) => {
+    replaceChannel(queryClient, event.payload.serverId, event.payload.channel as unknown as Channel);
+  });
+
   on("CHANNEL_DELETED", (event) => {
     removeChannel(queryClient, event.payload.serverId, event.payload.channelId);
     refreshReadSummarySoon(); // drops its unread count
@@ -521,9 +527,23 @@ export function startRealtime(
   on("SERVER_DELETED", (event) => dropServer(event.payload.serverId));
 
   on("MEMBER_REMOVED", (event) => {
-    const { serverId, userId } = event.payload;
-    if (userId === currentUserId) dropServer(serverId);
-    else refreshMembers(serverId);
+    const { serverId, userId, kicked } = event.payload;
+    if (userId !== currentUserId) {
+      refreshMembers(serverId);
+      return;
+    }
+    const server = queryClient.getQueryData<ServerSummary[]>(serversKey)?.find((s) => s.id === serverId);
+    dropServer(serverId);
+    if (kicked) useIslandStore.getState().showFlash({ kind: "kicked", serverName: server?.name ?? "a server" });
+  });
+
+  on("MEMBER_UPDATED", (event) => {
+    const { serverId, userId, role } = event.payload;
+    setMemberRole(queryClient, serverId, userId, role);
+    if (userId !== currentUserId) return;
+    // Your own role decides what the server's page offers (and whether you see the invite code).
+    void queryClient.invalidateQueries({ queryKey: serverKey(serverId) });
+    void queryClient.invalidateQueries({ queryKey: serversKey });
   });
 
   on("MEMBER_ADDED", (event) => {

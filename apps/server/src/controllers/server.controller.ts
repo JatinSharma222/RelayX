@@ -11,7 +11,12 @@ import {
   getServerMembers,
   getUserServers,
   joinServer,
+  kickMember,
   leaveServer,
+  resetInviteCode,
+  transferOwnership,
+  updateChannel,
+  updateMember,
 } from "../services/server.service";
 import { HttpError } from "../utils/http-error";
 import { MessageService } from "../../../ws/src/services/message-service.ts";
@@ -84,6 +89,46 @@ export const createChannelHandler = handler(async (req, res) => {
   const serverId = param(req.params.serverId, "serverId");
   const channel = await createChannel(serverId, req.userId, req.body);
   res.status(201).json({ success: true, data: channel });
+});
+
+export const updateChannelHandler = handler(async (req, res) => {
+  const channel = await updateChannel(
+    param(req.params.serverId, "serverId"),
+    param(req.params.channelId, "channelId"),
+    req.userId,
+    req.body
+  );
+  res.json({ success: true, data: channel });
+});
+
+export const resetInviteHandler = handler(async (req, res) => {
+  res.json({ success: true, data: await resetInviteCode(param(req.params.serverId, "serverId"), req.userId) });
+});
+
+/** `?resetInvite=true` also replaces the invite code. */
+export const kickMemberHandler = handler(async (req, res) => {
+  await kickMember(
+    param(req.params.serverId, "serverId"),
+    param(req.params.userId, "userId"),
+    req.userId,
+    req.query.resetInvite === "true"
+  );
+  res.json({ success: true });
+});
+
+export const updateMemberHandler = handler(async (req, res) => {
+  await updateMember(
+    param(req.params.serverId, "serverId"),
+    param(req.params.userId, "userId"),
+    req.userId,
+    req.body
+  );
+  res.json({ success: true });
+});
+
+export const transferOwnershipHandler = handler(async (req, res) => {
+  await transferOwnership(param(req.params.serverId, "serverId"), req.userId, req.body);
+  res.json({ success: true });
 });
 
 const messageService = new MessageService();

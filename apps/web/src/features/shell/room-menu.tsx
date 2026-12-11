@@ -1,5 +1,5 @@
 import { useRef, type ComponentType, type ReactNode } from "react";
-import { Bell, BellOff, CircleDot, MoreHorizontal, Pin, PinOff, Trash2 } from "lucide-react";
+import { Bell, BellOff, CircleDot, MoreHorizontal, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 
 import {
   ContextMenu,
@@ -26,13 +26,15 @@ type Kit = { Item: ComponentType<ItemProps>; Separator: ComponentType };
 
 export type RoomMenuOptions = {
   room: Room;
+  /** Rename or change the topic (channels, for admins). */
+  onEdit?: () => void;
   /** Shown as a destructive item at the end (e.g. Delete channel for admins). */
   onDelete?: () => void;
   deleteLabel?: string;
 };
 
 /** The room actions, rendered with either context-menu or dropdown parts. */
-function RoomMenuItems({ room, onDelete, deleteLabel, kit }: RoomMenuOptions & { kit: Kit }) {
+function RoomMenuItems({ room, onEdit, onDelete, deleteLabel, kit }: RoomMenuOptions & { kit: Kit }) {
   const prefs = useRoomPrefs(roomKey(room));
   const unread = useUnread(roomKey(room));
   const { Item, Separator } = kit;
@@ -53,14 +55,18 @@ function RoomMenuItems({ room, onDelete, deleteLabel, kit }: RoomMenuOptions & {
         {prefs.muted ? <Bell /> : <BellOff />}
         {prefs.muted ? "Unmute" : "Mute"}
       </Item>
+      {(onEdit || onDelete) && <Separator />}
+      {onEdit && (
+        <Item onSelect={onEdit}>
+          <Pencil />
+          Edit Channel…
+        </Item>
+      )}
       {onDelete && (
-        <>
-          <Separator />
-          <Item variant="destructive" onSelect={onDelete}>
-            <Trash2 />
-            {deleteLabel ?? "Delete…"}
-          </Item>
-        </>
+        <Item variant="destructive" onSelect={onDelete}>
+          <Trash2 />
+          {deleteLabel ?? "Delete…"}
+        </Item>
       )}
     </>
   );

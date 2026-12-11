@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ChannelSchema } from "./channel.ts";
 import { MessageSchema } from "./message.ts";
 import { PresenceStatusSchema } from "./presence.ts";
+import { ServerRoleSchema } from "./server.ts";
 
 const RedisMessageSchema = MessageSchema.extend({
   createdAt: z.coerce.date(),
@@ -115,18 +116,31 @@ export const RedisMemberAddedEventSchema = z.object({
 export const RedisMemberRemovedEventSchema = z.object({
   type: z.literal("MEMBER_REMOVED"),
   serverId: z.string().min(1),
-  payload: z.object({ userId: z.string().min(1) }),
+  // `kicked`: someone removed them, rather than them leaving.
+  payload: z.object({ userId: z.string().min(1), kicked: z.boolean() }),
+});
+
+export const RedisMemberUpdatedEventSchema = z.object({
+  type: z.literal("MEMBER_UPDATED"),
+  serverId: z.string().min(1),
+  payload: z.object({ userId: z.string().min(1), role: ServerRoleSchema }),
+});
+
+const RedisChannelSchema = ChannelSchema.extend({
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
 });
 
 export const RedisChannelCreatedEventSchema = z.object({
   type: z.literal("CHANNEL_CREATED"),
   serverId: z.string().min(1),
-  payload: z.object({
-    channel: ChannelSchema.extend({
-      createdAt: z.coerce.date(),
-      updatedAt: z.coerce.date(),
-    }),
-  }),
+  payload: z.object({ channel: RedisChannelSchema }),
+});
+
+export const RedisChannelUpdatedEventSchema = z.object({
+  type: z.literal("CHANNEL_UPDATED"),
+  serverId: z.string().min(1),
+  payload: z.object({ channel: RedisChannelSchema }),
 });
 
 export const RedisChannelDeletedEventSchema = z.object({
@@ -146,7 +160,9 @@ export const RedisRoomEventSchema = z.discriminatedUnion("type", [
   RedisPresenceUpdateEventSchema,
   RedisMemberAddedEventSchema,
   RedisMemberRemovedEventSchema,
+  RedisMemberUpdatedEventSchema,
   RedisChannelCreatedEventSchema,
+  RedisChannelUpdatedEventSchema,
   RedisChannelDeletedEventSchema,
   RedisServerDeletedEventSchema,
   RedisPinUpdateEventSchema,

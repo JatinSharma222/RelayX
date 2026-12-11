@@ -1,7 +1,7 @@
 import { db, channels, serverMembers, conversations } from "@repo/database";
 import { and, eq, exists, inArray, ne, or, sql } from "drizzle-orm";
 
-import type { UserId } from "@repo/shared";
+import type { ServerRole, UserId } from "@repo/shared";
 
 export class RoomAuthorizationService {
   public async canAccessChannel(
@@ -32,7 +32,7 @@ export class RoomAuthorizationService {
   public async getChannelRole(
     userId: UserId,
     channelId: string
-  ): Promise<"OWNER" | "ADMIN" | "MEMBER" | null> {
+  ): Promise<ServerRole | null> {
     const [row] = await db
       .select({ role: serverMembers.role })
       .from(channels)

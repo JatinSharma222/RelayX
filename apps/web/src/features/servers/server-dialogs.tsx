@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Hash, Link2, Sparkles } from "lucide-react";
+import { Check, Copy, Hash, Link2, RefreshCw, Sparkles } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -26,7 +26,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FormField } from "@/features/auth/form-field";
 import { api, ApiError, type ServerDetail } from "@/lib/api";
-import { insertChannel, removeChannel, removeServer, serverKey, serversKey } from "@/lib/queries";
+import { insertChannel, removeChannel, removeServer, replaceChannel, serverKey, serversKey } from "@/lib/queries";
 import { joinRoom, leaveRoom } from "@/realtime/sync";
 
 function errorMessage(error: unknown): string | null {
@@ -187,7 +187,7 @@ export function AddServerDialog({
 }
 
 // ---------------------------------------------------------------------------
-// Create a channel
+// Create or edit a channel
 // ---------------------------------------------------------------------------
 
 export function CreateChannelDialog({
@@ -201,27 +201,92 @@ export function CreateChannelDialog({
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [name, setName] = useState("");
-  const [topic, setTopic] = useState("");
+
+  return (
+    <ChannelFormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="New Channel"
+      description="Channels are where your server's conversations happen."
+      submitLabel="Create channel"
+      save={async ({ name, topic }) => {
+        const channel = await api.createChannel(serverId, { name, topic: topic || undefined });
+        insertChannel(queryClient, serverId, channel);
+        joinRoom({ type: "CHANNEL", id: channel.id });
+        navigate(`/s/${serverId}/${channel.id}`);
+      }}
+    />
+  );
+}
+
+export function EditChannelDialog({
+  serverId,
+  channel,
+  open,
+  onOpenChange,
+}: {
+  serverId: string;
+  channel: { id: string; name: string; topic: string | null };
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const queryClient = useQueryClient();
+
+  return (
+    <ChannelFormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Edit Channel"
+      description="Everyone in the server sees the new name and topic right away."
+      submitLabel="Save"
+      initial={{ name: channel.name, topic: channel.topic ?? "" }}
+      save={async (values) => {
+        replaceChannel(queryClient, serverId, await api.updateChannel(serverId, channel.id, values));
+      }}
+    />
+  );
+}
+
+type ChannelFormValues = { name: string; topic: string };
+
+const EMPTY_CHANNEL: ChannelFormValues = { name: "", topic: "" };
+
+function ChannelFormDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  submitLabel,
+  initial = EMPTY_CHANNEL,
+  save,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  submitLabel: string;
+  initial?: ChannelFormValues;
+  save: (values: ChannelFormValues) => Promise<void>;
+}) {
+  const [name, setName] = useState(initial.name);
+  const [topic, setTopic] = useState(initial.topic);
 
   // Preview the normalised name the server will store.
   const slug = name.trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-_]/g, "");
+  const values = { name: slug, topic: topic.trim() };
+  const unchanged = values.name === initial.name && values.topic === initial.topic;
 
-  const create = useMutation({
-    mutationFn: () => api.createChannel(serverId, { name: slug, topic: topic.trim() || undefined }),
-    onSuccess: (channel) => {
-      insertChannel(queryClient, serverId, channel);
-      joinRoom({ type: "CHANNEL", id: channel.id });
-      onOpenChange(false);
-      navigate(`/s/${serverId}/${channel.id}`);
-    },
+  const submit = useMutation({
+    mutationFn: () => save(values),
+    onSuccess: () => onOpenChange(false),
   });
 
   useEffect(() => {
-    if (open) return;
-    setName("");
-    setTopic("");
-    create.reset();
+    if (!open) return;
+    setName(initial.name);
+    setTopic(initial.topic);
+    submit.reset();
+    // Only when it opens: a change from someone else mustn't wipe what you're typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -229,19 +294,19 @@ export function CreateChannelDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-lg">New Channel</DialogTitle>
-          <DialogDescription>Channels are where your server's conversations happen.</DialogDescription>
+          <DialogTitle className="text-lg">{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (slug) create.mutate();
+            if (slug && !unchanged) submit.mutate();
           }}
         >
-          {create.error && (
+          {submit.error && (
             <Alert variant="destructive">
-              <AlertDescription>{errorMessage(create.error)}</AlertDescription>
+              <AlertDescription>{errorMessage(submit.error)}</AlertDescription>
             </Alert>
           )}
           <div className="grid gap-2">
@@ -253,7 +318,7 @@ export function CreateChannelDialog({
               maxLength={64}
               onChange={(e) => setName(e.target.value)}
             />
-            {slug && (
+            {slug && slug !== initial.name && (
               <p className="flex items-center gap-1 text-[0.8125rem] text-subtle-foreground">
                 Will appear as <Hash className="size-3.5" />
                 <span className="font-medium text-foreground">{slug}</span>
@@ -272,9 +337,9 @@ export function CreateChannelDialog({
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" className="" disabled={!slug || create.isPending}>
-              {create.isPending && <Spinner />}
-              Create channel
+            <Button type="submit" disabled={!slug || unchanged || submit.isPending}>
+              {submit.isPending && <Spinner />}
+              {submitLabel}
             </Button>
           </DialogFooter>
         </form>
@@ -296,7 +361,26 @@ export function InviteDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const queryClient = useQueryClient();
   const [copied, setCopied] = useState(false);
+
+  const reset = useMutation({
+    mutationFn: () => api.resetInvite(server.id),
+    onSuccess: ({ inviteCode }) => {
+      setCopied(false);
+      queryClient.setQueryData<ServerDetail>(serverKey(server.id), (current) =>
+        current ? { ...current, inviteCode } : current
+      );
+    },
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    reset.reset();
+    // Another admin may have reset the code; that isn't announced.
+    void queryClient.invalidateQueries({ queryKey: serverKey(server.id) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!copied) return;
@@ -325,13 +409,28 @@ export function InviteDialog({
         </DialogHeader>
 
         {server.inviteCode ? (
-          <div className="flex items-center gap-2 rounded-2xl bg-muted p-2 pl-4">
-            <code className="flex-1 font-mono text-xl font-semibold tracking-[0.3em]">{server.inviteCode}</code>
-            <Button onClick={copy} className="" aria-live="polite">
-              {copied ? <Check /> : <Copy />}
-              {copied ? "Copied" : "Copy"}
-            </Button>
-          </div>
+          <>
+            <div className="flex items-center gap-2 rounded-2xl bg-muted p-2 pl-4">
+              <code className="flex-1 font-mono text-xl font-semibold tracking-[0.3em]">{server.inviteCode}</code>
+              <Button onClick={copy} className="" aria-live="polite">
+                {copied ? <Check /> : <Copy />}
+                {copied ? "Copied" : "Copy"}
+              </Button>
+            </div>
+            <div className="flex items-center justify-between gap-4 text-sm text-muted-foreground">
+              <p aria-live="polite">
+                {reset.error
+                  ? errorMessage(reset.error)
+                  : reset.isSuccess
+                    ? "New code ready. The old one no longer works."
+                    : "Reset the code to stop the old one from working."}
+              </p>
+              <Button variant="outline" size="sm" onClick={() => reset.mutate()} disabled={reset.isPending}>
+                {reset.isPending ? <Spinner /> : <RefreshCw />}
+                Reset code
+              </Button>
+            </div>
+          </>
         ) : (
           <p className="text-sm text-muted-foreground">Only owners and admins can share invite codes.</p>
         )}
@@ -341,27 +440,32 @@ export function InviteDialog({
 }
 
 // ---------------------------------------------------------------------------
-// Delete confirmations
+// Confirmations
 // ---------------------------------------------------------------------------
 
-function ConfirmDeleteDialog({
+export function ConfirmDialog({
   open,
   onOpenChange,
   title,
   description,
   confirmLabel,
+  destructive = true,
   pending,
   error,
   onConfirm,
+  children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   description: string;
   confirmLabel: string;
+  destructive?: boolean;
   pending: boolean;
   error: unknown;
   onConfirm: () => void;
+  /** Extra options, shown under the description. */
+  children?: ReactNode;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -370,10 +474,11 @@ function ConfirmDeleteDialog({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {children}
         {Boolean(error) && <p className="text-sm text-destructive">{errorMessage(error)}</p>}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-          <Button variant="destructive" onClick={onConfirm} disabled={pending}>
+          <Button variant={destructive ? "destructive" : "default"} onClick={onConfirm} disabled={pending}>
             {pending && <Spinner />}
             {confirmLabel}
           </Button>
@@ -412,7 +517,7 @@ export function DeleteServerDialog({
   }, [open]);
 
   return (
-    <ConfirmDeleteDialog
+    <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
       title={`Delete “${server.name}”?`}
@@ -454,7 +559,7 @@ export function LeaveServerDialog({
   }, [open]);
 
   return (
-    <ConfirmDeleteDialog
+    <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
       title={`Leave “${server.name}”?`}
@@ -500,7 +605,7 @@ export function DeleteChannelDialog({
   }, [open]);
 
   return (
-    <ConfirmDeleteDialog
+    <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
       title={`Delete #${channel.name}?`}

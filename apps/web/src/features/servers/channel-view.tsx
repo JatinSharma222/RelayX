@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { Link, Navigate } from "react-router";
 import { Hash, Pin } from "lucide-react";
+import { can } from "@repo/shared";
 
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth/session";
@@ -110,7 +111,7 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
   }
 
   const typingNames = typists.filter(Boolean);
-  const canModerate = server.data?.role === "OWNER" || server.data?.role === "ADMIN";
+  const canModerate = can(server.data?.role, "MODERATE_MESSAGES");
   const pinCount = pins.data?.length ?? 0;
 
   return (
@@ -188,7 +189,7 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
       ) : panel?.kind === "members" ? (
         <SidePanelFrame room={room} title="Members" subtitle={server.data?.name}>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <MembersPanel serverId={serverId} />
+            {server.data && <MembersPanel server={server.data} />}
           </div>
         </SidePanelFrame>
       ) : null}

@@ -26,6 +26,7 @@ const FOCUS_SUMMARY_MS = 15_000;
 const UNDO_MS = 5_000;
 const RESTORED_MS = 2_500;
 const RATE_LIMITED_MS = 3_000;
+const KICKED_MS = 10_000;
 /** Don't flash "Reconnecting" for blips shorter than this. */
 const CONNECTION_GRACE_MS = 1_200;
 /** After this many failed attempts we call it "offline". */
@@ -110,6 +111,7 @@ function describe(activity: Activity): string {
     case "incoming":
       return `New message from ${activity.activity.senderName}: ${activity.activity.preview}`;
     case "flash":
+      if (activity.flash.kind === "kicked") return `You were removed from ${activity.flash.serverName}.`;
       return activity.flash.kind === "restored"
         ? activity.flash.sent
           ? `Back online. Sent ${plural(activity.flash.sent, "message")}.`
@@ -181,7 +183,9 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
         ? INCOMING_MS
         : activity.kind === "flash" && activity.flash.kind === "restored"
           ? RESTORED_MS
-          : RATE_LIMITED_MS;
+          : activity.kind === "flash" && activity.flash.kind === "kicked"
+            ? KICKED_MS
+            : RATE_LIMITED_MS;
     const timer = setTimeout(() => {
       if (activity.kind === "incoming") clearIncoming();
       else if (activity.kind === "undo") clearUndo(activity.undo.token);
@@ -377,6 +381,10 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
                     {activity.flash.sent > 0 && (
                       <span className="text-island-muted"> · sent {activity.flash.sent}</span>
                     )}
+                  </>
+                ) : activity.flash.kind === "kicked" ? (
+                  <>
+                    You were removed from <span className="font-medium">{activity.flash.serverName}</span>
                   </>
                 ) : (
                   "Slow down a moment"

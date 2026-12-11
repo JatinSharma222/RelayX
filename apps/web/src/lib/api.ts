@@ -1,4 +1,4 @@
-import type { Message, PublicUser } from "@repo/shared";
+import type { Message, PublicUser, ServerRole } from "@repo/shared";
 
 // ---------------------------------------------------------------------------
 // Wire types (dates arrive as ISO strings over JSON)
@@ -35,8 +35,6 @@ export type MessagePage = {
   hasMore: boolean;
   nextCursor: string | null;
 };
-
-export type ServerRole = "OWNER" | "ADMIN" | "MEMBER";
 
 export type ServerSummary = {
   id: string;
@@ -248,6 +246,32 @@ export const api = {
       `/api/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`,
       { method: "DELETE" }
     ),
+
+  updateChannel: (serverId: string, channelId: string, body: { name?: string; topic?: string }) =>
+    request<{ data: Channel }>(
+      `/api/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`,
+      { method: "PATCH", body }
+    ).then((r) => r.data),
+
+  resetInvite: (serverId: string) =>
+    request<{ data: { inviteCode: string } }>(`/api/servers/${encodeURIComponent(serverId)}/invite/reset`, {
+      method: "POST",
+    }).then((r) => r.data),
+
+  kickMember: (serverId: string, userId: string, resetInvite: boolean) =>
+    request<unknown>(
+      `/api/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(userId)}?resetInvite=${resetInvite}`,
+      { method: "DELETE" }
+    ),
+
+  updateMember: (serverId: string, userId: string, role: "ADMIN" | "MEMBER") =>
+    request<unknown>(`/api/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(userId)}`, {
+      method: "PATCH",
+      body: { role },
+    }),
+
+  transferOwnership: (serverId: string, userId: string) =>
+    request<unknown>(`/api/servers/${encodeURIComponent(serverId)}/transfer`, { method: "POST", body: { userId } }),
 
   members: (serverId: string) =>
     request<{ data: ServerMember[] }>(`/api/servers/${encodeURIComponent(serverId)}/members`).then(
