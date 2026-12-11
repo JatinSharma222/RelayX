@@ -16,7 +16,7 @@ import { Composer } from "./composer";
 import { MessageList, type Sender } from "./message-list";
 import { PinsPanel } from "./pins-panel";
 import { HeaderAction, RoomHeader } from "./room-header";
-import { jumpFromPanel, SidePanelFrame, ThreadPanel } from "./side-panel";
+import { SidePanelFrame, ThreadPanel } from "./side-panel";
 import { usePanelHistory } from "./use-panel-history";
 
 export function ThreadView({ conversationId }: { conversationId: string }) {
@@ -135,7 +135,7 @@ export function ThreadView({ conversationId }: { conversationId: string }) {
         />
       ) : panel?.kind === "pins" ? (
         <SidePanelFrame room={room} title="Pinned" subtitle={person.displayName}>
-          <PinsPanel room={room} resolveSender={resolveSender} onJump={(id) => jumpFromPanel(room, id)} />
+          <PinsPanel room={room} resolveSender={resolveSender} />
         </SidePanelFrame>
       ) : panel?.kind === "details" ? (
         <SidePanelFrame room={room} title="Details">

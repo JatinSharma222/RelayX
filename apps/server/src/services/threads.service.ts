@@ -3,7 +3,7 @@ import type { PublicUser, ThreadSummary } from "@repo/shared";
 import { inArray, sql } from "drizzle-orm";
 
 import { MessageService } from "../../../ws/src/services/message-service.ts";
-import { HttpError } from "../utils/http-error";
+import { inVisibleRooms, micros, parseCursor, toCursor, toRoom } from "./message-feed";
 import { getUsername, mentionPattern, type MentionItem } from "./mentions.service";
 
 const PAGE_SIZE = 20;
@@ -24,14 +24,6 @@ export type ThreadItem = {
 
 type Row = Record<string, unknown>;
 
-/** `<microseconds of the last reply>.<root id>`: exact, so no thread is skipped or repeated. */
-function parseCursor(before: string | undefined): { micros: string; id: string } | null {
-  if (before === undefined) return null;
-  const [, micros, id] = /^(\d{1,17})\.(\w+)$/.exec(before) ?? [];
-  if (!micros || !id) throw new HttpError(400, "Invalid cursor");
-  return { micros, id };
-}
-
 /**
  * Threads the user is part of — they started it, replied, or were @mentioned
  * in it — in rooms they can see, most recent reply first.
@@ -45,11 +37,11 @@ export async function getThreads(userId: string, before?: string) {
       root.id, root.content, root.created_at, root.sender_id,
       root.channel_id, ch.name AS channel_name, s.id AS server_id, s.name AS server_name,
       root.conversation_id,
-      t.last_micros::text AS last_micros
+      t.last_micros::text AS micros
     FROM messages root
     JOIN LATERAL (
       SELECT
-        (extract(epoch FROM max(r.created_at)) * 1000000)::bigint AS last_micros,
+        ${micros(sql`max(r.created_at)`)} AS last_micros,
         bool_or(r.sender_id = ${userId} OR r.content ~ ${mentioned}) AS involved
       FROM messages r
       WHERE r.thread_root_id = root.id AND r.deleted_at IS NULL
@@ -58,16 +50,7 @@ export async function getThreads(userId: string, before?: string) {
     LEFT JOIN servers s ON s.id = ch.server_id
     WHERE root.id IN (
         SELECT r.thread_root_id FROM messages r
-        WHERE r.thread_root_id IS NOT NULL
-          AND (
-            r.channel_id IN (
-              SELECT c.id FROM channels c
-              JOIN server_members sm ON sm.server_id = c.server_id AND sm.user_id = ${userId}
-            )
-            OR r.conversation_id IN (
-              SELECT id FROM conversations WHERE user_one_id = ${userId} OR user_two_id = ${userId}
-            )
-          )
+        WHERE r.thread_root_id IS NOT NULL AND ${inVisibleRooms("r", userId)}
       )
       AND root.deleted_at IS NULL
       AND (t.involved OR root.sender_id = ${userId} OR root.content ~ ${mentioned})
@@ -96,15 +79,7 @@ export async function getThreads(userId: string, before?: string) {
     if (!thread) return []; // its last reply was deleted a moment ago
     return [
       {
-        room: row.channel_id
-          ? {
-              type: "CHANNEL",
-              id: row.channel_id as string,
-              name: row.channel_name as string,
-              serverId: row.server_id as string,
-              serverName: row.server_name as string,
-            }
-          : { type: "CONVERSATION", id: row.conversation_id as string },
+        room: toRoom(row),
         root: toMessage(row),
         thread,
         latestReplies: replyRows.filter((reply) => reply.thread_root_id === row.id).map(toMessage),
@@ -115,7 +90,7 @@ export async function getThreads(userId: string, before?: string) {
   const last = page[page.length - 1];
   return {
     items,
-    nextCursor: rows.length > PAGE_SIZE && last ? `${last.last_micros}.${last.id}` : null,
+    nextCursor: rows.length > PAGE_SIZE && last ? toCursor({ micros: last.micros, id: last.id }) : null,
   };
 }
 

@@ -20,7 +20,7 @@ export async function getUsername(userId: string): Promise<string> {
 }
 
 export type MentionItem = {
-  message: { id: string; content: string; createdAt: string; senderId: string };
+  message: { id: string; content: string; createdAt: string; senderId: string; threadRootId: string | null };
   sender: { id: string; username: string; displayName: string; avatarUrl: string | null };
   room:
     | { type: "CHANNEL"; id: string; name: string; serverId: string; serverName: string }
@@ -35,7 +35,7 @@ export async function getMentions(userId: string, before?: string) {
 
   const rows = (await db.execute(sql`
     SELECT
-      m.id, m.content, m.created_at, m.sender_id,
+      m.id, m.content, m.created_at, m.sender_id, m.thread_root_id,
       u.username, u.display_name, u.avatar_url,
       m.channel_id, ch.name AS channel_name, s.id AS server_id, s.name AS server_name,
       m.conversation_id
@@ -61,6 +61,7 @@ export async function getMentions(userId: string, before?: string) {
       content: row.content as string,
       createdAt: new Date(row.created_at as string).toISOString(),
       senderId: row.sender_id as string,
+      threadRootId: (row.thread_root_id as string | null) ?? null,
     },
     sender: {
       id: row.sender_id as string,

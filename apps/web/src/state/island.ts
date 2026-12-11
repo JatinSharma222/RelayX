@@ -33,7 +33,8 @@ export type FlashActivity =
   | { kind: "restored"; sent: number; version: number }
   | { kind: "rate-limited"; version: number }
   /** An owner or admin removed you from a server. */
-  | { kind: "kicked"; serverName: string; version: number };
+  | { kind: "kicked"; serverName: string; version: number }
+  | { kind: "notice"; text: string; version: number };
 
 export type ReadMarker = { lastReadMessageId: string | null; lastReadAt: string | null };
 export type RoomPrefs = { pinnedAt: string | null; muted: boolean };
@@ -66,7 +67,11 @@ type IslandStore = {
   pushIncoming: (activity: Omit<IncomingActivity, "count" | "version">) => void;
   clearIncoming: () => void;
   showFlash: (
-    flash: { kind: "restored"; sent: number } | { kind: "rate-limited" } | { kind: "kicked"; serverName: string }
+    flash:
+      | { kind: "restored"; sent: number }
+      | { kind: "rate-limited" }
+      | { kind: "kicked"; serverName: string }
+      | { kind: "notice"; text: string }
   ) => void;
   clearFlash: () => void;
   showUndo: (undo: Omit<UndoActivity, "version">) => void;

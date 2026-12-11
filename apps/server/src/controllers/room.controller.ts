@@ -49,7 +49,7 @@ export const getThreadHandler = handler(async (req, res) => {
     limit: THREAD_PAGE_SIZE,
     before: typeof req.query.before === "string" ? req.query.before : undefined,
   });
-  if (!thread.root && thread.messages.length === 0) throw new HttpError(404, "Thread not found");
+  if (!thread || (!thread.root && thread.messages.length === 0)) throw new HttpError(404, "Thread not found");
   res.json({ success: true, data: thread });
 });
 

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { useQueries, useQuery } from "@tanstack/react-query";
-import { CornerDownLeft, Hash } from "lucide-react";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
+import { CornerDownLeft, Hash, Search } from "lucide-react";
+import { isSearchable } from "@repo/shared";
 
 import {
   Command,
@@ -17,7 +18,10 @@ import { UserAvatar } from "@/components/user-avatar";
 import { api, ApiError } from "@/lib/api";
 import { ServerIcon } from "@/features/servers/server-icon";
 import { serverKey, useConversations, useServers } from "@/lib/queries";
+import { HighlightedText } from "@/features/search/highlighted-text";
+import { useOpenMessage } from "@/features/thread/use-open-message";
 import { useStartConversation } from "@/features/conversations/use-start-conversation";
+import { shortStamp } from "@/lib/time";
 import { usePresenceStore } from "@/state/live";
 
 function useDebounced<T>(value: T, delay: number): T {
@@ -28,6 +32,9 @@ function useDebounced<T>(value: T, delay: number): T {
   }, [value, delay]);
   return debounced;
 }
+
+/** Messages shown here; the rest are on the search page. */
+const MESSAGE_PREVIEWS = 4;
 
 export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const navigate = useNavigate();
@@ -57,6 +64,17 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
     enabled: open && debounced.length > 0 && !debounced.startsWith("#"),
     staleTime: 30_000,
   });
+
+  const messageQuery = useDebounced(query.trim(), 200);
+  const messagesEnabled = messageQuery.length > 1 && isSearchable(messageQuery);
+  const messages = useQuery({
+    queryKey: ["search-preview", messageQuery],
+    queryFn: ({ signal }) => api.search(messageQuery, undefined, signal),
+    enabled: open && messagesEnabled,
+    placeholderData: keepPreviousData,
+  });
+  const matchingMessages = (messagesEnabled && term && messages.data?.items.slice(0, MESSAGE_PREVIEWS)) || [];
+  const openMessage = useOpenMessage();
 
   const startConversation = useStartConversation(() => onOpenChange(false));
 
@@ -112,26 +130,28 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
       open={open}
       onOpenChange={onOpenChange}
       title="Search RelayX"
-      description="Jump to a conversation, channel or server, or find someone by username."
+      description="Find messages, jump to a conversation, channel or server, or find someone by username."
       className="sm:max-w-lg"
     >
       <Command shouldFilter={false} loop>
         <CommandInput
           value={query}
           onValueChange={setQuery}
-          placeholder="Search people, channels and servers…"
+          placeholder="Search messages, people and channels…"
         />
         <CommandList className="max-h-[min(24rem,60vh)] max-md:max-h-[calc(var(--app-height,100dvh)-6rem)]">
           {!searching &&
             matchingConversations.length === 0 &&
             newPeople.length === 0 &&
             matchingChannels.length === 0 &&
-            matchingServers.length === 0 && (
+            matchingServers.length === 0 &&
+            matchingMessages.length === 0 &&
+            !(messagesEnabled && messages.isFetching) && (
             <CommandEmpty>
               {term ? (
                 <>Nothing matches “{term}”.</>
               ) : (
-                <>Type a name, @username or #channel.</>
+                <>Type a message, name, @username or #channel.</>
               )}
             </CommandEmpty>
           )}
@@ -196,6 +216,43 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
                   <span className="min-w-0 flex-1 truncate">{server.name}</span>
                 </CommandItem>
               ))}
+            </CommandGroup>
+          )}
+
+          {matchingMessages.length > 0 && (
+            <CommandGroup heading="Messages">
+              {matchingMessages.map(({ message, sender, room }) => (
+                <CommandItem
+                  key={message.id}
+                  value={`message-${message.id}`}
+                  onSelect={() => {
+                    onOpenChange(false);
+                    void openMessage(room, message);
+                  }}
+                  className="gap-3 py-2"
+                >
+                  <UserAvatar user={sender} size="sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">
+                      <HighlightedText text={message.content} query={messageQuery} />
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {sender.displayName} · {room.type === "CHANNEL" ? `#${room.name}` : "Direct message"} ·{" "}
+                      {shortStamp(message.createdAt)}
+                    </span>
+                  </span>
+                </CommandItem>
+              ))}
+              <CommandItem
+                value="all-messages"
+                onSelect={() => go(`/search?q=${encodeURIComponent(query.trim())}`)}
+                className="gap-3 py-2 text-muted-foreground"
+              >
+                <span className="grid size-8 shrink-0 place-items-center">
+                  <Search className="size-4" />
+                </span>
+                See all messages for “{query.trim()}”
+              </CommandItem>
             </CommandGroup>
           )}
 

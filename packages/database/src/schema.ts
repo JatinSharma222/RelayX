@@ -111,6 +111,8 @@ export const messages = pgTable('messages', {
   index('messages_thread_created_idx')
     .on(table.threadRootId, table.createdAt)
     .where(sql`${table.threadRootId} IS NOT NULL`),
+  // Message search. Queries must use this exact expression to hit the index.
+  index('messages_search_idx').using('gin', sql`to_tsvector('simple', ${table.content})`),
   check(
     'message_target_check',
     sql`(${table.channelId} IS NOT NULL AND ${table.conversationId} IS NULL) OR (${table.channelId} IS NULL AND ${table.conversationId} IS NOT NULL)`

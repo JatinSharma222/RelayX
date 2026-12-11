@@ -1,6 +1,6 @@
 # RelayX
 
-A real-time chat backend with servers, channels, direct messages, threads, reactions and read receipts. It comes with a web client so you can try it out.
+A real-time chat backend with servers, channels, direct messages, threads, search, reactions and read receipts. It comes with a web client so you can try it out.
 
 The interesting part is that it scales horizontally. You can run as many real-time gateways as you like, and two people connected to different gateways still see each other's messages instantly.
 

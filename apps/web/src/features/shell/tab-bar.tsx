@@ -9,7 +9,7 @@ import { useUnreadDigest } from "@/state/unread-digest";
 export type Tab = "chats" | "catch-up" | "threads" | "mentions";
 
 /** Phones only: the four top-level screens. Hidden while a room is open. */
-export function TabBar({ active, className }: { active: Tab; className?: string }) {
+export function TabBar({ active, className }: { active: Tab | undefined; className?: string }) {
   const unread = useUnreadDigest().messages;
   const mentions = useTotalMentions();
 

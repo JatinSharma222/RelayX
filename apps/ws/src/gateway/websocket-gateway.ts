@@ -835,6 +835,11 @@ export class WebSocketGateway {
       before: event.payload.before,
     });
 
+    if (!result) {
+      this.send(ws, { type: "ERROR", payload: { code: "NOT_FOUND", message: "Message not found" } });
+      return;
+    }
+
     this.send(ws, {
       type: "HISTORY_RESPONSE",
       payload: result,

@@ -411,7 +411,7 @@ export function markRoomRead(room: Room, message: { id: string; createdAt: strin
 let summaryTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Refreshes the read summary soon (coalescing bursts), e.g. for a channel we haven't mapped yet. */
-function refreshReadSummarySoon(): void {
+export function refreshReadSummarySoon(): void {
   if (summaryTimer) return;
   summaryTimer = setTimeout(() => {
     summaryTimer = null;

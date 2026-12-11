@@ -9,6 +9,7 @@ import readStateRoutes from "./routes/read-state.routes";
 import roomRoutes from "./routes/room.routes";
 import mentionRoutes from "./routes/mentions.routes";
 import threadRoutes from "./routes/threads.routes";
+import searchRoutes from "./routes/search.routes";
 import { errorHandler } from "./middleware/error.middleware";
 import { requestObservability } from "./middleware/observability.middleware";
 import { metricsHandler } from "@repo/observability";
@@ -33,6 +34,7 @@ app.use("/api/reads", readStateRoutes);
 app.use("/api/rooms", roomRoutes);
 app.use("/api/mentions", mentionRoutes);
 app.use("/api/threads", threadRoutes);
+app.use("/api/search", searchRoutes);
 
 app.get("/health", (_req, res) => {
   res.status(200).json({

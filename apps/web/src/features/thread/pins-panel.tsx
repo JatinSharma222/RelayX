@@ -10,20 +10,19 @@ import { fullTimestamp, shortStamp } from "@/lib/time";
 import { setPin } from "@/realtime/sync";
 
 import type { Sender } from "./message-list";
+import { useShowInRoom } from "./use-open-message";
 
 /** The room's pinned messages, most recently pinned first. */
 export function PinsPanel({
   room,
   resolveSender,
-  onJump,
 }: {
   room: Room;
   resolveSender: (userId: string) => Sender;
-  /** Show the message in the room. */
-  onJump: (messageId: string) => void;
 }) {
   const me = useCurrentUser();
   const pins = usePins(room);
+  const showInRoom = useShowInRoom();
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -75,7 +74,7 @@ export function PinsPanel({
                   )}
                 </div>
                 <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover/pin:opacity-100 focus-within:opacity-100 pointer-coarse:-mr-1 pointer-coarse:flex-col pointer-coarse:opacity-100">
-                  <PinAction label="Show in chat" onClick={() => onJump(message.id)}>
+                  <PinAction label="Show in chat" onClick={() => void showInRoom(room, message)}>
                     <CornerDownRight className="size-4" />
                   </PinAction>
                   <PinAction label="Unpin" onClick={() => setPin(room, message.id, false)}>

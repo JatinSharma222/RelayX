@@ -8,7 +8,7 @@ import { useCurrentUser } from "@/features/auth/session";
 import { Composer } from "@/features/thread/composer";
 import { MessageList, type Sender } from "@/features/thread/message-list";
 import { AvatarStack, HeaderAction, RoomHeader } from "@/features/thread/room-header";
-import { jumpFromPanel, SidePanelFrame, ThreadPanel } from "@/features/thread/side-panel";
+import { SidePanelFrame, ThreadPanel } from "@/features/thread/side-panel";
 import { usePanelHistory } from "@/features/thread/use-panel-history";
 import { roomKey, useMembers, usePins, useServer, type Room } from "@/lib/queries";
 import { PHONE, useMediaQuery } from "@/lib/use-media-query";
@@ -184,7 +184,7 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
         />
       ) : panel?.kind === "pins" ? (
         <SidePanelFrame room={room} title="Pinned" subtitle={`#${channel.name}`}>
-          <PinsPanel room={room} resolveSender={resolveSender} onJump={(id) => jumpFromPanel(room, id)} />
+          <PinsPanel room={room} resolveSender={resolveSender} />
         </SidePanelFrame>
       ) : panel?.kind === "members" ? (
         <SidePanelFrame room={room} title="Members" subtitle={server.data?.name}>

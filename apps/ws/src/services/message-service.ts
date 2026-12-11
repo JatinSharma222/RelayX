@@ -1,6 +1,6 @@
 import { db, messages, messagePins, messageReactions } from '@repo/database';
 import { createId } from '@paralleldrive/cuid2';
-import { and, asc, countDistinct, eq, inArray, lt, desc, or, isNull, sql } from 'drizzle-orm';
+import { and, asc, countDistinct, eq, inArray, desc, isNull, sql } from 'drizzle-orm';
 
 import {
   Limits,
@@ -42,7 +42,10 @@ type GetMessageHistoryInput = {
   roomId: string;
   roomType: RoomType;
   limit: number;
+  /** At most one of these, each a message id. */
   before?: string;
+  after?: string;
+  around?: string;
   /** Only the replies in this thread. */
   threadRootId?: string;
 };
@@ -378,6 +381,7 @@ export class MessageService {
         ),
       this.getMessageHistory(input),
     ]);
+    if (!replies) return null;
     // The first message may have been deleted while its replies remain.
     const [detailedRoot = null] = root ? await this.withDetails([root]) : [];
     return { ...replies, root: detailedRoot };
@@ -405,70 +409,94 @@ export class MessageService {
     }));
   }
 
+  /**
+   * A page of a room's messages, oldest first: the latest ones, those just
+   * before or after a message, or the ones `around` it. Null if that message
+   * isn't in the room, or `around` one that was deleted.
+   */
   public async getMessageHistory(input: GetMessageHistoryInput) {
     const limit = Math.min(Math.max(input.limit || 50, 1), 100);
-    let roomCondition;
+    const cursor = input.around ?? input.before ?? input.after;
 
-    if (input.roomType === 'CHANNEL') {
-      roomCondition = eq(messages.channelId, input.roomId);
-    } else {
-      roomCondition = eq(messages.conversationId, input.roomId);
+    const scope = and(
+      input.roomType === 'CHANNEL'
+        ? eq(messages.channelId, input.roomId)
+        : eq(messages.conversationId, input.roomId),
+      input.threadRootId ? eq(messages.threadRootId, input.threadRootId) : undefined
+    );
+
+    let target: StoredMessage | undefined;
+    if (cursor) {
+      [target] = await db.select().from(messages).where(and(scope, eq(messages.id, cursor)));
+      if (!target || (input.around && target.deletedAt)) return null;
     }
-    let cursorMessage;
 
-    if (input.before) {
-      [cursorMessage] = await db
-        .select({
-          id: messages.id,
-          createdAt: messages.createdAt,
-        })
+    // Compared inside Postgres: a JS Date would round the time to milliseconds.
+    const cursorTime = sql`(SELECT at.created_at FROM messages at WHERE at.id = ${cursor})`;
+    const live = and(scope, isNull(messages.deletedAt));
+
+    const older = (count: number) =>
+      db
+        .select()
         .from(messages)
         .where(
           and(
-            roomCondition,
-            eq(messages.id, input.before)
+            live,
+            cursor
+              ? sql`${messages.createdAt} <= ${cursorTime}
+                  AND (${messages.createdAt} < ${cursorTime} OR ${messages.id} < ${cursor})`
+              : undefined
           )
-        );
+        )
+        .orderBy(desc(messages.createdAt), desc(messages.id))
+        .limit(count + 1);
 
-      if (!cursorMessage) {
-        throw new Error('Cursor message not found in this room');
-      }
+    const newer = (count: number) =>
+      db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            live,
+            sql`${messages.createdAt} >= ${cursorTime}
+              AND (${messages.createdAt} > ${cursorTime} OR ${messages.id} > ${cursor})`
+          )
+        )
+        .orderBy(asc(messages.createdAt), asc(messages.id))
+        .limit(count + 1);
+
+    let rows: StoredMessage[];
+    let hasMore: boolean;
+    let hasNewer: boolean;
+
+    if (input.around) {
+      const half = Math.ceil(limit / 2);
+      const [before, after] = await Promise.all([older(half), newer(half)]);
+      rows = [...before.slice(0, half).reverse(), target!, ...after.slice(0, half)];
+      hasMore = before.length > half;
+      hasNewer = after.length > half;
+    } else if (input.after) {
+      const after = await newer(limit);
+      rows = after.slice(0, limit);
+      hasMore = true; // at least the message it starts from
+      hasNewer = after.length > limit;
+    } else {
+      const before = await older(limit);
+      rows = before.slice(0, limit).reverse();
+      hasMore = before.length > limit;
+      hasNewer = input.before !== undefined;
     }
-    const cursorCondition = cursorMessage
-      ? or(
-        lt(messages.createdAt, cursorMessage.createdAt),
-        and(
-          eq(messages.createdAt, cursorMessage.createdAt),
-          lt(messages.id, cursorMessage.id)
-        )
-      )
-      : undefined;
-    const rows = await db
-      .select()
-      .from(messages)
-      .where(
-        and(
-          roomCondition,
-          input.threadRootId ? eq(messages.threadRootId, input.threadRootId) : undefined,
-          isNull(messages.deletedAt),
-          cursorCondition
-        )
-      )
-      .orderBy(desc(messages.createdAt), desc(messages.id))
-      .limit(limit + 1);
-    const hasMore = rows.length > limit;
 
-    const chronologicalMessages = await this.withDetails(rows.slice(0, limit).reverse());
-    const nextCursor =
-      chronologicalMessages.length > 0
-        ? chronologicalMessages[0]!.id
-        : null;
     return {
       roomId: input.roomId,
       roomType: input.roomType,
-      messages: chronologicalMessages,
+      messages: await this.withDetails(rows),
+      /** Whether there are older messages; continue with `before` nextCursor. */
       hasMore,
-      nextCursor,
+      nextCursor: rows[0]?.id ?? null,
+      /** Whether there are newer ones; continue with `after` newerCursor. */
+      hasNewer,
+      newerCursor: rows[rows.length - 1]?.id ?? null,
     };
   }
 }

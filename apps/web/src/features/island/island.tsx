@@ -111,6 +111,7 @@ function describe(activity: Activity): string {
     case "incoming":
       return `New message from ${activity.activity.senderName}: ${activity.activity.preview}`;
     case "flash":
+      if (activity.flash.kind === "notice") return `${activity.flash.text}.`;
       if (activity.flash.kind === "kicked") return `You were removed from ${activity.flash.serverName}.`;
       return activity.flash.kind === "restored"
         ? activity.flash.sent
@@ -382,6 +383,8 @@ export function Island({ anchorRef }: { anchorRef: RefObject<HTMLElement | null>
                       <span className="text-island-muted"> · sent {activity.flash.sent}</span>
                     )}
                   </>
+                ) : activity.flash.kind === "notice" ? (
+                  activity.flash.text
                 ) : activity.flash.kind === "kicked" ? (
                   <>
                     You were removed from <span className="font-medium">{activity.flash.serverName}</span>

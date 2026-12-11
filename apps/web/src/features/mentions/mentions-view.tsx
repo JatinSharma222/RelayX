@@ -1,13 +1,13 @@
-import { Link } from "react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { AtSign } from "lucide-react";
 
-import { RoomLabel, roomPath } from "@/components/room-label";
+import { RoomLabel } from "@/components/room-label";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/features/auth/session";
+import { MessageLink } from "@/features/thread/message-link";
 import { RoomHeader } from "@/features/thread/room-header";
 import { api, type MentionItem } from "@/lib/api";
 import { RichText } from "@/lib/rich-text";
@@ -81,8 +81,9 @@ export function MentionsView() {
 
 function MentionCard({ item, myUsername }: { item: MentionItem; myUsername: string }) {
   return (
-    <Link
-      to={roomPath(item.room)}
+    <MessageLink
+      room={item.room}
+      message={item.message}
       className="block rounded-2xl bg-row-active p-4 shadow-[0_1px_2px_rgb(0_0_0/0.05)] ring-1 ring-border outline-none transition-shadow hover:shadow-[0_4px_16px_rgb(0_0_0/0.07)] focus-visible:ring-2 focus-visible:ring-ring/30"
     >
       <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
@@ -100,6 +101,6 @@ function MentionCard({ item, myUsername }: { item: MentionItem; myUsername: stri
           </p>
         </div>
       </div>
-    </Link>
+    </MessageLink>
   );
 }

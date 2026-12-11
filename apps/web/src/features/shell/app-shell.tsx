@@ -13,6 +13,7 @@ import { ChannelView, ServerIndex } from "@/features/servers/channel-view";
 import { AddServerDialog } from "@/features/servers/server-dialogs";
 import { Home as HomeView } from "@/features/home/home";
 import { MentionsView } from "@/features/mentions/mentions-view";
+import { SearchView } from "@/features/search/search-view";
 import { ThreadView } from "@/features/thread/thread-view";
 import { ThreadsView } from "@/features/threads/threads-view";
 import { useConversations, useServers } from "@/lib/queries";
@@ -32,6 +33,7 @@ export function AppShell() {
   const { conversationId, serverId, channelId } = useParams();
   const mentionsOpen = useMatch("/mentions") !== null;
   const threadsOpen = useMatch("/threads") !== null;
+  const searchOpen = useMatch("/search") !== null;
   const catchUpOpen = useMatch("/catch-up") !== null;
   const [commandOpen, setCommandOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
@@ -60,7 +62,7 @@ export function AppShell() {
   // On phones the room list and the content are separate screens. Catch up,
   // Threads and Mentions are tabs beside the list; an open room takes the whole screen.
   const roomOpen = Boolean(conversationId || channelId);
-  const contentOpen = roomOpen || mentionsOpen || threadsOpen || catchUpOpen;
+  const contentOpen = roomOpen || mentionsOpen || threadsOpen || searchOpen || catchUpOpen;
   const [sidebarOpen, toggleSidebar] = useSidebarOpen();
 
   return (
@@ -108,6 +110,8 @@ export function AppShell() {
               <MentionsView />
             ) : threadsOpen ? (
               <ThreadsView />
+            ) : searchOpen ? (
+              <SearchView />
             ) : conversationId ? (
               <ThreadView key={conversationId} conversationId={conversationId} />
             ) : serverId && channelId ? (
@@ -125,7 +129,7 @@ export function AppShell() {
         </div>
 
         <TabBar
-          active={mentionsOpen ? "mentions" : threadsOpen ? "threads" : catchUpOpen ? "catch-up" : "chats"}
+          active={mentionsOpen ? "mentions" : threadsOpen ? "threads" : catchUpOpen ? "catch-up" : searchOpen ? undefined : "chats"}
           className={cn(roomOpen && "hidden")}
         />
       </div>

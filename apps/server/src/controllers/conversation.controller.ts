@@ -2,6 +2,8 @@ import type { Response, NextFunction } from "express";
 import type { AuthenticatedRequest } from "../middleware/auth.middleware";
 import { createDirectConversation, getUserConversations, isConversationParticipant } from "../services/conversation.service";
 import { MessageService } from "../../../ws/src/services/message-service.ts";
+import { parseHistoryQuery } from "../utils/history-query";
+import { HttpError } from "../utils/http-error";
 
 export async function createConversation(
   req: AuthenticatedRequest,
@@ -112,30 +114,12 @@ export async function getConversationMessages(
       return;
     }
 
-    const rawLimit = req.query.limit;
-    const rawBefore = req.query.before;
-
-    const limit = rawLimit === undefined ? 50 : Number(rawLimit);
-
-    if (
-      !Number.isInteger(limit) ||
-      limit < 1 ||
-      limit > 100 ||
-      (rawBefore !== undefined && typeof rawBefore !== "string")
-    ) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid pagination parameters",
-      });
-      return;
-    }
-
     const history = await messageService.getMessageHistory({
       roomId: conversationId,
       roomType: "CONVERSATION",
-      limit,
-      before: typeof rawBefore === "string" ? rawBefore : undefined,
+      ...parseHistoryQuery(req.query),
     });
+    if (!history) throw new HttpError(404, "Message not found");
 
     res.status(200).json({
       success: true,

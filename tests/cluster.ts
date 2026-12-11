@@ -113,7 +113,8 @@ let counter = 0;
 export class Api {
   constructor(private readonly baseUrl: string) {}
 
-  async request<T = any>(user: User | null, method: string, route: string, body?: unknown): Promise<T> {
+  /** The whole response body; most endpoints put what matters in `data` (see `request`). */
+  async requestRaw(user: User | null, method: string, route: string, body?: unknown): Promise<any> {
     const res = await fetch(`${this.baseUrl}${route}`, {
       method,
       headers: {
@@ -124,7 +125,11 @@ export class Api {
     });
     const json = (await res.json()) as any;
     if (!res.ok) throw new Error(`${method} ${route}: ${res.status} ${json.message}`);
-    return json.data as T;
+    return json;
+  }
+
+  async request<T = any>(user: User | null, method: string, route: string, body?: unknown): Promise<T> {
+    return (await this.requestRaw(user, method, route, body)).data as T;
   }
 
   async signUp(): Promise<User> {

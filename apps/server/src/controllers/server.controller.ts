@@ -18,6 +18,7 @@ import {
   updateChannel,
   updateMember,
 } from "../services/server.service";
+import { parseHistoryQuery } from "../utils/history-query";
 import { HttpError } from "../utils/http-error";
 import { MessageService } from "../../../ws/src/services/message-service.ts";
 
@@ -140,25 +141,12 @@ export const getChannelMessages = handler(async (req, res) => {
     throw new HttpError(404, "Channel not found");
   }
 
-  const rawLimit = req.query.limit;
-  const rawBefore = req.query.before;
-  const limit = rawLimit === undefined ? 50 : Number(rawLimit);
-
-  if (
-    !Number.isInteger(limit) ||
-    limit < 1 ||
-    limit > 100 ||
-    (rawBefore !== undefined && typeof rawBefore !== "string")
-  ) {
-    throw new HttpError(400, "Invalid pagination parameters");
-  }
-
   const history = await messageService.getMessageHistory({
     roomId: channelId,
     roomType: "CHANNEL",
-    limit,
-    before: typeof rawBefore === "string" ? rawBefore : undefined,
+    ...parseHistoryQuery(req.query),
   });
+  if (!history) throw new HttpError(404, "Message not found");
 
   res.json({ success: true, data: history });
 });

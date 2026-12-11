@@ -11,6 +11,7 @@ import {
   api,
   type Channel,
   type ConversationSummary,
+  type HistoryCursor,
   type MessagePage,
   type ServerDetail,
   type ServerMember,
@@ -52,7 +53,7 @@ export const roomThreadsKey = (room: Room) => ["thread", room.type, room.id] as 
 export const threadsKey = ["threads"] as const;
 export const pinsKey = (room: Room) => ["pins", room.type, room.id] as const;
 
-export type MessagesData = InfiniteData<MessagePage, string | undefined>;
+export type MessagesData = InfiniteData<MessagePage, HistoryCursor | undefined>;
 export type ThreadData = InfiniteData<ThreadPage, string | undefined>;
 
 // ---------------------------------------------------------------------------
@@ -157,21 +158,64 @@ export function removeServer(queryClient: QueryClient, serverId: string): void {
 // Messages
 // ---------------------------------------------------------------------------
 
+/** Live messages that arrive while a room's history is loading, so the loaded page can't miss them. */
+const arrivals = new Map<string, WireMessage[]>();
+
+async function fetchHistory(room: Room, cursor: HistoryCursor | undefined): Promise<MessagePage> {
+  const key = roomKey(room);
+  const arrived: WireMessage[] = [];
+  arrivals.set(key, arrived);
+  try {
+    const page = await api.messages(room.type, room.id, cursor);
+    if (page.hasNewer) return page;
+    const loaded = new Set(page.messages.map((m) => m.id));
+    return { ...page, messages: [...page.messages, ...arrived.filter((m) => !loaded.has(m.id))] };
+  } finally {
+    if (arrivals.get(key) === arrived) arrivals.delete(key);
+  }
+}
+
 /**
- * Message history, newest page first. `pages[0]` is the latest page and new
- * live messages are appended to it; older pages load via `fetchNextPage`.
+ * Message history, newest page first. Normally `pages[0]` is the latest page
+ * and live messages are appended to it; older pages load via `fetchNextPage`.
+ * After jumping to an old message (`loadMessage`) it's a stretch of the past
+ * instead: `pages[0].hasNewer` is true, live messages are left out, and newer
+ * pages load via `fetchPreviousPage` until it has caught up.
  */
 export function useMessages(room: Room) {
   return useInfiniteQuery({
     queryKey: messagesKey(room),
-    queryFn: ({ pageParam }) =>
-      room.type === "CONVERSATION"
-        ? api.messages(room.id, pageParam)
-        : api.channelMessages(room.id, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => (lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined),
+    queryFn: ({ pageParam }) => fetchHistory(room, pageParam),
+    initialPageParam: undefined as HistoryCursor | undefined,
+    getNextPageParam: (oldest): HistoryCursor | undefined =>
+      oldest.hasMore && oldest.nextCursor ? { before: oldest.nextCursor } : undefined,
+    getPreviousPageParam: (newest): HistoryCursor | undefined =>
+      newest.hasNewer && newest.newerCursor ? { after: newest.newerCursor } : undefined,
     staleTime: Infinity, // kept fresh by the realtime layer
   });
+}
+
+/** Whether the loaded history is a stretch of the past rather than the latest messages. */
+export function isPastHistory(queryClient: QueryClient, room: Room): boolean {
+  return queryClient.getQueryData<MessagesData>(messagesKey(room))?.pages[0]?.hasNewer ?? false;
+}
+
+async function replaceHistory(queryClient: QueryClient, room: Room, cursor: HistoryCursor | undefined) {
+  await queryClient.cancelQueries({ queryKey: messagesKey(room) });
+  const page = await fetchHistory(room, cursor);
+  queryClient.setQueryData<MessagesData>(messagesKey(room), { pages: [page], pageParams: [cursor] });
+}
+
+/** Makes sure a message is in the room's loaded history. Rejects (404) if it no longer exists. */
+export async function loadMessage(queryClient: QueryClient, room: Room, messageId: string): Promise<void> {
+  const data = queryClient.getQueryData<MessagesData>(messagesKey(room));
+  if (data?.pages.some((page) => page.messages.some((m) => m.id === messageId))) return;
+  await replaceHistory(queryClient, room, { around: messageId });
+}
+
+/** Goes back from a stretch of the past to the latest messages. */
+export function loadLatest(queryClient: QueryClient, room: Room): Promise<void> {
+  return replaceHistory(queryClient, room, undefined);
 }
 
 /** A thread's replies, newest page first like `useMessages`; its first message is on every page. */
@@ -195,7 +239,7 @@ function updateMessages(
   room: Room,
   update: (message: WireMessage) => WireMessage | null
 ): void {
-  function updatePages<P extends MessagePage>(data: InfiniteData<P, string | undefined> | undefined) {
+  function updatePages<P extends MessagePage, C>(data: InfiniteData<P, C> | undefined) {
     if (!data) return data;
     let changed = false;
     const apply = (message: WireMessage) => {
@@ -330,8 +374,8 @@ export function insertMessage(queryClient: QueryClient, message: WireMessage): v
   const room = roomOfMessage(message);
   if (!room) return;
 
-  function append<P extends MessagePage>(data: InfiniteData<P, string | undefined> | undefined) {
-    if (!data || data.pages.length === 0) return data;
+  function append<P extends MessagePage, C>(data: InfiniteData<P, C> | undefined) {
+    if (!data || data.pages.length === 0 || data.pages[0]!.hasNewer) return data;
     const exists = data.pages.some((page) => page.messages.some((m) => m.id === message.id));
     if (exists) return data;
 
@@ -339,6 +383,7 @@ export function insertMessage(queryClient: QueryClient, message: WireMessage): v
     return { ...data, pages: [{ ...latest!, messages: [...latest!.messages, message] }, ...older] };
   }
 
+  arrivals.get(roomKey(room))?.push(message);
   queryClient.setQueryData<MessagesData>(messagesKey(room), append);
   if (message.threadRootId) {
     queryClient.setQueryData<ThreadData>([...roomThreadsKey(room), message.threadRootId], append);

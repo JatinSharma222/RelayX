@@ -39,6 +39,7 @@ const router = createBrowserRouter([
           { path: "s/:serverId/:channelId" },
           { path: "mentions" },
           { path: "threads" },
+          { path: "search" },
           // Home as its own screen: on phones "/" is the room list.
           { path: "catch-up" },
         ],

@@ -9,12 +9,14 @@ import { ApiError } from "@/lib/api";
 import { roomKey, useThread, type Room } from "@/lib/queries";
 import { withLoadedReplies } from "@/lib/threads";
 import { cn } from "@/lib/utils";
-import { closeCoveringPanel, useSidePanelStore } from "@/state/side-panel";
+import { useJumpStore } from "@/state/jump";
+import { useSidePanelStore } from "@/state/side-panel";
 
 import { Composer } from "./composer";
 import type { MentionCandidate } from "./mention-picker";
-import { jumpToMessage, MessageActionsProvider } from "./message-actions";
+import { highlightMessage, MessageActionsProvider, threadReplyElementId } from "./message-actions";
 import { MessageRow, toDisplayMessage, useDisplayMessages, type Sender } from "./message-list";
+import { useShowInRoom } from "./use-open-message";
 
 /**
  * The room's right-hand panel (thread, pins, members, details). Beside the
@@ -72,12 +74,6 @@ export function SidePanelFrame({
   );
 }
 
-/** Shows a message in the room, first closing the panel if it's covering the messages. */
-export function jumpFromPanel(room: Room, messageId: string): void {
-  closeCoveringPanel(roomKey(room));
-  jumpToMessage(messageId);
-}
-
 /** A message and every reply under it, with a composer that replies into the thread. */
 export function ThreadPanel({
   room,
@@ -96,6 +92,7 @@ export function ThreadPanel({
   canModerate?: boolean;
 }) {
   const me = useCurrentUser();
+  const showInRoom = useShowInRoom();
   const thread = useThread(room, rootId);
   const replies = useDisplayMessages(room, thread.data, rootId);
   // The same on every page; null if it was deleted while its replies remain.
@@ -117,10 +114,26 @@ export function ThreadPanel({
     el.scrollTop = before ? el.scrollHeight - before.height + before.top : el.scrollHeight;
   }, [firstKey, lastKey, thread.isPending]);
 
+  // Bring a reply someone asked for into view, loading earlier replies until it's there.
+  const jumpTarget = useJumpStore((state) => state.target);
+  const jumpHere =
+    jumpTarget?.roomKey === roomKey(room) && jumpTarget.threadRootId === rootId ? jumpTarget.messageId : null;
+  const { hasNextPage, isFetching, fetchNextPage } = thread;
+  useLayoutEffect(() => {
+    if (!jumpHere || isFetching) return;
+    const row = document.getElementById(threadReplyElementId(jumpHere));
+    if (!row && hasNextPage) {
+      void fetchNextPage();
+      return;
+    }
+    if (row) highlightMessage(row);
+    useJumpStore.getState().clear();
+  }, [jumpHere, replies, isFetching, hasNextPage, fetchNextPage]);
+
   function showEarlier() {
     const el = scrollRef.current;
     if (el) beforeOlder.current = { height: el.scrollHeight, top: el.scrollTop };
-    void thread.fetchNextPage();
+    void fetchNextPage();
   }
 
   if (thread.isPending || (!root && replies.length === 0)) {
@@ -154,7 +167,7 @@ export function ThreadPanel({
           <TooltipTrigger asChild>
             <button
               type="button"
-              onClick={() => jumpFromPanel(room, rootId)}
+              onClick={() => void showInRoom(room, { id: rootId })}
               aria-label="Show in channel"
               className="grid size-control place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 [&_svg]:size-icon"
             >
@@ -185,7 +198,7 @@ export function ThreadPanel({
             <span className="h-px flex-1 bg-hairline" />
           </div>
 
-          {thread.hasNextPage && (
+          {hasNextPage && (
             <div className="flex justify-center py-2">
               <Button variant="ghost" size="sm" onClick={showEarlier} disabled={thread.isFetchingNextPage}>
                 {thread.isFetchingNextPage && <Spinner />}
@@ -197,7 +210,7 @@ export function ThreadPanel({
           {/* Every reply gets its own name line, a little tighter than the room. */}
           {replies.map((message) => (
             <div key={message.key} className="mt-[calc(var(--rx-reply-gap)-0.5rem)]">
-              <MessageRow message={message} sender={resolveSender(message.senderId)} header anchor={false} hideQuoteOf={rootId} />
+              <MessageRow message={message} sender={resolveSender(message.senderId)} header anchor={false} threadAnchor hideQuoteOf={rootId} />
             </div>
           ))}
         </div>

@@ -467,14 +467,18 @@ export function ReactionBar({ message }: { message: ActionableMessage }) {
 }
 
 /** The quoted message at the top of a reply; clicking it jumps to the original. */
-export function ReplyQuote({ reply, onOpen }: { reply: ReplyPreview; /** Defaults to scrolling to the original. */ onOpen?: () => void }) {
+export function ReplyQuote({ reply, onOpen }: { reply: ReplyPreview; /** Opens the thread; omitted inside it. */ onOpen?: () => void }) {
   const context = useContext(MessageActionsContext);
   const name = context ? (reply.senderId === context.myId ? "You" : context.resolveName(reply.senderId)) : "";
 
   return (
     <button
       type="button"
-      onClick={onOpen ?? (() => jumpToMessage(reply.id))}
+      onClick={() => {
+        if (onOpen) return onOpen();
+        const original = document.getElementById(threadReplyElementId(reply.id));
+        if (original) highlightMessage(original);
+      }}
       aria-label={`Replying to ${name}: show the original message`}
       className="group/quote mb-0.5 flex max-w-[min(36rem,100%)] min-w-0 items-center gap-1.5 rounded-md py-0.5 pr-1.5 text-left text-[0.8125rem] leading-snug text-subtle-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
     >
@@ -487,19 +491,21 @@ export function ReplyQuote({ reply, onOpen }: { reply: ReplyPreview; /** Default
   );
 }
 
-/** Scrolls the room to a loaded message and briefly highlights it. */
-export function jumpToMessage(messageId: string): void {
-  const target = document.getElementById(messageElementId(messageId));
-  if (!target) return;
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  target.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
-  target.dataset.highlight = "true";
-  setTimeout(() => delete target.dataset.highlight, 1600);
+/** Scrolls to a message row and briefly highlights it. */
+export function highlightMessage(row: HTMLElement): void {
+  row.scrollIntoView({ block: "center" });
+  row.dataset.highlight = "true";
+  setTimeout(() => delete row.dataset.highlight, 1600);
 }
 
 /** DOM id of a message row (so replies can scroll to it). */
 export function messageElementId(messageId: string): string {
   return `message-${messageId}`;
+}
+
+/** The same for a reply in the thread panel, which may be in the room's list too. */
+export function threadReplyElementId(messageId: string): string {
+  return `thread-reply-${messageId}`;
 }
 
 function formatNames(names: string[]): string {

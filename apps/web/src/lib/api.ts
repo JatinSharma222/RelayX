@@ -32,9 +32,16 @@ export type MessagePage = {
   roomId: string;
   roomType: "CONVERSATION" | "CHANNEL";
   messages: WireMessage[];
+  /** Older messages exist; continue before `nextCursor`. */
   hasMore: boolean;
   nextCursor: string | null;
+  /** Newer messages exist (you jumped into the past); continue after `newerCursor`. */
+  hasNewer: boolean;
+  newerCursor: string | null;
 };
+
+/** Which page of a room's history to load; none for the latest messages. */
+export type HistoryCursor = { before: string } | { after: string } | { around: string };
 
 /** A page of a thread's replies. `root` is null if the first message was deleted. */
 export type ThreadPage = MessagePage & { root: WireMessage | null };
@@ -96,12 +103,20 @@ export type RoomRef =
   | { type: "CONVERSATION"; id: string };
 
 export type MentionItem = {
-  message: { id: string; content: string; createdAt: string; senderId: string };
+  message: { id: string; content: string; createdAt: string; senderId: string; threadRootId: string | null };
   sender: PublicUser;
   room: RoomRef;
 };
 
 export type MentionsPage = { items: MentionItem[]; nextCursor: string | null };
+
+export type SearchItem = {
+  message: { id: string; content: string; createdAt: string; threadRootId: string | null };
+  sender: PublicUser;
+  room: RoomRef;
+};
+
+export type SearchPage = { items: SearchItem[]; nextCursor: string | null };
 
 export type ThreadMessage = { id: string; content: string; createdAt: string; sender: PublicUser };
 
@@ -231,6 +246,12 @@ export const api = {
       `/api/mentions${before ? `?before=${encodeURIComponent(before)}` : ""}`
     ).then((r) => r.data),
 
+  search: (query: string, before?: string, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ q: query });
+    if (before) params.set("before", before);
+    return request<{ data: SearchPage }>(`/api/search?${params}`, { signal }).then((r) => r.data);
+  },
+
   threads: (before?: string) =>
     request<{ data: ThreadsPage }>(`/api/threads${before ? `?before=${encodeURIComponent(before)}` : ""}`).then(
       (r) => r.data
@@ -314,19 +335,11 @@ export const api = {
       body,
     }).then((r) => r.data),
 
-  channelMessages: (channelId: string, before?: string) => {
-    const params = new URLSearchParams({ limit: "50" });
-    if (before) params.set("before", before);
-    return request<{ data: MessagePage }>(
-      `/api/channels/${encodeURIComponent(channelId)}/messages?${params}`
-    ).then((r) => r.data);
-  },
-
-  messages: (conversationId: string, before?: string) => {
-    const params = new URLSearchParams({ limit: "50" });
-    if (before) params.set("before", before);
-    return request<{ data: MessagePage }>(
-      `/api/conversations/${encodeURIComponent(conversationId)}/messages?${params}`
-    ).then((r) => r.data);
+  messages: (roomType: "CONVERSATION" | "CHANNEL", roomId: string, cursor?: HistoryCursor) => {
+    const rooms = roomType === "CHANNEL" ? "channels" : "conversations";
+    const params = new URLSearchParams({ limit: "50", ...cursor });
+    return request<{ data: MessagePage }>(`/api/${rooms}/${encodeURIComponent(roomId)}/messages?${params}`).then(
+      (r) => r.data
+    );
   },
 };

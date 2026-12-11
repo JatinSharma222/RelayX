@@ -33,7 +33,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCurrentUser } from "@/features/auth/session";
-import { messagesKey, roomKey, type MessagesData, type Room } from "@/lib/queries";
+import { isPastHistory, messagesKey, roomKey, type MessagesData, type Room } from "@/lib/queries";
 import { COARSE, matchesMedia, PHONE, TOUCH } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { editMessage, notifyTyping, sendMessage, stopTyping } from "@/realtime/sync";
@@ -158,6 +158,7 @@ export function Composer({
   /** ↑ in an empty composer edits your most recent message, like most chat apps. */
   function editLastMessage(): boolean {
     if (thread) return false;
+    if (isPastHistory(queryClient, room)) return false;
     const latest = queryClient.getQueryData<MessagesData>(messagesKey(room))?.pages[0]?.messages ?? [];
     for (let i = latest.length - 1; i >= 0; i--) {
       const message = latest[i]!;

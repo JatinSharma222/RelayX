@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ArrowDown, Clock, Pin } from "lucide-react";
 import type { MessageReaction, ReplyPreview, ThreadSummary } from "@repo/shared";
 
@@ -9,15 +10,24 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/features/auth/session";
 import type { MessagePage, WireMessage } from "@/lib/api";
-import { roomKey, useMessages, type Room } from "@/lib/queries";
+import { isPastHistory, loadLatest, messagesKey, roomKey, useMessages, type Room } from "@/lib/queries";
 import { RichText } from "@/lib/rich-text";
-import { MessageActions, MessageActionsProvider, ReactionBar, ReplyQuote, messageElementId } from "./message-actions";
+import {
+  highlightMessage,
+  MessageActions,
+  MessageActionsProvider,
+  messageElementId,
+  ReactionBar,
+  ReplyQuote,
+  threadReplyElementId,
+} from "./message-actions";
 import { dayLabel, fullTimestamp, relativeDay, sameDay, timeOfDay } from "@/lib/time";
 import { groupReplies, withLoadedReplies } from "@/lib/threads";
 import { cn } from "@/lib/utils";
 import { useDocumentVisible } from "@/lib/use-document-visible";
-import { discardMessage, markRoomRead, retryMessage } from "@/realtime/sync";
+import { discardMessage, markRoomRead, refreshReadSummarySoon, retryMessage } from "@/realtime/sync";
 import { useIslandStore } from "@/state/island";
+import { useJumpStore } from "@/state/jump";
 import { useSidePanelStore } from "@/state/side-panel";
 import { useConnection, useOutboxStore, useTypists, type OutboxItem } from "@/state/live";
 
@@ -184,11 +194,23 @@ export function MessageList({
   const scrollRef = useRef<HTMLDivElement>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
-  const prependAnchor = useRef<{ height: number; top: number } | null>(null);
+  /** A row at the top of the view and where it is, to keep it there when the list changes around it. */
+  const position = useRef<{ rowId: string; offset: number } | null>(null);
   const [showJump, setShowJump] = useState(false);
   const seenLastKey = useRef<string | undefined>(undefined);
 
-  const messages = useDisplayMessages(room, history.data);
+  // Showing a stretch of the past (after jumping to an old message), not the latest messages.
+  const past = history.data?.pages[0]?.hasNewer ?? false;
+  const wasPast = useRef(past);
+  const goToEnd = useRef(false);
+  const queryClient = useQueryClient();
+
+  const allMessages = useDisplayMessages(room, history.data);
+  const messages = useMemo(
+    // What you're sending belongs at the end, which isn't loaded.
+    () => (past ? allMessages.filter((m) => m.delivery === "delivered") : allMessages),
+    [allMessages, past]
+  );
   const loadedReplies = useMemo(() => groupReplies(messages), [messages]);
   // Thread replies live in the thread panel; the channel shows only the root and
   // its "N replies" line. (A reply whose root isn't loaded stays inline, quoted.)
@@ -212,12 +234,12 @@ export function MessageList({
 
   // DMs: "Delivered" / "Read" under your latest message, while it's the last word.
   const receipt = useMemo(() => {
-    if (peerReadAt === undefined) return null;
+    if (peerReadAt === undefined || past) return null;
     const last = visible[visible.length - 1];
     if (!last || last.senderId !== me.id || last.delivery !== "delivered") return null;
     const read = peerReadAt !== null && new Date(peerReadAt).getTime() >= new Date(last.createdAt).getTime();
     return { key: last.key, read };
-  }, [visible, me.id, peerReadAt]);
+  }, [visible, me.id, peerReadAt, past]);
 
   // Mark the room read while you're looking at it.
   const pageVisible = useDocumentVisible();
@@ -241,7 +263,7 @@ export function MessageList({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     const line = unreadRef.current;
-    if (!el || !line || readMarker === undefined) return;
+    if (!el || !line || readMarker === undefined || past) return;
     if (line.offsetTop < el.scrollTop) {
       el.scrollTop = Math.max(0, line.offsetTop - 24);
       const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -250,7 +272,6 @@ export function MessageList({
     // Only when the marker is first captured.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readMarker, hasUnreadLine]);
-  const firstKey = visible[0]?.key;
   const lastKey = visible[visible.length - 1]?.key;
   const lastIsMine = visible[visible.length - 1]?.senderId === me.id;
 
@@ -258,9 +279,44 @@ export function MessageList({
     const el = scrollRef.current;
     if (!el) return;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    stickToBottom.current = distance < STICKY_THRESHOLD_PX;
+    stickToBottom.current = !past && distance < STICKY_THRESHOLD_PX;
     if (stickToBottom.current) setShowJump(false);
+    rememberPosition();
   }
+
+  /** Leaves the past for the latest messages. */
+  function returnToLatest() {
+    goToEnd.current = true;
+    loadLatest(queryClient, room).catch(() => {
+      goToEnd.current = false;
+      useIslandStore.getState().showFlash({ kind: "notice", text: "Couldn't load the latest messages" });
+    });
+  }
+
+  // Sending something takes you back to the conversation.
+  const sending = allMessages.filter((m) => m.delivery === "queued" || m.delivery === "sending").length;
+  const wasSending = useRef(sending);
+  useEffect(() => {
+    if (past && sending > wasSending.current) returnToLatest();
+    wasSending.current = sending;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sending, past]);
+
+  // Coming back to the room later starts at the latest messages again. (Checked
+  // a moment later: StrictMode unmounts and remounts once in development.)
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      setTimeout(() => {
+        if (mounted.current || !isPastHistory(queryClient, room)) return;
+        queryClient.removeQueries({ queryKey: messagesKey(room) });
+        refreshReadSummarySoon(); // messages that arrived meanwhile weren't counted as unread
+      });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, queryClient]);
 
   function scrollToBottom(smooth = false) {
     const el = scrollRef.current;
@@ -271,24 +327,70 @@ export function MessageList({
     setShowJump(false);
   }
 
-  // Keep position stable when older messages are prepended; follow new ones at the bottom.
-  useLayoutEffect(() => {
+  function rememberPosition() {
     const el = scrollRef.current;
     if (!el) return;
-
-    if (prependAnchor.current) {
-      const { height, top } = prependAnchor.current;
-      el.scrollTop = el.scrollHeight - height + top;
-      prependAnchor.current = null;
-      return;
+    const top = el.getBoundingClientRect().top;
+    position.current = null;
+    for (const row of Array.from(el.querySelectorAll<HTMLElement>(`[id^="${messageElementId("")}"]`))) {
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom <= top) continue;
+      position.current = { rowId: row.id, offset: rect.top - top };
+      // Prefer a row that starts in view: one that's cut off may lose its name
+      // line when older messages join its group.
+      if (rect.top >= top) return;
     }
+  }
 
-    if (stickToBottom.current || lastIsMine) scrollToBottom();
-    else if (lastKey !== seenLastKey.current) setShowJump(true);
+  function restorePosition() {
+    const el = scrollRef.current;
+    const row = position.current && document.getElementById(position.current.rowId);
+    if (!el || !row) return;
+    const moved = row.getBoundingClientRect().top - el.getBoundingClientRect().top - position.current!.offset;
+    if (Math.abs(moved) >= 1) el.scrollTop += moved;
+  }
+
+  // After every change: follow new messages at the bottom, otherwise keep what
+  // you're reading in place — whether older messages, reactions or a spinner
+  // appeared above it. (Not left to the browser: Safari doesn't do it, and
+  // Chrome loses its place when a whole page arrives.)
+  const typing = typists.length > 0;
+  const seenTyping = useRef(typing);
+  useLayoutEffect(() => {
+    if (!scrollRef.current) return;
+
+    const endChanged = lastKey !== seenLastKey.current;
+    const typingChanged = typing !== seenTyping.current;
     seenLastKey.current = lastKey;
-    // React to older pages arriving (firstKey), new messages (lastKey) or typing appearing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [firstKey, lastKey, typists.length > 0]);
+    seenTyping.current = typing;
+    // In the past nothing new arrives at the end, so there's nothing to follow.
+    const inPast = past || wasPast.current;
+    wasPast.current = past;
+
+    if (goToEnd.current && !past) {
+      goToEnd.current = false;
+      scrollToBottom();
+    } else if (!inPast && ((stickToBottom.current && (endChanged || typingChanged)) || (lastIsMine && endChanged))) {
+      scrollToBottom();
+    } else {
+      restorePosition();
+      if (endChanged && !inPast) setShowJump(true);
+    }
+    rememberPosition();
+  });
+
+  // Bring a message someone asked for into view, once it's loaded.
+  const jumpTarget = useJumpStore((state) => state.target);
+  const jumpHere = jumpTarget?.roomKey === key && !jumpTarget.threadRootId ? jumpTarget.messageId : null;
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const row = jumpHere && document.getElementById(messageElementId(jumpHere));
+    if (!el || !row) return;
+    highlightMessage(row);
+    rememberPosition();
+    stickToBottom.current = !past && el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_THRESHOLD_PX;
+    useJumpStore.getState().clear();
+  }, [jumpHere, visible, past]);
 
   // Stay at the bottom when the list itself changes height (on-screen keyboard, growing composer).
   useEffect(() => {
@@ -311,7 +413,6 @@ export function MessageList({
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting || isFetchingNextPage) return;
-        prependAnchor.current = { height: root.scrollHeight, top: root.scrollTop };
         void fetchNextPage();
       },
       { root, rootMargin: "200px 0px 0px 0px" }
@@ -320,6 +421,24 @@ export function MessageList({
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  // In the past, load newer messages when the bottom comes into view.
+  const bottomSentinelRef = useRef<HTMLDivElement>(null);
+  const { hasPreviousPage, isFetchingPreviousPage, fetchPreviousPage } = history;
+  useEffect(() => {
+    const sentinel = bottomSentinelRef.current;
+    const root = scrollRef.current;
+    if (!sentinel || !root || !hasPreviousPage) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting && !isFetchingPreviousPage) void fetchPreviousPage();
+      },
+      { root, rootMargin: "0px 0px 200px 0px" }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasPreviousPage, isFetchingPreviousPage, fetchPreviousPage]);
 
   if (history.isPending) {
     return (
@@ -368,7 +487,7 @@ export function MessageList({
         <div
           ref={scrollRef}
           onScroll={onScroll}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]"
           role="log"
           aria-label={label}
           aria-live="polite"
@@ -409,18 +528,25 @@ export function MessageList({
               )
             )}
 
-            {typingNames.length > 0 && <TypingIndicator label={typingLabel(typingNames)} />}
+            {isFetchingPreviousPage && (
+              <div className="flex justify-center py-3">
+                <Spinner className="text-subtle-foreground" />
+              </div>
+            )}
+
+            {typingNames.length > 0 && !past && <TypingIndicator label={typingLabel(typingNames)} />}
+            <div ref={bottomSentinelRef} aria-hidden="true" />
           </div>
         </div>
 
-        {showJump && (
+        {(showJump || past) && (
           <Button
             size="sm"
-            onClick={() => scrollToBottom(true)}
+            onClick={() => (past ? returnToLatest() : scrollToBottom(true))}
             className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md animate-in fade-in"
           >
             <ArrowDown />
-            New messages
+            {past ? "Jump to latest" : "New messages"}
           </Button>
         )}
       </div>
@@ -507,6 +633,8 @@ type MessageRowProps = {
   resolveSender?: (userId: string) => Sender;
   /** Give the row its DOM id (off in the thread panel, so ids stay unique). */
   anchor?: boolean;
+  /** The row's DOM id inside the thread panel, so replies can be scrolled to. */
+  threadAnchor?: boolean;
   /** Don't quote this message (the thread root, inside its own thread). */
   hideQuoteOf?: string;
 };
@@ -521,6 +649,7 @@ export function MessageRow({
   onOpenThread,
   resolveSender,
   anchor = true,
+  threadAnchor = false,
   hideQuoteOf,
 }: MessageRowProps) {
   const me = useCurrentUser();
@@ -591,7 +720,7 @@ export function MessageRow({
   );
 
   return delivered ? (
-    <MessageActions message={actionable} id={anchor ? messageElementId(message.key) : undefined} className={className}>
+    <MessageActions message={actionable} id={anchor ? messageElementId(message.key) : threadAnchor ? threadReplyElementId(message.key) : undefined} className={className}>
       {row}
     </MessageActions>
   ) : (
