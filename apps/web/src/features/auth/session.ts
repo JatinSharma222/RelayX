@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 
@@ -27,11 +27,17 @@ export function useMe() {
   });
 }
 
-/** The signed-in user. Only use below <RequireAuth>, where it is guaranteed. */
+/**
+ * The signed-in user. Only use below <RequireAuth>, where it is guaranteed.
+ * While signing out, components may render once more before they're unmounted;
+ * they keep the user they had.
+ */
 export function useCurrentUser(): Me {
   const { data } = useMe();
-  if (!data) throw new Error("useCurrentUser used outside an authenticated route");
-  return data;
+  const last = useRef(data);
+  if (data) last.current = data;
+  if (!last.current) throw new Error("useCurrentUser used outside an authenticated route");
+  return last.current;
 }
 
 export function useLogin() {
