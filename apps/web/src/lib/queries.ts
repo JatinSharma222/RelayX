@@ -5,7 +5,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
-import type { ReplyPreview, ServerRole } from "@repo/shared";
+import type { ReplyPreview, ServerRole, ThreadSummary } from "@repo/shared";
 
 import {
   api,
@@ -15,6 +15,7 @@ import {
   type ServerDetail,
   type ServerMember,
   type ServerSummary,
+  type ThreadPage,
   type WireMessage,
 } from "./api";
 
@@ -45,9 +46,14 @@ export const serversKey = ["servers"] as const;
 export const serverKey = (serverId: string) => ["server", serverId] as const;
 export const membersKey = (serverId: string) => ["members", serverId] as const;
 export const messagesKey = (room: Room) => ["messages", room.type, room.id] as const;
+/** All loaded threads of a room; append a root id for one. */
+export const roomThreadsKey = (room: Room) => ["thread", room.type, room.id] as const;
+/** The Threads page. */
+export const threadsKey = ["threads"] as const;
 export const pinsKey = (room: Room) => ["pins", room.type, room.id] as const;
 
 export type MessagesData = InfiniteData<MessagePage, string | undefined>;
+export type ThreadData = InfiniteData<ThreadPage, string | undefined>;
 
 // ---------------------------------------------------------------------------
 // Conversations (DMs)
@@ -128,14 +134,19 @@ export function removeChannel(queryClient: QueryClient, serverId: string, channe
   queryClient.setQueryData<ServerDetail>(serverKey(serverId), (server) =>
     server ? { ...server, channels: server.channels.filter((c) => c.id !== channelId) } : server
   );
-  queryClient.removeQueries({ queryKey: messagesKey({ type: "CHANNEL", id: channelId }) });
+  forgetRoom(queryClient, { type: "CHANNEL", id: channelId });
+}
+
+function forgetRoom(queryClient: QueryClient, room: Room): void {
+  queryClient.removeQueries({ queryKey: messagesKey(room) });
+  queryClient.removeQueries({ queryKey: roomThreadsKey(room) });
 }
 
 /** Drops everything cached about a server you left or that was deleted. */
 export function removeServer(queryClient: QueryClient, serverId: string): void {
   const server = queryClient.getQueryData<ServerDetail>(serverKey(serverId));
   for (const channel of server?.channels ?? []) {
-    queryClient.removeQueries({ queryKey: messagesKey({ type: "CHANNEL", id: channel.id }) });
+    forgetRoom(queryClient, { type: "CHANNEL", id: channel.id });
   }
   queryClient.setQueryData<ServerSummary[]>(serversKey, (servers) => servers?.filter((s) => s.id !== serverId));
   queryClient.removeQueries({ queryKey: serverKey(serverId) });
@@ -163,46 +174,83 @@ export function useMessages(room: Room) {
   });
 }
 
-/** Applies `update` to one message in a room's cached history. */
+/** A thread's replies, newest page first like `useMessages`; its first message is on every page. */
+export function useThread(room: Room, rootId: string) {
+  return useInfiniteQuery({
+    queryKey: [...roomThreadsKey(room), rootId],
+    queryFn: ({ pageParam }) => api.thread(room.type, room.id, rootId, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined),
+    staleTime: Infinity, // kept fresh by the realtime layer
+  });
+}
+
+/**
+ * Applies `update` to every cached copy of the room's messages, in its history
+ * and its loaded threads. Return the message itself to leave it unchanged, or
+ * null to drop it.
+ */
+function updateMessages(
+  queryClient: QueryClient,
+  room: Room,
+  update: (message: WireMessage) => WireMessage | null
+): void {
+  function updatePages<P extends MessagePage>(data: InfiniteData<P, string | undefined> | undefined) {
+    if (!data) return data;
+    let changed = false;
+    const apply = (message: WireMessage) => {
+      const next = update(message);
+      if (next !== message) changed = true;
+      return next;
+    };
+    const pages = data.pages.map((page) => ({
+      ...page,
+      messages: page.messages.flatMap((message) => apply(message) ?? []),
+      ...("root" in page && page.root ? { root: apply(page.root as WireMessage) } : {}),
+    }));
+    return changed ? { ...data, pages } : data;
+  }
+
+  queryClient.setQueryData<MessagesData>(messagesKey(room), updatePages);
+  queryClient.setQueriesData<ThreadData>({ queryKey: roomThreadsKey(room) }, updatePages);
+}
+
+/** Applies `update` to one message wherever it's cached. */
 export function patchMessage(
   queryClient: QueryClient,
   room: Room,
   messageId: string,
   update: (message: WireMessage) => WireMessage | null
 ): void {
-  queryClient.setQueryData<MessagesData>(messagesKey(room), (data) => {
-    if (!data) return data;
-    let changed = false;
-    const pages = data.pages.map((page) => {
-      if (!page.messages.some((m) => m.id === messageId)) return page;
-      changed = true;
-      return {
-        ...page,
-        messages: page.messages.flatMap((m) => {
-          if (m.id !== messageId) return [m];
-          const next = update(m);
-          return next ? [next] : [];
-        }),
-      };
-    });
-    return changed ? { ...data, pages } : data;
-  });
+  updateMessages(queryClient, room, (message) => (message.id === messageId ? update(message) : message));
 }
 
 /** Keeps reply previews that quote `messageId` in step with the original. */
 function patchReplies(queryClient: QueryClient, room: Room, messageId: string, patch: Partial<ReplyPreview>): void {
-  queryClient.setQueryData<MessagesData>(messagesKey(room), (data) => {
-    if (!data) return data;
-    let changed = false;
-    const pages = data.pages.map((page) => ({
-      ...page,
-      messages: page.messages.map((m) => {
-        if (m.replyTo?.id !== messageId) return m;
-        changed = true;
-        return { ...m, replyTo: { ...m.replyTo, ...patch } };
-      }),
-    }));
-    return changed ? { ...data, pages } : data;
+  updateMessages(queryClient, room, (message) =>
+    message.replyTo?.id === messageId ? { ...message, replyTo: { ...message.replyTo, ...patch } } : message
+  );
+}
+
+/**
+ * Stores the server's latest summary on a thread's first message. Summaries
+ * sent with new replies may arrive out of order, so an older one is ignored;
+ * after a delete (`force`) going back is expected.
+ */
+export function setThreadSummary(
+  queryClient: QueryClient,
+  room: Room,
+  rootId: string,
+  thread: ThreadSummary | null,
+  force = false
+): void {
+  patchMessage(queryClient, room, rootId, (root) => {
+    const current = root.thread;
+    const outdated =
+      current &&
+      thread &&
+      (thread.lastAt < current.lastAt || (thread.lastAt === current.lastAt && thread.count < current.count));
+    return outdated && !force ? root : { ...root, thread };
   });
 }
 
@@ -282,17 +330,19 @@ export function insertMessage(queryClient: QueryClient, message: WireMessage): v
   const room = roomOfMessage(message);
   if (!room) return;
 
-  queryClient.setQueryData<MessagesData>(messagesKey(room), (data) => {
+  function append<P extends MessagePage>(data: InfiniteData<P, string | undefined> | undefined) {
     if (!data || data.pages.length === 0) return data;
     const exists = data.pages.some((page) => page.messages.some((m) => m.id === message.id));
     if (exists) return data;
 
     const [latest, ...older] = data.pages;
-    return {
-      ...data,
-      pages: [{ ...latest!, messages: [...latest!.messages, message] }, ...older],
-    };
-  });
+    return { ...data, pages: [{ ...latest!, messages: [...latest!.messages, message] }, ...older] };
+  }
+
+  queryClient.setQueryData<MessagesData>(messagesKey(room), append);
+  if (message.threadRootId) {
+    queryClient.setQueryData<ThreadData>([...roomThreadsKey(room), message.threadRootId], append);
+  }
 
   if (room.type !== "CONVERSATION") return;
 

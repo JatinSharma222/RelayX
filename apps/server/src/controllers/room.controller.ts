@@ -27,10 +27,30 @@ function roomParams(req: AuthenticatedRequest) {
 
 const messageService = new MessageService();
 
+const THREAD_PAGE_SIZE = 50;
+
 export const listPinsHandler = handler(async (req, res) => {
   const { roomType, roomId } = roomParams(req);
   await assertRoomAccess(req.userId, roomType, roomId);
   res.json({ success: true, data: await messageService.getPinnedMessages(roomType, roomId) });
+});
+
+/** A thread: its first message and a page of replies (`?before=` a reply id for older ones). */
+export const getThreadHandler = handler(async (req, res) => {
+  const { roomType, roomId } = roomParams(req);
+  await assertRoomAccess(req.userId, roomType, roomId);
+  const { rootId } = req.params;
+  if (typeof rootId !== "string" || !rootId) throw new HttpError(400, "Invalid thread");
+
+  const thread = await messageService.getThread({
+    roomType,
+    roomId,
+    threadRootId: rootId,
+    limit: THREAD_PAGE_SIZE,
+    before: typeof req.query.before === "string" ? req.query.before : undefined,
+  });
+  if (!thread.root && thread.messages.length === 0) throw new HttpError(404, "Thread not found");
+  res.json({ success: true, data: thread });
 });
 
 export const updatePrefsHandler = handler(async (req, res) => {

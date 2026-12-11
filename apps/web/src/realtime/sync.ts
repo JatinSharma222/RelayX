@@ -10,7 +10,6 @@ import {
   insertChannel,
   insertMessage,
   membersKey,
-  messagesKey,
   patchMessage,
   removeChannel,
   removeMessage,
@@ -22,6 +21,8 @@ import {
   serverKey,
   serversKey,
   setMemberRole,
+  setThreadSummary,
+  threadsKey,
   type Room,
 } from "@/lib/queries";
 import { loadSession, saveSession } from "@/lib/local-session";
@@ -496,7 +497,11 @@ export function startRealtime(
   });
 
   on("MESSAGE_DELETED", (event) => {
-    removeMessage(queryClient, { type: event.payload.roomType, id: event.payload.roomId }, event.payload.messageId);
+    const { roomType, roomId, messageId, threadRootId, thread } = event.payload;
+    const room: Room = { type: roomType, id: roomId };
+    removeMessage(queryClient, room, messageId);
+    if (threadRootId && thread !== undefined) setThreadSummary(queryClient, room, threadRootId, thread, true);
+    void queryClient.invalidateQueries({ queryKey: threadsKey });
   });
 
   on("CHANNEL_CREATED", (event) => {
@@ -510,12 +515,14 @@ export function startRealtime(
 
   on("CHANNEL_DELETED", (event) => {
     removeChannel(queryClient, event.payload.serverId, event.payload.channelId);
+    void queryClient.invalidateQueries({ queryKey: threadsKey });
     refreshReadSummarySoon(); // drops its unread count
   });
 
   const dropServer = (serverId: string) => {
     onServerGone(serverId);
     removeServer(queryClient, serverId);
+    void queryClient.invalidateQueries({ queryKey: threadsKey });
     refreshReadSummarySoon();
   };
 
@@ -582,6 +589,10 @@ export function startRealtime(
     const key = roomKey(room);
 
     insertMessage(queryClient, message);
+    if (message.threadRootId) {
+      if (event.payload.thread) setThreadSummary(queryClient, room, message.threadRootId, event.payload.thread);
+      void queryClient.invalidateQueries({ queryKey: threadsKey });
+    }
 
     if (message.senderId === currentUserId) {
       // Sent from this tab (ACK may not have arrived yet) or another tab/device.
@@ -631,6 +642,7 @@ export function startRealtime(
     if (event.payload.code === "FORBIDDEN" || event.payload.code === "NOT_FOUND") {
       // An edit or delete was refused: our optimistic copy may be wrong, so resync open rooms.
       void queryClient.invalidateQueries({ queryKey: ["messages"] });
+      void queryClient.invalidateQueries({ queryKey: ["thread"] });
       return;
     }
     if (event.payload.code !== "RATE_LIMITED") return;
@@ -673,7 +685,10 @@ export function startRealtime(
         void queryClient.invalidateQueries({ queryKey: serversKey });
         void queryClient.invalidateQueries({ queryKey: ["server"] });
         void queryClient.invalidateQueries({ queryKey: ["members"] });
-        if (activeRoom) void queryClient.invalidateQueries({ queryKey: messagesKey(activeRoom) });
+        // Open rooms reload now; others when you next open them.
+        void queryClient.invalidateQueries({ queryKey: ["messages"] });
+        void queryClient.invalidateQueries({ queryKey: ["thread"] });
+        void queryClient.invalidateQueries({ queryKey: threadsKey });
         useIslandStore.getState().showFlash({ kind: "restored", sent: pending.length });
       }
     })

@@ -1,4 +1,4 @@
-import type { Message, PublicUser, ServerRole } from "@repo/shared";
+import type { Message, PublicUser, ServerRole, ThreadSummary } from "@repo/shared";
 
 // ---------------------------------------------------------------------------
 // Wire types (dates arrive as ISO strings over JSON)
@@ -35,6 +35,9 @@ export type MessagePage = {
   hasMore: boolean;
   nextCursor: string | null;
 };
+
+/** A page of a thread's replies. `root` is null if the first message was deleted. */
+export type ThreadPage = MessagePage & { root: WireMessage | null };
 
 export type ServerSummary = {
   id: string;
@@ -87,15 +90,30 @@ export type RoomReadSummary = {
 
 export type PinnedMessage = WireMessage & { pinnedBy: string | null; pinnedAt: string };
 
+/** Where a message listed outside its room is from. */
+export type RoomRef =
+  | { type: "CHANNEL"; id: string; name: string; serverId: string; serverName: string }
+  | { type: "CONVERSATION"; id: string };
+
 export type MentionItem = {
   message: { id: string; content: string; createdAt: string; senderId: string };
   sender: PublicUser;
-  room:
-    | { type: "CHANNEL"; id: string; name: string; serverId: string; serverName: string }
-    | { type: "CONVERSATION"; id: string };
+  room: RoomRef;
 };
 
 export type MentionsPage = { items: MentionItem[]; nextCursor: string | null };
+
+export type ThreadMessage = { id: string; content: string; createdAt: string; sender: PublicUser };
+
+export type ThreadItem = {
+  room: RoomRef;
+  root: ThreadMessage;
+  thread: ThreadSummary;
+  /** The newest couple of replies, oldest first. */
+  latestReplies: ThreadMessage[];
+};
+
+export type ThreadsPage = { items: ThreadItem[]; nextCursor: string | null };
 
 // ---------------------------------------------------------------------------
 // Errors & session events
@@ -211,6 +229,18 @@ export const api = {
   mentions: (before?: string) =>
     request<{ data: MentionsPage }>(
       `/api/mentions${before ? `?before=${encodeURIComponent(before)}` : ""}`
+    ).then((r) => r.data),
+
+  threads: (before?: string) =>
+    request<{ data: ThreadsPage }>(`/api/threads${before ? `?before=${encodeURIComponent(before)}` : ""}`).then(
+      (r) => r.data
+    ),
+
+  thread: (roomType: "CONVERSATION" | "CHANNEL", roomId: string, rootId: string, before?: string) =>
+    request<{ data: ThreadPage }>(
+      `/api/rooms/${roomType}/${encodeURIComponent(roomId)}/threads/${encodeURIComponent(rootId)}${
+        before ? `?before=${encodeURIComponent(before)}` : ""
+      }`
     ).then((r) => r.data),
 
   reads: () => request<{ data: RoomReadSummary[] }>("/api/reads").then((r) => r.data),

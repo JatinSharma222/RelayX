@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { type UserId, type PublicUser } from './user';
 import { type Channel } from './channel';
-import { type Message, ReactionEmojiSchema } from './message';
+import { type Message, ReactionEmojiSchema, type ThreadSummary } from './message';
 import { type UserPresence } from './presence';
 import { type ServerRole } from './server';
 
@@ -175,6 +175,8 @@ export type ServerWsEvent =
       roomId: string;
       roomType: RoomType;
       clientTempId?: string;
+      // Replies only: their thread, including this reply.
+      thread?: ThreadSummary;
     };
   }
   | {
@@ -220,6 +222,9 @@ export type ServerWsEvent =
       messageId: string;
       roomId: string;
       roomType: RoomType;
+      // Replies only: their thread and what's left of it (null: no replies).
+      threadRootId?: string;
+      thread?: ThreadSummary | null;
     };
   }
   | {

@@ -70,6 +70,7 @@ export function ListColumn({
   activeServerId,
   activeChannelId,
   mentionsActive = false,
+  threadsActive = false,
   onSearch,
   onEditProfile,
   onShowShortcuts,
@@ -80,6 +81,8 @@ export function ListColumn({
   activeChannelId?: string;
   /** The Mentions view is open. */
   mentionsActive?: boolean;
+  /** The Threads view is open. */
+  threadsActive?: boolean;
   onSearch: () => void;
   onEditProfile: () => void;
   onShowShortcuts: () => void;
@@ -107,7 +110,7 @@ export function ListColumn({
         {/* Phones reach these from the tab bar, the top bar and the rail's "+". */}
         <ul className="space-y-0.5 max-md:hidden">
           <li>
-            <SoonRow icon={<MessagesSquare />} label="Threads" />
+            <ThreadsRow active={threadsActive} />
           </li>
           <li>
             <MentionsRow active={mentionsActive} />
@@ -177,6 +180,24 @@ export function ListColumn({
 }
 
 const NAV_ICON = "shrink-0 text-subtle-foreground [&>svg]:size-icon";
+
+function ThreadsRow({ active }: { active: boolean }) {
+  return (
+    <Link
+      to="/threads"
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        rowClassName(active),
+        active ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
+      )}
+    >
+      <span className={NAV_ICON}>
+        <MessagesSquare />
+      </span>
+      <span className="flex-1 truncate">Threads</span>
+    </Link>
+  );
+}
 
 function MentionsRow({ active }: { active: boolean }) {
   const total = useTotalMentions();

@@ -14,6 +14,7 @@ import {
   type PublicUser,
   type RoomType,
   type RedisRoomEvent,
+  type ThreadSummary,
   RedisRoomEventSchema,
   ROOM_EVENTS_CHANNEL,
 } from "@repo/shared";
@@ -741,19 +742,20 @@ export class WebSocketGateway {
       return;
     }
 
-    const redisEvent: RedisRoomEvent = {
-      type: "MESSAGE_NEW",
-      roomId: event.payload.roomId,
-      roomType: event.payload.roomType,
-      participantIds,
-      payload: {
-        message: result.message,
-        clientTempId: event.payload.clientTempId,
-      },
-    };
-
     try {
-      await this.publishRedisEvent(redisEvent);
+      const { thread } = await this.threadAfter(result.message);
+
+      await this.publishRedisEvent({
+        type: "MESSAGE_NEW",
+        roomId: event.payload.roomId,
+        roomType: event.payload.roomType,
+        participantIds,
+        payload: {
+          message: result.message,
+          clientTempId: event.payload.clientTempId,
+          ...(thread ? { thread } : {}),
+        },
+      });
     } catch (error) {
       redisPublishFailures.inc();
       logger.error({ err: error, roomId: event.payload.roomId }, "failed to publish room event to Redis");
@@ -1097,16 +1099,40 @@ export class WebSocketGateway {
       return;
     }
 
-    const redisEvent: RedisRoomEvent =
-      event.type === "MESSAGE_EDIT"
-        ? { type: "MESSAGE_UPDATED", roomId: result.roomId, roomType: result.roomType, payload: { message: result.message } }
-        : { type: "MESSAGE_DELETED", roomId: result.roomId, roomType: result.roomType, payload: { messageId: result.message.id } };
+    const { message, roomId, roomType } = result;
 
     try {
-      await this.publishRedisEvent(redisEvent);
+      await this.publishRedisEvent(
+        event.type === "MESSAGE_EDIT"
+          ? { type: "MESSAGE_UPDATED", roomId, roomType, payload: { message } }
+          : {
+              type: "MESSAGE_DELETED",
+              roomId,
+              roomType,
+              payload: { messageId: message.id, ...(await this.threadAfter(message)) },
+            }
+      );
     } catch (error) {
       redisPublishFailures.inc();
       logger.error({ err: error, roomId: result.roomId }, "failed to publish message change to Redis");
+    }
+  }
+
+  /**
+   * After a reply is added or deleted: its thread, so clients can show the right
+   * count without having every reply loaded. Empty for other messages, and if the
+   * lookup fails — that must not hold back the event itself.
+   */
+  private async threadAfter(
+    reply: { threadRootId: string | null }
+  ): Promise<{ threadRootId?: string; thread?: ThreadSummary | null }> {
+    const { threadRootId } = reply;
+    if (!threadRootId) return {};
+    try {
+      return { threadRootId, thread: await this.messageService.getThreadSummary(threadRootId) };
+    } catch (error) {
+      logger.error({ err: error, threadRootId }, "failed to read the thread summary");
+      return { threadRootId };
     }
   }
 
@@ -1570,7 +1596,7 @@ export class WebSocketGateway {
       const serverEvent: ServerWsEvent =
         event.type === "MESSAGE_UPDATED"
           ? { type: "MESSAGE_UPDATED", payload: { message: event.payload.message, roomId: event.roomId, roomType: event.roomType } }
-          : { type: "MESSAGE_DELETED", payload: { messageId: event.payload.messageId, roomId: event.roomId, roomType: event.roomType } };
+          : { type: "MESSAGE_DELETED", payload: { ...event.payload, roomId: event.roomId, roomType: event.roomType } };
       for (const socket of this.roomManager.getRoomMembers(roomKey)) this.send(socket, serverEvent);
       return;
     }
@@ -1592,6 +1618,7 @@ export class WebSocketGateway {
         roomId: event.roomId,
         roomType: event.roomType,
         clientTempId: event.payload.clientTempId,
+        thread: event.payload.thread,
       },
     };
 

@@ -1,17 +1,20 @@
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { SquareArrowOutUpRight, X } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCurrentUser } from "@/features/auth/session";
-import { roomKey, useMessages, type Room } from "@/lib/queries";
-import { buildThreadIndex } from "@/lib/threads";
+import { ApiError } from "@/lib/api";
+import { roomKey, useThread, type Room } from "@/lib/queries";
+import { withLoadedReplies } from "@/lib/threads";
 import { cn } from "@/lib/utils";
 import { closeCoveringPanel, useSidePanelStore } from "@/state/side-panel";
 
 import { Composer } from "./composer";
 import type { MentionCandidate } from "./mention-picker";
 import { jumpToMessage, MessageActionsProvider } from "./message-actions";
-import { MessageRow, useDisplayMessages, type Sender } from "./message-list";
+import { MessageRow, toDisplayMessage, useDisplayMessages, type Sender } from "./message-list";
 
 /**
  * The room's right-hand panel (thread, pins, members, details). Beside the
@@ -93,24 +96,50 @@ export function ThreadPanel({
   canModerate?: boolean;
 }) {
   const me = useCurrentUser();
-  const history = useMessages(room);
-  const messages = useDisplayMessages(room, history.data);
-  const replies = useMemo(() => buildThreadIndex(messages).replies.get(rootId) ?? [], [messages, rootId]);
-  const root = messages.find((message) => message.key === rootId);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const thread = useThread(room, rootId);
+  const replies = useDisplayMessages(room, thread.data, rootId);
+  // The same on every page; null if it was deleted while its replies remain.
+  const rootMessage = thread.data?.pages[0]?.root;
+  const root = rootMessage ? toDisplayMessage(rootMessage) : null;
+  const count = withLoadedReplies(root?.thread, replies)?.count ?? 0;
 
-  // Follow the conversation: new replies scroll into view.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const beforeOlder = useRef<{ height: number; top: number } | null>(null);
+  const firstKey = replies[0]?.key;
+  const lastKey = replies[replies.length - 1]?.key;
+
+  // Follow the conversation, but stay put when earlier replies are added above.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [replies.length]);
+    if (!el) return;
+    const before = beforeOlder.current;
+    beforeOlder.current = null;
+    el.scrollTop = before ? el.scrollHeight - before.height + before.top : el.scrollHeight;
+  }, [firstKey, lastKey, thread.isPending]);
 
-  if (!root) {
+  function showEarlier() {
+    const el = scrollRef.current;
+    if (el) beforeOlder.current = { height: el.scrollHeight, top: el.scrollTop };
+    void thread.fetchNextPage();
+  }
+
+  if (thread.isPending || (!root && replies.length === 0)) {
     return (
       <SidePanelFrame room={room} title="Thread" subtitle={roomLabel}>
-        <p className="p-6 text-center text-sm text-muted-foreground">
-          {history.isPending ? "Loading…" : "This message isn't available any more."}
-        </p>
+        <div className="p-6 text-center text-sm text-muted-foreground">
+          {thread.isPending ? (
+            <Spinner className="mx-auto" />
+          ) : thread.isError && !(thread.error instanceof ApiError && thread.error.status === 404) ? (
+            <>
+              <p>Couldn't load this thread.</p>
+              <Button variant="secondary" size="sm" className="mt-3" onClick={() => void thread.refetch()}>
+                Try again
+              </Button>
+            </>
+          ) : (
+            "This message isn't available any more."
+          )}
+        </div>
       </SidePanelFrame>
     );
   }
@@ -143,14 +172,27 @@ export function ThreadPanel({
         resolveName={(userId) => resolveSender(userId).displayName}
       >
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-4 pb-4" role="log" aria-label="Thread">
-          <MessageRow message={root} sender={resolveSender(root.senderId)} header anchor={false} />
+          {root ? (
+            <MessageRow message={root} sender={resolveSender(root.senderId)} header anchor={false} />
+          ) : (
+            <p className="px-gutter text-body text-muted-foreground italic">The first message was deleted.</p>
+          )}
 
           <div className="mt-4 mb-1 flex items-center gap-3 px-gutter" role="separator">
             <span className="shrink-0 text-meta text-subtle-foreground">
-              {replies.length === 0 ? "No replies yet" : `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}
+              {count === 0 ? "No replies yet" : `${count} ${count === 1 ? "reply" : "replies"}`}
             </span>
             <span className="h-px flex-1 bg-hairline" />
           </div>
+
+          {thread.hasNextPage && (
+            <div className="flex justify-center py-2">
+              <Button variant="ghost" size="sm" onClick={showEarlier} disabled={thread.isFetchingNextPage}>
+                {thread.isFetchingNextPage && <Spinner />}
+                Show earlier replies
+              </Button>
+            </div>
+          )}
 
           {/* Every reply gets its own name line, a little tighter than the room. */}
           {replies.map((message) => (
@@ -160,13 +202,15 @@ export function ThreadPanel({
           ))}
         </div>
 
-        <Composer
-          room={room}
-          thread={{ id: root.key, senderId: root.senderId, content: root.content.slice(0, 200), deleted: false }}
-          placeholder="Reply"
-          mentionCandidates={mentionCandidates}
-          className="px-4"
-        />
+        {root && (
+          <Composer
+            room={room}
+            thread={{ id: root.key, senderId: root.senderId, content: root.content.slice(0, 200), deleted: false }}
+            placeholder="Reply"
+            mentionCandidates={mentionCandidates}
+            className="px-4"
+          />
+        )}
       </MessageActionsProvider>
     </SidePanelFrame>
   );

@@ -2,7 +2,14 @@ import { db, messages, messagePins, messageReactions } from '@repo/database';
 import { createId } from '@paralleldrive/cuid2';
 import { and, asc, countDistinct, eq, inArray, lt, desc, or, isNull, sql } from 'drizzle-orm';
 
-import { Limits, type MessageReaction, type ReplyPreview, type UserId, type RoomType } from '@repo/shared';
+import {
+  Limits,
+  type MessageReaction,
+  type ReplyPreview,
+  type RoomType,
+  type ThreadSummary,
+  type UserId,
+} from '@repo/shared';
 
 type CreateMessageInput = {
   senderId: UserId;
@@ -15,6 +22,9 @@ type CreateMessageInput = {
 
 /** Reply previews carry at most this much of the original. */
 const REPLY_PREVIEW_LENGTH = 200;
+
+/** People listed on a thread summary (the UI shows four). */
+const THREAD_SENDERS = 5;
 
 export type StoredMessage = typeof messages.$inferSelect;
 
@@ -33,6 +43,8 @@ type GetMessageHistoryInput = {
   roomType: RoomType;
   limit: number;
   before?: string;
+  /** Only the replies in this thread. */
+  threadRootId?: string;
 };
 
 export class MessageService {
@@ -51,9 +63,10 @@ export class MessageService {
 
     // A reply must point at a message in the same room; otherwise it's sent as a plain message.
     let replyToId: string | null = null;
+    let threadRootId: string | null = null;
     if (input.replyToId) {
       const [target] = await db
-        .select({ id: messages.id })
+        .select({ id: messages.id, threadRootId: messages.threadRootId })
         .from(messages)
         .where(
           and(
@@ -62,7 +75,10 @@ export class MessageService {
           )
         )
         .limit(1);
-      replyToId = target?.id ?? null;
+      if (target) {
+        replyToId = target.id;
+        threadRootId = target.threadRootId ?? target.id;
+      }
     }
 
     // Attempt to insert a new message
@@ -76,6 +92,7 @@ export class MessageService {
         content: input.content,
         clientTempId: input.clientTempId,
         replyToId,
+        threadRootId,
       })
       .onConflictDoNothing({
         target: [messages.senderId, messages.clientTempId],
@@ -309,6 +326,85 @@ export class MessageService {
     return byMessage;
   }
 
+  /** Replies per thread; threads without any are left out. */
+  public async getThreadSummaries(rootIds: string[]): Promise<Map<string, ThreadSummary>> {
+    const summaries = new Map<string, ThreadSummary>();
+    if (rootIds.length === 0) return summaries;
+
+    const rows = await db
+      .select({
+        rootId: messages.threadRootId,
+        senderId: messages.senderId,
+        count: sql<number>`count(*)::int`,
+        lastAt: sql`max(${messages.createdAt})`.mapWith(messages.createdAt),
+      })
+      .from(messages)
+      .where(and(inArray(messages.threadRootId, rootIds), isNull(messages.deletedAt)))
+      .groupBy(messages.threadRootId, messages.senderId)
+      .orderBy(sql`min(${messages.createdAt})`);
+
+    for (const row of rows) {
+      const lastAt = row.lastAt.toISOString();
+      const summary = summaries.get(row.rootId!);
+      if (!summary) {
+        summaries.set(row.rootId!, { count: row.count, lastAt, senderIds: [row.senderId] });
+        continue;
+      }
+      summary.count += row.count;
+      if (lastAt > summary.lastAt) summary.lastAt = lastAt;
+      if (summary.senderIds.length < THREAD_SENDERS) summary.senderIds.push(row.senderId);
+    }
+    return summaries;
+  }
+
+  public async getThreadSummary(rootId: string): Promise<ThreadSummary | null> {
+    return (await this.getThreadSummaries([rootId])).get(rootId) ?? null;
+  }
+
+  /** A thread's first message, and a page of its replies like `getMessageHistory`. */
+  public async getThread(input: GetMessageHistoryInput & { threadRootId: string }) {
+    const [[root], replies] = await Promise.all([
+      db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.id, input.threadRootId),
+            input.roomType === 'CHANNEL'
+              ? eq(messages.channelId, input.roomId)
+              : eq(messages.conversationId, input.roomId),
+            isNull(messages.deletedAt)
+          )
+        ),
+      this.getMessageHistory(input),
+    ]);
+    // The first message may have been deleted while its replies remain.
+    const [detailedRoot = null] = root ? await this.withDetails([root]) : [];
+    return { ...replies, root: detailedRoot };
+  }
+
+  /** Adds what clients show around a message: reactions, the quoted message, its pin and thread. */
+  private async withDetails(rows: StoredMessage[]) {
+    const ids = rows.map((m) => m.id);
+    const replyIds = [...new Set(rows.flatMap((m) => (m.replyToId ? [m.replyToId] : [])))];
+    const [reactions, replies, pins, threads] = await Promise.all([
+      this.getReactions(ids),
+      this.getReplyPreviews(replyIds),
+      ids.length
+        ? db.select({ id: messagePins.messageId }).from(messagePins).where(inArray(messagePins.messageId, ids))
+        : Promise.resolve([]),
+      this.getThreadSummaries(rows.filter((m) => !m.threadRootId).map((m) => m.id)),
+    ]);
+    const pinnedIds = new Set(pins.map((p) => p.id));
+    return rows.map((m) => ({
+      ...m,
+      reactions: reactions.get(m.id) ?? [],
+      replyTo: m.replyToId ? (replies.get(m.replyToId) ?? null) : null,
+      thread: threads.get(m.id) ?? null,
+      pinned: pinnedIds.has(m.id),
+    }));
+  }
+
   public async getMessageHistory(input: GetMessageHistoryInput) {
     const limit = Math.min(Math.max(input.limit || 50, 1), 100);
     let roomCondition;
@@ -353,6 +449,7 @@ export class MessageService {
       .where(
         and(
           roomCondition,
+          input.threadRootId ? eq(messages.threadRootId, input.threadRootId) : undefined,
           isNull(messages.deletedAt),
           cursorCondition
         )
@@ -361,23 +458,7 @@ export class MessageService {
       .limit(limit + 1);
     const hasMore = rows.length > limit;
 
-    const page = rows.slice(0, limit);
-    const replyIds = [...new Set(page.flatMap((m) => (m.replyToId ? [m.replyToId] : [])))];
-    const pageIds = page.map((m) => m.id);
-    const [reactions, replies, pins] = await Promise.all([
-      this.getReactions(pageIds),
-      this.getReplyPreviews(replyIds),
-      pageIds.length
-        ? db.select({ id: messagePins.messageId }).from(messagePins).where(inArray(messagePins.messageId, pageIds))
-        : Promise.resolve([]),
-    ]);
-    const pinnedIds = new Set(pins.map((p) => p.id));
-    const chronologicalMessages = page.reverse().map((m) => ({
-      ...m,
-      reactions: reactions.get(m.id) ?? [],
-      replyTo: m.replyToId ? (replies.get(m.replyToId) ?? null) : null,
-      pinned: pinnedIds.has(m.id),
-    }));
+    const chronologicalMessages = await this.withDetails(rows.slice(0, limit).reverse());
     const nextCursor =
       chronologicalMessages.length > 0
         ? chronologicalMessages[0]!.id

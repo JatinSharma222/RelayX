@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertCircle, ArrowDown, Clock, Pin } from "lucide-react";
-import type { MessageReaction, ReplyPreview } from "@repo/shared";
+import type { MessageReaction, ReplyPreview, ThreadSummary } from "@repo/shared";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -8,12 +8,12 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/features/auth/session";
-import type { MessagePage } from "@/lib/api";
+import type { MessagePage, WireMessage } from "@/lib/api";
 import { roomKey, useMessages, type Room } from "@/lib/queries";
 import { RichText } from "@/lib/rich-text";
 import { MessageActions, MessageActionsProvider, ReactionBar, ReplyQuote, messageElementId } from "./message-actions";
 import { dayLabel, fullTimestamp, relativeDay, sameDay, timeOfDay } from "@/lib/time";
-import { buildThreadIndex, summarize, type ThreadSummary } from "@/lib/threads";
+import { groupReplies, withLoadedReplies } from "@/lib/threads";
 import { cn } from "@/lib/utils";
 import { useDocumentVisible } from "@/lib/use-document-visible";
 import { discardMessage, markRoomRead, retryMessage } from "@/realtime/sync";
@@ -39,7 +39,27 @@ export type DisplayMessage = {
   reactions?: MessageReaction[];
   replyTo?: ReplyPreview | null;
   pinned?: boolean;
+  /** Replies: the first message of their thread. */
+  threadRootId?: string | null;
+  /** First messages: the server's count of their replies. */
+  thread?: ThreadSummary | null;
 };
+
+export function toDisplayMessage(m: WireMessage): DisplayMessage {
+  return {
+    key: m.id,
+    senderId: m.senderId,
+    content: m.content,
+    createdAt: m.createdAt,
+    delivery: "delivered",
+    isEdited: m.isEdited,
+    reactions: m.reactions,
+    replyTo: m.replyTo,
+    pinned: m.pinned,
+    threadRootId: m.threadRootId,
+    thread: m.thread,
+  };
+}
 
 type Block =
   | { kind: "day"; key: string; label: string }
@@ -98,8 +118,12 @@ function buildBlocks(messages: DisplayMessage[], myId: string, readMarker: strin
   return blocks;
 }
 
-/** The room's loaded history plus your unsent messages, oldest first. */
-export function useDisplayMessages(room: Room, data: { pages: MessagePage[] } | undefined): DisplayMessage[] {
+/** Loaded messages of the room (or of one of its threads) plus your unsent ones, oldest first. */
+export function useDisplayMessages(
+  room: Room,
+  data: { pages: MessagePage[] } | undefined,
+  threadRootId?: string
+): DisplayMessage[] {
   const key = roomKey(room);
   const outboxItems = useOutboxStore((state) => state.items);
   const pendingDeletes = useIslandStore((state) => state.pendingDeletes);
@@ -110,20 +134,10 @@ export function useDisplayMessages(room: Room, data: { pages: MessagePage[] } | 
       .reverse()
       .flatMap((page) => page.messages)
       .filter((m) => !pendingDeletes[m.id])
-      .map((m) => ({
-        key: m.id,
-        senderId: m.senderId,
-        content: m.content,
-        createdAt: m.createdAt,
-        delivery: "delivered" as const,
-        isEdited: m.isEdited,
-        reactions: m.reactions,
-        replyTo: m.replyTo,
-        pinned: m.pinned,
-      }));
+      .map(toDisplayMessage);
 
     const pending: DisplayMessage[] = Object.values(outboxItems)
-      .filter((item) => roomKey(item.room) === key)
+      .filter((item) => roomKey(item.room) === key && (!threadRootId || item.replyTo?.id === threadRootId))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .map((item) => ({
         key: item.clientTempId,
@@ -133,10 +147,11 @@ export function useDisplayMessages(room: Room, data: { pages: MessagePage[] } | 
         delivery: item.status,
         clientTempId: item.clientTempId,
         replyTo: item.replyTo,
+        threadRootId: item.replyTo?.id, // threads are always replied to at their first message
       }));
 
     return [...delivered, ...pending];
-  }, [data, outboxItems, pendingDeletes, key]);
+  }, [data, outboxItems, pendingDeletes, key, threadRootId]);
 }
 
 export function MessageList({
@@ -174,16 +189,13 @@ export function MessageList({
   const seenLastKey = useRef<string | undefined>(undefined);
 
   const messages = useDisplayMessages(room, history.data);
-  const threads = useMemo(() => buildThreadIndex(messages), [messages]);
+  const loadedReplies = useMemo(() => groupReplies(messages), [messages]);
   // Thread replies live in the thread panel; the channel shows only the root and
   // its "N replies" line. (A reply whose root isn't loaded stays inline, quoted.)
   const visible = useMemo(() => {
     const loaded = new Set(messages.map((m) => m.key));
-    return messages.filter((m) => {
-      const root = threads.rootOf.get(m.key);
-      return !root || !loaded.has(root);
-    });
-  }, [messages, threads]);
+    return messages.filter((m) => !m.threadRootId || !loaded.has(m.threadRootId));
+  }, [messages]);
   const openPanel = useSidePanelStore((state) => state.open);
 
   // Capture your read position once per visit, before this view moves it.
@@ -384,12 +396,15 @@ export function MessageList({
                   sender={resolveSender(block.senderId)}
                   messages={block.messages}
                   receipt={receipt}
-                  rowProps={(message) => ({
-                    threadRootId: threads.rootOf.get(message.key) ?? message.key,
-                    thread: summarize(threads.replies.get(message.key)),
-                    onOpenThread: () => openPanel(key, { kind: "thread", rootId: message.key }),
-                    resolveSender,
-                  })}
+                  rowProps={(message) => {
+                    const threadRootId = message.threadRootId ?? message.key;
+                    return {
+                      threadRootId,
+                      thread: withLoadedReplies(message.thread, loadedReplies.get(message.key)),
+                      onOpenThread: () => openPanel(key, { kind: "thread", rootId: threadRootId }),
+                      resolveSender,
+                    };
+                  }}
                 />
               )
             )}
@@ -549,7 +564,7 @@ export function MessageRow({
             Pinned
           </span>
         )}
-        {message.replyTo && message.replyTo.id !== hideQuoteOf && <ReplyQuote reply={message.replyTo} />}
+        {message.replyTo && message.replyTo.id !== hideQuoteOf && <ReplyQuote reply={message.replyTo} onOpen={onOpenThread} />}
         <div
           className={cn(
             "text-body break-words whitespace-pre-wrap text-body-foreground",

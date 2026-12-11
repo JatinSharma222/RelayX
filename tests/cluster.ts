@@ -187,10 +187,10 @@ export class Client {
     this.socket.send(JSON.stringify(event));
   }
 
-  say(channelId: string, content: string): void {
+  say(channelId: string, content: string, replyToId?: string): void {
     this.send({
       type: "MESSAGE_SEND",
-      payload: { clientTempId: crypto.randomUUID(), roomId: channelId, roomType: "CHANNEL", content },
+      payload: { clientTempId: crypto.randomUUID(), roomId: channelId, roomType: "CHANNEL", content, replyToId },
     });
   }
 

@@ -467,14 +467,14 @@ export function ReactionBar({ message }: { message: ActionableMessage }) {
 }
 
 /** The quoted message at the top of a reply; clicking it jumps to the original. */
-export function ReplyQuote({ reply }: { reply: ReplyPreview }) {
+export function ReplyQuote({ reply, onOpen }: { reply: ReplyPreview; /** Defaults to scrolling to the original. */ onOpen?: () => void }) {
   const context = useContext(MessageActionsContext);
   const name = context ? (reply.senderId === context.myId ? "You" : context.resolveName(reply.senderId)) : "";
 
   return (
     <button
       type="button"
-      onClick={() => jumpToMessage(reply.id)}
+      onClick={onOpen ?? (() => jumpToMessage(reply.id))}
       aria-label={`Replying to ${name}: show the original message`}
       className="group/quote mb-0.5 flex max-w-[min(36rem,100%)] min-w-0 items-center gap-1.5 rounded-md py-0.5 pr-1.5 text-left text-[0.8125rem] leading-snug text-subtle-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
     >

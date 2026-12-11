@@ -33,10 +33,16 @@ export function usePanelHistory(roomKey: string): void {
     }
   }, [phone, open, onEntry, roomKey, close, navigate, location]);
 
-  useEffect(
-    () => () => {
-      if (window.matchMedia(PHONE).matches) close(roomKey);
-    },
-    [roomKey, close]
-  );
+  // Checked a moment later: React's StrictMode unmounts and remounts once in
+  // development, which mustn't close a panel opened just before the room.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      setTimeout(() => {
+        if (!mounted.current && window.matchMedia(PHONE).matches) close(roomKey);
+      });
+    };
+  }, [roomKey, close]);
 }

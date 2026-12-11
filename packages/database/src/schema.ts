@@ -98,6 +98,8 @@ export const messages = pgTable('messages', {
   content: text('content').notNull(),
   clientTempId: text('client_temp_id').notNull(),
   replyToId: text('reply_to_id').references((): AnyPgColumn => messages.id, { onDelete: 'set null' }),
+  // The thread's first message, set on every reply (a reply to a reply joins the same thread).
+  threadRootId: text('thread_root_id').references((): AnyPgColumn => messages.id, { onDelete: 'set null' }),
   isEdited: boolean('is_edited').notNull().default(false),
   // Soft delete keeps the row so pagination cursors stay valid; content is wiped.
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -106,6 +108,9 @@ export const messages = pgTable('messages', {
 }, (table) => [
   index('messages_channel_created_idx').on(table.channelId, table.createdAt),
   index('messages_conversation_created_idx').on(table.conversationId, table.createdAt),
+  index('messages_thread_created_idx')
+    .on(table.threadRootId, table.createdAt)
+    .where(sql`${table.threadRootId} IS NOT NULL`),
   check(
     'message_target_check',
     sql`(${table.channelId} IS NOT NULL AND ${table.conversationId} IS NULL) OR (${table.channelId} IS NULL AND ${table.conversationId} IS NOT NULL)`

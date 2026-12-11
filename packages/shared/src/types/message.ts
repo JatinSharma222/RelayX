@@ -28,6 +28,15 @@ export const ReplyPreviewSchema = z.object({
 });
 export type ReplyPreview = z.infer<typeof ReplyPreviewSchema>;
 
+/** A thread's replies at a glance, carried by its first message. */
+export const ThreadSummarySchema = z.object({
+  count: z.number().int().positive(),
+  lastAt: z.string().min(1),
+  // The first few people to reply, in order.
+  senderIds: z.array(UserIdSchema),
+});
+export type ThreadSummary = z.infer<typeof ThreadSummarySchema>;
+
 export const MessageSchema = z.object({
   id: MessageIdSchema,
   senderId: UserIdSchema,
@@ -41,6 +50,9 @@ export const MessageSchema = z.object({
   reactions: z.array(MessageReactionSchema).optional(),
   replyToId: MessageIdSchema.nullable().optional(),
   replyTo: ReplyPreviewSchema.nullable().optional(),
+  // Replies: the first message of their thread. First messages: the thread's replies, if any.
+  threadRootId: MessageIdSchema.nullable().optional(),
+  thread: ThreadSummarySchema.nullable().optional(),
   pinned: z.boolean().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),

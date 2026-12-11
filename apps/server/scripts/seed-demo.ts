@@ -149,8 +149,13 @@ async function main() {
   const viewerName = seedUser ?? "maya_chen";
 
   // ---- Helpers ----
+  // Reply id → its thread's first message.
+  const threadRoots = new Map<string, string>();
+
   async function post(where: Where, sender: string, content: string, createdAt: Date, extra: { replyToId?: string; edited?: boolean } = {}): Promise<string> {
     const id = createId();
+    const threadRootId = extra.replyToId && (threadRoots.get(extra.replyToId) ?? extra.replyToId);
+    if (threadRootId) threadRoots.set(id, threadRootId);
     await db.insert(messages).values({
       id,
       ...where,
@@ -159,6 +164,7 @@ async function main() {
       content: content.replaceAll("@maya_chen", `@${viewerName}`),
       clientTempId: createId(),
       replyToId: extra.replyToId,
+      threadRootId,
       isEdited: extra.edited ?? false,
       createdAt,
       updatedAt: extra.edited ? new Date(createdAt.getTime() + 4 * MINUTE) : createdAt,

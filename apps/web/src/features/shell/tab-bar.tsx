@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { AtSign, MessagesSquare, Sunrise } from "lucide-react";
+import { AtSign, MessageCircle, MessagesSquare, Sunrise } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { useTotalMentions } from "@/state/island";
 import { useUnreadDigest } from "@/state/unread-digest";
 
-export type Tab = "chats" | "catch-up" | "mentions";
+export type Tab = "chats" | "catch-up" | "threads" | "mentions";
 
-/** Phones only: the three top-level screens. Hidden while a room is open. */
+/** Phones only: the four top-level screens. Hidden while a room is open. */
 export function TabBar({ active, className }: { active: Tab; className?: string }) {
   const unread = useUnreadDigest().messages;
   const mentions = useTotalMentions();
@@ -19,10 +19,13 @@ export function TabBar({ active, className }: { active: Tab; className?: string 
       className={cn("flex shrink-0 border-t border-hairline pb-safe-bottom md:hidden", className)}
     >
       <TabLink to="/" label="Chats" active={active === "chats"} count={unread}>
-        <MessagesSquare />
+        <MessageCircle />
       </TabLink>
       <TabLink to="/catch-up" label="Catch up" active={active === "catch-up"}>
         <Sunrise />
+      </TabLink>
+      <TabLink to="/threads" label="Threads" active={active === "threads"}>
+        <MessagesSquare />
       </TabLink>
       <TabLink to="/mentions" label="Mentions" active={active === "mentions"} count={mentions} strong>
         <AtSign />

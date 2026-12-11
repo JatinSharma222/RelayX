@@ -64,6 +64,13 @@
       "when": 1796542370261,
       "tag": "0008_message_pins",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796990372856,
+      "tag": "0009_message_threads",
+      "breakpoints": true
     }
   ]
 }

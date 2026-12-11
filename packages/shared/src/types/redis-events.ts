@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ChannelSchema } from "./channel.ts";
-import { MessageSchema } from "./message.ts";
+import { MessageSchema, ThreadSummarySchema } from "./message.ts";
 import { PresenceStatusSchema } from "./presence.ts";
 import { ServerRoleSchema } from "./server.ts";
 
@@ -25,6 +25,8 @@ export const RedisMessageNewEventSchema = z.object({
   payload: z.object({
     message: RedisMessageSchema,
     clientTempId: z.string().min(1),
+    // Replies only: their thread, including this reply.
+    thread: ThreadSummarySchema.optional(),
   }),
 });
 
@@ -55,7 +57,12 @@ export const RedisMessageDeletedEventSchema = z.object({
   type: z.literal("MESSAGE_DELETED"),
   roomId: z.string().min(1),
   roomType: RoomTypeSchema,
-  payload: z.object({ messageId: z.string().min(1) }),
+  payload: z.object({
+    messageId: z.string().min(1),
+    // Replies only: their thread and what's left of it (null: no replies).
+    threadRootId: z.string().min(1).optional(),
+    thread: ThreadSummarySchema.nullable().optional(),
+  }),
 });
 
 export const RedisReactionUpdateEventSchema = z.object({

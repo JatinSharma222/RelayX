@@ -1,8 +1,8 @@
-import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { AtSign, Hash, MessageCircle } from "lucide-react";
+import { AtSign } from "lucide-react";
 
+import { RoomLabel, roomPath } from "@/components/room-label";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -12,12 +12,11 @@ import { RoomHeader } from "@/features/thread/room-header";
 import { api, type MentionItem } from "@/lib/api";
 import { RichText } from "@/lib/rich-text";
 import { fullTimestamp, shortStamp } from "@/lib/time";
+import { useInfiniteScroll } from "@/lib/use-infinite-scroll";
 
 /** Every message that @mentions you, newest first, across servers and DMs. */
 export function MentionsView() {
   const me = useCurrentUser();
-  const sentinel = useRef<HTMLDivElement>(null);
-
   const mentions = useInfiniteQuery({
     queryKey: ["mentions"],
     queryFn: ({ pageParam }) => api.mentions(pageParam),
@@ -25,17 +24,7 @@ export function MentionsView() {
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
 
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = mentions;
-  useEffect(() => {
-    const el = sentinel.current;
-    if (!el || !hasNextPage) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting && !isFetchingNextPage) void fetchNextPage();
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-
+  const sentinel = useInfiniteScroll(mentions);
   const items = mentions.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
@@ -79,7 +68,7 @@ export function MentionsView() {
           ))}
 
           <div ref={sentinel} aria-hidden="true" />
-          {isFetchingNextPage && (
+          {mentions.isFetchingNextPage && (
             <div className="flex justify-center py-3">
               <Spinner className="text-subtle-foreground" />
             </div>
@@ -91,27 +80,14 @@ export function MentionsView() {
 }
 
 function MentionCard({ item, myUsername }: { item: MentionItem; myUsername: string }) {
-  const path = item.room.type === "CHANNEL" ? `/s/${item.room.serverId}/${item.room.id}` : `/c/${item.room.id}`;
-
   return (
     <Link
-      to={path}
+      to={roomPath(item.room)}
       className="block rounded-2xl bg-row-active p-4 shadow-[0_1px_2px_rgb(0_0_0/0.05)] ring-1 ring-border outline-none transition-shadow hover:shadow-[0_4px_16px_rgb(0_0_0/0.07)] focus-visible:ring-2 focus-visible:ring-ring/30"
     >
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        {item.room.type === "CHANNEL" ? (
-          <>
-            <Hash className="size-3.5" />
-            <span className="font-medium text-foreground">{item.room.name}</span>
-            <span>· {item.room.serverName}</span>
-          </>
-        ) : (
-          <>
-            <MessageCircle className="size-3.5" />
-            <span className="font-medium text-foreground">Direct message</span>
-          </>
-        )}
-        <time dateTime={item.message.createdAt} title={fullTimestamp(item.message.createdAt)} className="ml-auto tabular-nums">
+      <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+        <RoomLabel room={item.room} />
+        <time dateTime={item.message.createdAt} title={fullTimestamp(item.message.createdAt)} className="ml-auto shrink-0 tabular-nums">
           {shortStamp(item.message.createdAt)}
         </time>
       </div>
