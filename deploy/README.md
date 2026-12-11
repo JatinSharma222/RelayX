@@ -78,8 +78,8 @@ Maya owns Northwind Studio, so visitors can delete things there. Reset the demo 
 Each reset **replaces** the demo accounts and every server they own, including anything posted there, and signs demo users out. Other accounts and servers are kept, apart from messages the demo accounts sent and DMs with them.
 
 ## Day to day
-- **Deploy:** push, then run the Deploy workflow. Expect a few seconds of downtime; clients reconnect.
-- **Roll back:** run the workflow with the full commit SHA of an earlier deploy. Database migrations are not undone.
+- **Deploy:** push, then run the Deploy workflow. It runs the tests first and stops if they fail. Expect a few seconds of downtime; clients reconnect.
+- **Roll back:** run the workflow with the full commit SHA of an earlier deploy. This skips the tests and the build. Database migrations are not undone.
 
 On the server, as `deploy` in `/opt/relayx`:
 

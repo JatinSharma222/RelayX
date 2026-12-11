@@ -56,7 +56,7 @@ The load test spreads simulated users across the gateways, so most messages have
 bun test                      # needs Postgres and Redis running
 ```
 
-These start the real API and several gateways on free ports, with their own database, and check that messages, membership changes, presence and typing cross between gateways, including when one crashes.
+These start the real API and several gateways on free ports, with their own database, and check that messages, membership changes, presence and typing cross between gateways, including when one crashes. GitHub Actions runs them on every push, and again before each deploy.
 
 ## Load test results
 

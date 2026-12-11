@@ -1,0 +1,48 @@
+# Type-checks, builds the web app and runs the tests on every push and pull
+# request. The Deploy workflow runs it too and stops if it fails.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: relayx
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d relayx"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11 # keep in step with the Dockerfile
+      - run: bun install --frozen-lockfile
+      - name: Type-check the backend
+        run: bunx tsc --noEmit -p .
+      - name: Type-check the web app
+        run: bunx tsc --noEmit -p apps/web
+      - name: Build the web app
+        run: bun run --filter @app/web build
+      - name: Run the tests
+        run: bun test

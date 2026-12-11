@@ -1,4 +1,4 @@
-# Builds the images and deploys them to the EC2 server over SSH.
+# Runs the tests, builds the images and deploys them to the EC2 server over SSH.
 # Run it from the Actions tab. Setup and secrets: deploy/README.md
 name: Deploy
 
@@ -18,7 +18,14 @@ permissions:
   packages: write
 
 jobs:
+  test:
+    if: inputs.tag == ''
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   build:
+    needs: test
     if: inputs.tag == ''
     runs-on: ubuntu-24.04-arm # the server is ARM too
     strategy:
@@ -43,8 +50,9 @@ jobs:
 
   deploy:
     needs: build
-    # Also runs when the build was skipped for a rollback.
-    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    # A rollback reuses an earlier build. Otherwise the build must have succeeded:
+    # it is also "skipped" when the tests fail, so don't treat that as fine.
+    if: ${{ !cancelled() && (inputs.tag != '' || needs.build.result == 'success') }}
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
