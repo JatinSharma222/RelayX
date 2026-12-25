@@ -16,6 +16,7 @@ Everything else (sign-in, servers, channels, history) goes through a normal HTTP
 
 A few details that matter:
 - **No duplicate messages.** Each message carries an ID made by the client, so a retried send is never stored twice.
+- **A Redis hiccup doesn't lose anything.** If a gateway loses Redis for a moment, it re-checks who belongs where when it's back and has its clients reload what they missed.
 - **Access is checked on every action.** Each room action (send, edit, react, read) re-checks that the user is allowed in that room.
 - **Signing out really signs you out.** Each sign-in is a session that can be ended, from any device, and its open connections close right away.
 - **Only signed-in users can connect.** The gateway checks who you are before a live connection opens, and drops connections that send too much, too fast, or can't keep up.
@@ -58,7 +59,7 @@ The load test spreads simulated users across the gateways, so most messages have
 bun test                      # needs Postgres and Redis running
 ```
 
-These start the real API and several gateways on free ports, with their own database, and check that messages, membership changes, presence and typing cross between gateways, including when one crashes. GitHub Actions runs them on every push, and again before each deploy.
+These start the real API and several gateways on free ports, with their own database, and check that messages, membership changes, presence and typing cross between gateways, including when one crashes or loses its connection to Redis. GitHub Actions runs them on every push, and again before each deploy.
 
 ## Load test results
 

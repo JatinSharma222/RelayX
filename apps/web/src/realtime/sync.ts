@@ -43,6 +43,8 @@ import { relay } from "./relay-client";
 
 const ACK_TIMEOUT_MS = 8_000;
 const TYPING_REFRESH_MS = 3_000;
+/** A gateway asks all its clients to catch up at once; spread their requests over this long. */
+const RESYNC_SPREAD_MS = 2_000;
 
 const ackTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -531,6 +533,44 @@ export function startRealtime(
     void queryClient.invalidateQueries({ queryKey: serverKey(serverId) }); // member count
   };
 
+  /** Reloads what live events normally keep up to date, after some may have been missed. */
+  const catchUp = () => {
+    // Unread counts and read markers live on the server.
+    loadReadSummary();
+
+    // You may have been removed from a server without hearing about it.
+    const before = queryClient.getQueryData<ServerSummary[]>(serversKey);
+    void queryClient
+      .invalidateQueries({ queryKey: serversKey }, { throwOnError: true })
+      .then(() => {
+        const now = queryClient.getQueryData<ServerSummary[]>(serversKey);
+        for (const { id } of before ?? []) if (now && !now.some((s) => s.id === id)) dropServer(id);
+      })
+      .catch(() => {}); // couldn't load them, so we don't know
+
+    void queryClient.invalidateQueries({ queryKey: conversationsKey });
+    void queryClient.invalidateQueries({ queryKey: ["server"] });
+    void queryClient.invalidateQueries({ queryKey: ["members"] });
+    // Open rooms reload now; others when you next open them.
+    void queryClient.invalidateQueries({ queryKey: ["messages"] });
+    void queryClient.invalidateQueries({ queryKey: ["thread"] });
+    void queryClient.invalidateQueries({ queryKey: threadsKey });
+    void queryClient.invalidateQueries({ queryKey: ["mentions"] });
+    void queryClient.invalidateQueries({ queryKey: ["pins"] });
+  };
+
+  // The gateway may have missed events, though our own connection never dropped.
+  let resyncTimer: ReturnType<typeof setTimeout> | null = null;
+  on("RESYNC", () => {
+    resyncTimer ??= setTimeout(() => {
+      resyncTimer = null;
+      catchUp();
+    }, Math.random() * RESYNC_SPREAD_MS);
+  });
+  unsubscribers.push(() => {
+    if (resyncTimer) clearTimeout(resyncTimer);
+  });
+
   on("SERVER_DELETED", (event) => dropServer(event.payload.serverId));
 
   on("MEMBER_REMOVED", (event) => {
@@ -670,9 +710,6 @@ export function startRealtime(
       const activeRoom = activeType && activeId ? { type: activeType, id: activeId } : null;
       if (activeRoom) joinRoom(activeRoom);
 
-      // Unread counts and read markers live on the server; refresh them on every connect.
-      loadReadSummary();
-
       // Flush anything written while disconnected (same clientTempId ⇒ no duplicates).
       const pending = Object.values(useOutboxStore.getState().items).filter(
         (item) => item.status !== "failed"
@@ -680,16 +717,10 @@ export function startRealtime(
       pending.forEach(transmit);
 
       if (reconnected) {
-        // Catch up on anything we missed while away.
-        void queryClient.invalidateQueries({ queryKey: conversationsKey });
-        void queryClient.invalidateQueries({ queryKey: serversKey });
-        void queryClient.invalidateQueries({ queryKey: ["server"] });
-        void queryClient.invalidateQueries({ queryKey: ["members"] });
-        // Open rooms reload now; others when you next open them.
-        void queryClient.invalidateQueries({ queryKey: ["messages"] });
-        void queryClient.invalidateQueries({ queryKey: ["thread"] });
-        void queryClient.invalidateQueries({ queryKey: threadsKey });
+        catchUp();
         useIslandStore.getState().showFlash({ kind: "restored", sent: pending.length });
+      } else {
+        loadReadSummary();
       }
     })
   );
