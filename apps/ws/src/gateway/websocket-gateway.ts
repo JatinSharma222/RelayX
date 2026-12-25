@@ -9,6 +9,7 @@ import { checkActiveSessions } from "@repo/database";
 import {
   can,
   CloseCodes,
+  createMissedEventsNotice,
   ClientWsEventSchema,
   type UserId,
   type ServerWsEvent,
@@ -60,6 +61,7 @@ import {
   redisPublishDuration,
   redisPublishFailures,
   registerGatewayGauges,
+  resyncs,
 } from "../observability";
 
 /**
@@ -73,6 +75,9 @@ const RATE_LIMIT_MULTIPLIER = Math.max(1, Number(process.env.WS_RATE_LIMIT_MULTI
  * announced and takes effect at once; this catches expiry and missed events.
  */
 const SESSION_CHECK_MS = Math.max(100, Number(process.env.WS_SESSION_CHECK_MS) || 60_000);
+
+/** Users whose rooms are re-read at the same time when catching up. */
+const CATCH_UP_BATCH = 20;
 
 /** Events about a server itself, rather than something said in one of its rooms. */
 type RedisServerChange = Extract<RedisRoomEvent, { serverId: string }>;
@@ -95,6 +100,12 @@ export class WebSocketGateway {
 
   // Bumped whenever the API reports a membership or channel change; see readMembership().
   private membershipVersion = 0;
+
+  // Set while catching up; `catchUpAgain` if more was missed meanwhile.
+  private catchingUp = false;
+  private catchUpAgain = false;
+
+  private noticeMissedEvent = createMissedEventsNotice(() => this.publishRedisEvent({ type: "EVENTS_MISSED" }));
 
   // Associates each authenticated socket with its user
   private authenticatedSockets = new Map<WebSocket, PublicUser>();
@@ -474,7 +485,9 @@ export class WebSocketGateway {
     logger.debug({ userId, username: user.username }, "connected");
 
     this.syncRooms(userId, [ws]).catch((error) => {
+      // It would look connected but never receive anything.
       logger.error({ err: error, userId }, "failed to subscribe socket to rooms");
+      ws.close(1011, "Please reconnect");
     });
   }
 
@@ -1487,7 +1500,58 @@ export class WebSocketGateway {
       this.broadcastRedisEvent(event);
     });
 
+    // From here on "ready" means reconnected, and subscribed again. Redis doesn't
+    // keep what was published in between.
+    subscriber.on("ready", () => void this.catchUp("redis_reconnected"));
+
     logger.info({ channel: ROOM_EVENTS_CHANNEL }, "subscribed to Redis");
+  }
+
+  /**
+   * Call when events may have been missed. Whatever they said is in the
+   * database: corrects who is connected and in which rooms, then has clients
+   * reload what they show.
+   */
+  private async catchUp(reason: "redis_reconnected" | "events_missed"): Promise<void> {
+    if (this.isShuttingDown) return;
+    resyncs.inc({ reason });
+    this.catchUpAgain = true;
+    if (this.catchingUp) return;
+    this.catchingUp = true;
+
+    while (this.catchUpAgain && !this.isShuttingDown) {
+      this.catchUpAgain = false;
+      logger.warn({ reason }, "events may have been missed; catching up");
+      this.membershipVersion++; // queries in flight may predate a change we didn't hear about
+      await this.closeDeadSessions();
+
+      const userIds = [...this.connectionManager.userIds];
+      for (let i = 0; i < userIds.length; i += CATCH_UP_BATCH) {
+        await Promise.all(userIds.slice(i, i + CATCH_UP_BATCH).map((userId) => this.catchUpUser(userId)));
+      }
+    }
+    this.catchingUp = false;
+  }
+
+  private async catchUpUser(userId: UserId): Promise<void> {
+    const sockets = [...this.connectionManager.getConnections(userId)];
+    if (!(await this.syncRoomsOrClose(userId, sockets))) return;
+    // Only now: what is sent from here on arrives live, the rest is in the database.
+    for (const socket of sockets) this.send(socket, { type: "RESYNC", payload: {} });
+  }
+
+  /** If the rooms can't be read, we don't know what the sockets may still receive, so they must reconnect. */
+  private async syncRoomsOrClose(userId: UserId, sockets: Iterable<WebSocket>): Promise<boolean> {
+    try {
+      await this.syncRooms(userId, sockets);
+      return true;
+    } catch (error) {
+      logger.error({ err: error, userId }, "failed to sync a user's rooms");
+      for (const socket of [...this.connectionManager.getConnections(userId)]) {
+        socket.close(1011, "Please reconnect");
+      }
+      return false;
+    }
   }
 
   private sendToRoom(roomKey: RoomKey, event: ServerWsEvent): void {
@@ -1520,18 +1584,10 @@ export class WebSocketGateway {
         }
 
         if (sockets.size === 0) return;
-        this.syncRooms(userId, sockets)
-          .then(() => {
-            // New co-members haven't seen this user's presence yet.
-            if (event.type === "MEMBER_ADDED") this.broadcastPresence(userId);
-          })
-          .catch((error) => {
-            // We can't tell which rooms they may stay in, so make them reconnect.
-            logger.error({ err: error, userId }, "failed to sync rooms after a membership change");
-            for (const socket of [...this.connectionManager.getConnections(userId)]) {
-              socket.close(1011, "Please reconnect");
-            }
-          });
+        void this.syncRoomsOrClose(userId, sockets).then((synced) => {
+          // New co-members haven't seen this user's presence yet.
+          if (synced && event.type === "MEMBER_ADDED") this.broadcastPresence(userId);
+        });
         return;
       }
 
@@ -1574,6 +1630,11 @@ export class WebSocketGateway {
   }
 
   private broadcastRedisEvent(event: RedisRoomEvent): void {
+    if (event.type === "EVENTS_MISSED") {
+      void this.catchUp("events_missed");
+      return;
+    }
+
     if ("serverId" in event) {
       this.handleServerChange(event);
       return;
@@ -1705,6 +1766,10 @@ export class WebSocketGateway {
         ROOM_EVENTS_CHANNEL,
         JSON.stringify(event)
       );
+    } catch (error) {
+      // Typing isn't worth catching up on, and the notice already repeats itself.
+      if (event.type !== "TYPING_UPDATE" && event.type !== "EVENTS_MISSED") this.noticeMissedEvent();
+      throw error;
     } finally {
       stopTimer();
     }

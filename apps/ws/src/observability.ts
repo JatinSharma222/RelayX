@@ -120,6 +120,13 @@ export const redisEventsReceived = new Counter({
   registers: [registry],
 });
 
+export const resyncs = new Counter({
+  name: `${P}resyncs_total`,
+  help: "Times this gateway re-read everything because it may have missed events",
+  labelNames: ["reason"] as const,
+  registers: [registry],
+});
+
 export const redisEventsInvalid = new Counter({
   name: `${P}redis_events_invalid_total`,
   help: "Room events from Redis that failed to parse or validate",

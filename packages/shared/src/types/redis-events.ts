@@ -169,6 +169,12 @@ export const RedisSessionsEndedEventSchema = z.object({
   payload: z.object({ sessionIds: z.array(z.string().min(1)) }),
 });
 
+// An event couldn't be published, so gateways must re-read what they and their
+// clients know (see createMissedEventsNotice).
+export const RedisEventsMissedEventSchema = z.object({
+  type: z.literal("EVENTS_MISSED"),
+});
+
 export const RedisRoomEventSchema = z.discriminatedUnion("type", [
   RedisSessionsEndedEventSchema,
   RedisTypingUpdateEventSchema,
@@ -186,6 +192,7 @@ export const RedisRoomEventSchema = z.discriminatedUnion("type", [
   RedisReadUpdateEventSchema,
   RedisMessageUpdatedEventSchema,
   RedisMessageDeletedEventSchema,
+  RedisEventsMissedEventSchema,
 ]);
 
 export type RedisRoomEvent = z.infer<typeof RedisRoomEventSchema>;

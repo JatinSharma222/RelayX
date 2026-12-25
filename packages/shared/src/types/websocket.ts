@@ -309,6 +309,11 @@ export type ServerWsEvent =
     };
   }
   | {
+    // The gateway may have missed events, so reload anything they keep up to date.
+    type: 'RESYNC';
+    payload: Record<string, never>;
+  }
+  | {
     type: 'ERROR';
     payload: {
       code: string;

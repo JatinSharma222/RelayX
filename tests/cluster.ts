@@ -5,7 +5,7 @@
  * (`docker compose up -d postgres redis`).
  */
 import { SQL } from "bun";
-import { createServer } from "node:net";
+import { connect, createServer, type Server, type Socket } from "node:net";
 import path from "node:path";
 
 import type { ClientWsEvent, ServerWsEvent } from "@repo/shared";
@@ -100,6 +100,74 @@ export async function startApi(extraEnv: Record<string, string> = {}): Promise<A
   start("apps/server/src/index.ts", { SERVER_PORT: String(port), ...extraEnv });
   await untilHealthy(`http://localhost:${port}/health`);
   return new Api(`http://localhost:${port}`);
+}
+
+/**
+ * A way to Redis that can be interrupted for one process, without touching the
+ * Redis everything else is using. Pass its `url` as REDIS_URL.
+ */
+export class RedisProxy {
+  private readonly sockets = new Set<Socket>();
+  private down = false;
+  private frozen = false;
+
+  private constructor(
+    private readonly server: Server,
+    readonly url: string
+  ) {}
+
+  static async start(): Promise<RedisProxy> {
+    const target = new URL(REDIS_URL);
+    const port = await freePort();
+    const url = new URL(REDIS_URL);
+    url.hostname = "127.0.0.1";
+    url.port = String(port);
+
+    const server = createServer((client) => proxy.accept(client, target));
+    const proxy = new RedisProxy(server, url.toString());
+    await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
+    return proxy;
+  }
+
+  private accept(client: Socket, target: URL): void {
+    if (this.down) {
+      client.destroy();
+      return;
+    }
+    const redis = connect(Number(target.port || 6379), target.hostname);
+    for (const [from, to] of [[client, redis], [redis, client]] as const) {
+      this.sockets.add(from);
+      from.on("data", (data) => {
+        if (!this.frozen) to.write(data);
+      });
+      from.on("error", () => {});
+      from.on("close", () => {
+        this.sockets.delete(from);
+        to.destroy();
+      });
+    }
+  }
+
+  /** Drops every connection and refuses new ones. */
+  cut(): void {
+    this.down = true;
+    for (const socket of this.sockets) socket.destroy();
+  }
+
+  /** Connections stay open, but whatever is sent from now on is lost. */
+  freeze(): void {
+    this.frozen = true;
+  }
+
+  restore(): void {
+    this.down = false;
+    this.frozen = false;
+  }
+
+  stop(): void {
+    this.cut();
+    this.server.close();
+  }
 }
 
 // ---------------------------------------------------------------------------
